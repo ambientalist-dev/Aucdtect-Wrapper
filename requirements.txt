@@ -1,0 +1,5 @@
+numpy
+soundfile
+matplotlib
+Pillow
+wcwidth==0.9.5

@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Source-level guards for the launcher-styled dialogs (no Windows or .NET needed).
+
+* Every message/confirmation goes through the launcher window, never the system MessageBox.
+* The helper's button captions (OK / Yes / No) exist in every launcher language table.
+* The source preflight lists every launcher source file.
+"""
+import pathlib
+import re
+import sys
+
+root = pathlib.Path(__file__).resolve().parent.parent
+launcher = root / "AWLauncher"
+failures = []
+
+
+def check(ok, name):
+    print(("PASS " if ok else "FAIL ") + name)
+    if not ok:
+        failures.append(name)
+
+
+def read(path):
+    return path.read_text(encoding="utf-8-sig")
+
+
+sources = sorted(launcher.glob("*.cs"))
+
+# 1. No system message box outside comments.
+offenders = []
+for path in sources:
+    for number, line in enumerate(read(path).splitlines(), 1):
+        code = line.split("//", 1)[0]
+        if re.search(r"\bMessageBox\.Show\s*\(", code) or "MessageBoxW" in code:
+            offenders.append(f"{path.name}:{number}")
+check(not offenders, "no system MessageBox.Show / MessageBoxW in the launcher " + ", ".join(offenders))
+
+# 2. Translation tables: same length as the key list, with OK / Yes / No present.
+loc = read(launcher / "MainWindow.Localization.cs")
+string_line = re.compile(r'^\s+"(?:[^"\\]|\\.)*",\s*$', re.M)
+keys_block = loc[loc.index("TranslationKeys = new string[]"):loc.index("TranslationTable = new")]
+keys = re.findall(r'^\s+"((?:[^"\\]|\\.)*)",\s*$', keys_block, re.M)
+for word in ("OK", "Yes", "No"):
+    check(word in keys, f"translation key '{word}' exists")
+tables = re.findall(r'\{ "(\w\w)", new string\[\] \{(.*?)\n            \}\},', loc, re.S)
+check(len(tables) == 10, "ten translated languages found")
+for lang, block in tables:
+    values = re.findall(r'^\s+"((?:[^"\\]|\\.)*)",\s*$', block, re.M)
+    check(len(values) == len(keys), f"{lang}: {len(values)} entries match {len(keys)} keys")
+    for word in ("OK", "Yes", "No"):
+        index = keys.index(word)
+        check(index < len(values) and values[index].strip() != "", f"{lang}: '{word}' translated")
+
+# 2b. The dialog keeps Ctrl+C copying, as the system message box did.
+dialogs = read(launcher / "MainWindow.Dialogs.cs")
+check("Key.C" in dialogs and "Clipboard.SetDataObject" in dialogs, "launcher dialog copies its text on Ctrl+C")
+
+# 3. Source preflight knows every launcher file.
+preflight = read(root / "scripts" / "Check-LauncherSource.ps1")
+missing = [p.name for p in sources if f"'{p.name}'" not in preflight]
+check(not missing, "Check-LauncherSource.ps1 lists all launcher files " + ", ".join(missing))
+
+if failures:
+    print(f"{len(failures)} check(s) failed")
+    sys.exit(1)
+print("launcher dialogs: OK")

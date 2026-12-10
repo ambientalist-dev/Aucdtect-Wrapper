@@ -1,0 +1,43 @@
+﻿name: Windows tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: 'x64'
+      - name: Install FFmpeg tools for integration tests
+        shell: pwsh
+        run: choco install ffmpeg --yes --no-progress
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Compile Python sources
+        shell: pwsh
+        run: |
+          python -c "import pathlib, py_compile; py_compile.compile('AW.py', doraise=True); [py_compile.compile(str(p), doraise=True) for p in pathlib.Path('tests').glob('*.py')]"
+      - name: Run regression tests
+        shell: pwsh
+        run: |
+          $tests = @(
+            'tests/test_fa_abandoned_replan.py',
+            'tests/test_flac_id3v1_info.py',
+            'tests/test_report_info_contract.py',
+            'tests/test_mapping_fallback.py',
+            'tests/test_takc_resolution.py',
+            'tests/test_license_notice_localization.py',
+            'tests/test_decode_progress_share.py',
+            'tests/test_decode_share_scope.py',
+            'tests/test_launcher_dialogs.py'
+          )
+          foreach ($test in $tests) {
+            Write-Host "Running $test"
+            python $test
+            if ($LASTEXITCODE -ne 0) { throw "$test failed with exit code $LASTEXITCODE" }
+          }

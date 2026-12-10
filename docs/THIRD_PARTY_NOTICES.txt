@@ -1,0 +1,37 @@
+﻿Aucdtect Wrapper 0.7.4 — third-party component notices
+=======================================================
+
+This portable package contains the Aucdtect Wrapper application and separate components listed below.
+The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does not relicense independent tools.
+
+1. auCDtect Windows console utility (x86)
+   Authors: Oleg Berngardt and Alexander Djourik.
+   Copyright: (c) 2004, as stated on the authors' official page.
+   The authors describe the Windows console version as freeware.
+   The executable is included unchanged as a separate third-party component.
+   SHA-256: efe47eec21c33431e7fceea4b171b8a15a729e3adcda967ee0fc165a6a41adba.
+   Official author/download page: https://aucdtect.narod.ru/index-en.html
+
+2. FFmpeg / FFprobe n9.1-AW-minimal (x64)
+   Copyright (c) 2000-2026 the FFmpeg developers.
+   License: GNU LGPL version 2.1 or later for this configuration; zlib is also enabled.
+   Exact source commit, configure flags, build script, environment and binary hashes are documented in
+   tools/ffmpeg-build/AW_FFmpeg_BUILD_INFO.txt and tools/ffmpeg-build/aw_ffmpeg_9_1.sh in the source repository.
+   Official project: https://ffmpeg.org/ ; licensing: https://ffmpeg.org/legal.html
+   LGPL-2.1 text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+   zlib license: https://zlib.net/zlib_license.html
+
+3. Python runtime and packages used to build AW.exe
+   CPython 3.13.17 — Python Software Foundation License.
+   NumPy 2.5.5 — BSD-3-Clause.
+   SoundFile 0.14.0 — BSD-3-Clause; bundled libsndfile uses LGPL-2.1-or-later.
+   Matplotlib 3.11.2 — Matplotlib license (BSD-compatible).
+   Pillow 13.0.0 — HPND license.
+   wcwidth 0.9.5 — MIT license.
+   pyoxipng 9.1.1 — consult the package distribution metadata for exact bundled license notices.
+   PyInstaller 6.22.3 — GPL-2.0-or-later with the PyInstaller bootloader exception.
+
+4. Microsoft .NET Framework 4.7.2
+   Microsoft runtime component used by the WPF launcher; it is not relicensed by this project.
+
+For exact versions, hashes and build provenance, see BUILD-INFO.txt, SHA256SUMS.txt and the Aucdtect Wrapper source repository.

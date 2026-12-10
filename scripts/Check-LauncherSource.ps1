@@ -1,0 +1,194 @@
+﻿$ErrorActionPreference = 'Stop'
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$launcherDir = Join-Path $repoRoot 'AWLauncher'
+
+$requiredFiles = @(
+    'AWLauncher.csproj',
+    'AppPackaging.cs',
+    'AwWarmPool.cs',
+    'FrequencyAnalysisWindow.cs',
+    'LauncherShared.cs',
+    'MainWindow.Core.cs',
+    'MainWindow.Dialogs.cs',
+    'MainWindow.Localization.cs',
+    'MainWindow.ProcessManagement.cs',
+    'MainWindow.Settings.cs',
+    'MainWindow.UiBuilder.cs',
+    'MainWindow.cs',
+    'NativeFolderBrowserDialog.cs',
+    'SpectrogramPreviewWindow.cs',
+    'TakcLocator.cs',
+    'Launcher.ico'
+)
+
+$missingFiles = @()
+foreach ($name in $requiredFiles) {
+    if (-not (Test-Path -LiteralPath (Join-Path $launcherDir $name) -PathType Leaf)) {
+        $missingFiles += $name
+    }
+}
+
+if ($missingFiles.Count -gt 0) {
+    throw ("Launcher source is incomplete. Missing files: " + ($missingFiles -join ', '))
+}
+
+$sharedPath = Join-Path $launcherDir 'LauncherShared.cs'
+$sharedText = Get-Content -LiteralPath $sharedPath -Raw
+$requiredTypes = @(
+    'UiMotion',
+    'Theme',
+    'TrackViewModel',
+    'ReportEntry',
+    'PreviewZoom',
+    'PreviewWindowToolbar',
+    'PngEncodingBackend',
+    'PreviewAudioDropTarget',
+    'PreviewWindowChrome',
+    'FrequencyGuideRules',
+    'FrequencySpectrumData',
+    'FrequencyCursorReadout',
+    'FrequencySpectrumPlot',
+    'App'
+)
+
+$missingTypes = @()
+foreach ($name in $requiredTypes) {
+    $escaped = [regex]::Escape($name)
+    $pattern = "(?m)^\s*(?:(?:public|internal|private|protected)\s+)?(?:(?:static|sealed|abstract|partial)\s+)*class\s+$escaped\b"
+    if (-not [regex]::IsMatch($sharedText, $pattern)) {
+        $missingTypes += $name
+    }
+}
+
+if ($missingTypes.Count -gt 0) {
+    throw ("LauncherShared.cs is incomplete. Missing declarations: " + ($missingTypes -join ', '))
+}
+
+$corePath = Join-Path $launcherDir 'MainWindow.Core.cs'
+$coreText = Get-Content -LiteralPath $corePath -Raw
+$requiredCoreMethods = @(
+    'MainWindow_DragEnter', 'MainWindow_DragLeave', 'MainWindow_Drop',
+    'AddFolder', 'SelectAudioFiles', 'AddFiles', 'UpdateToolbarState',
+    'MainWindow_PreviewKeyDown', 'SetBrushColor', 'SetOpacity', 'SetRunGlyph',
+    'RestoreRunIdleLayout', 'SetRunCircle', 'UpdateRunButton',
+    'StartAnalysisClick', 'HoldInputs', 'BuildQueuePreview',
+    'CreateToolhelp32Snapshot', 'Process32FirstW', 'Process32NextW', 'CloseHandle',
+    'FindSameExeChildren', 'TaskKillTree', 'KillProcessTree', 'StopPreviewProcess',
+    'GetShortPathNameW', 'GetLongPathNameW', 'ToLongPathIfPossible', 'IsAsciiPath',
+    'ToExtendedWindowsPath', 'HasAsciiShortPath', 'TryNormalizeAndValidateTempDirectory',
+    'TryResolveTempDirectory', 'GetEffectiveTempDirectory', 'TryEncodeFrequencyAnalysisPng',
+    'ApplyTempDirectoryEnvironment', 'StopProcess', 'DeleteTempWavs', 'DeleteStaleTempWavs',
+    'StopRun', 'ClearResults', 'SaveLog', 'SetInputs', 'FolderDisplayName', 'UpdateWindowTitle',
+    'ScheduleWarmHelpers', 'EnsureWarmHelpers', 'MainWindow_Closing', 'ScheduleCloseAfterStop',
+    'HandleProtocolLine', 'BuildResultDisplayText', 'FindTrack', 'StatSegment', 'AddStatRuns',
+    'UpdateStats', 'HandleReportLine', 'RegisterReport', 'UpdateSpectroHighlightExtent',
+    'UpdateSpectroCounterHighlight', 'SetSpectroPressFeedback', 'SetChinVisibility',
+    'SetSpectroCounterVisibility', 'UpdateSpectroCountDisplay', 'FindSpectroFolders',
+    'OpenFolder', 'ShowSpectrograms', 'GetRecentStderr', 'TryFinish', 'FinishProcess',
+    'OpenReport_Click', 'UpdateEntryFromRun', 'SyncReportEntries', 'ChooseReport', 'OpenReportFile'
+)
+$missingCoreMethods = @()
+foreach ($name in $requiredCoreMethods) {
+    $escaped = [regex]::Escape($name)
+    if (-not [regex]::IsMatch($coreText, "(?m)^\s*(?:(?:private|internal|public|protected)\s+)[^;{}]*\b$escaped\s*\(")) {
+        $missingCoreMethods += $name
+    }
+}
+if ($missingCoreMethods.Count -gt 0) {
+    throw ("MainWindow.Core.cs is incomplete. Missing methods: " + ($missingCoreMethods -join ', '))
+}
+
+$requiredCoreMembers = @(
+    'PROCESSENTRY32', 'RunButtonAnimates', 'TH32CS_SNAPPROCESS',
+    '_warmTempSource', '_warmTempOverride', 'ResultFieldWidth', 'StatGap',
+    'StatCountWidth', 'chinAnimationSuppressed', 'SpectroFolderName'
+)
+$missingCoreMembers = @()
+foreach ($name in $requiredCoreMembers) {
+    $escaped = [regex]::Escape($name)
+    if (-not [regex]::IsMatch($coreText, "\b$escaped\b")) { $missingCoreMembers += $name }
+}
+if ($missingCoreMembers.Count -gt 0) {
+    throw ("MainWindow.Core.cs is incomplete. Missing members: " + ($missingCoreMembers -join ', '))
+}
+
+# These declarations were missing from an earlier split-source patch even though
+# their identifiers appeared in method bodies. Check the declarations themselves.
+$requiredCoreDeclarations = [ordered]@{
+    'StatSeg nested structure' = '(?m)^\s*private\s+struct\s+StatSeg\b'
+    'SpectroExportedRe field' = '(?m)^\s*private\s+static\s+readonly\s+Regex\s+SpectroExportedRe\b'
+}
+$missingCoreDeclarations = @()
+foreach ($entry in $requiredCoreDeclarations.GetEnumerator()) {
+    if (-not [regex]::IsMatch($coreText, $entry.Value)) {
+        $missingCoreDeclarations += $entry.Key
+    }
+}
+if ($missingCoreDeclarations.Count -gt 0) {
+    throw ("MainWindow.Core.cs is missing declarations: " + ($missingCoreDeclarations -join ', '))
+}
+
+$requiredCoreUsings = @(
+    'using System.Text.RegularExpressions;',
+    'using System.Windows.Markup;'
+)
+$missingCoreUsings = @()
+foreach ($name in $requiredCoreUsings) {
+    if ($coreText -notmatch [regex]::Escape($name)) {
+        $missingCoreUsings += $name
+    }
+}
+if ($missingCoreUsings.Count -gt 0) {
+    throw ("MainWindow.Core.cs is missing using directives: " + ($missingCoreUsings -join ', '))
+}
+
+$projectText = Get-Content -LiteralPath (Join-Path $launcherDir 'AWLauncher.csproj') -Raw
+if ($projectText -notmatch '<TargetFramework>net472</TargetFramework>') {
+    throw 'AWLauncher.csproj does not target .NET Framework 4.7.2 (net472).'
+}
+if ($projectText -notmatch '<UseWPF>true</UseWPF>') {
+    throw 'AWLauncher.csproj does not enable WPF.'
+}
+
+# Keep the preview command and its window title on the same singular localized key.
+$localizationText = Get-Content -LiteralPath (Join-Path $launcherDir 'MainWindow.Localization.cs') -Raw
+$uiText = Get-Content -LiteralPath (Join-Path $launcherDir 'MainWindow.UiBuilder.cs') -Raw
+$mainWindowText = Get-Content -LiteralPath (Join-Path $launcherDir 'MainWindow.cs') -Raw
+$previewText = Get-Content -LiteralPath (Join-Path $launcherDir 'SpectrogramPreviewWindow.cs') -Raw
+if ($localizationText -notmatch '(?m)^\s*"View spectrogram"\s*,') {
+    throw 'The singular View spectrogram localization key is missing.'
+}
+if ($localizationText -match '(?m)^\s*"View spectrograms"\s*,') {
+    throw 'The obsolete plural View spectrograms localization key remains.'
+}
+if ($uiText -match 'L\("View spectrograms"\)' -or $previewText -match 'windowTitle \?\? "View spectrograms"') {
+    throw 'The preview command/window title still uses the plural label.'
+}
+if ($uiText -notmatch 'L\("View spectrogram"\)' -or $previewText -notmatch 'windowTitle \?\? "View spectrogram"') {
+    throw 'The singular View spectrogram key is not used by both command and window.'
+}
+if ($localizationText -notmatch '(?m)^\s*"Info"\s*,' -or $uiText -match 'L\("Open-source license"\)' -or $mainWindowText -match 'L\("Open-source license"\)') {
+    throw 'The More-menu Info label is missing or the obsolete Open-source license label is still referenced.'
+}
+
+$requiredSettingsKeys = @(
+    'Folders and tools', 'optional, defaults are fine', 'Temp folder', 'TAK decoder',
+    'Windows default', 'Not configured', 'Built-in', 'Change…', 'Reset'
+)
+foreach ($key in $requiredSettingsKeys) {
+    $escaped = [regex]::Escape('"' + $key + '"')
+    if (-not [regex]::IsMatch($localizationText, $escaped)) {
+        throw ("Settings localization key is missing: " + $key)
+    }
+}
+$settingsText = Get-Content -LiteralPath (Join-Path $launcherDir 'MainWindow.Settings.cs') -Raw
+if ($settingsText -match 'tempDirectoryTextBox|takcTextBox|tempDirectoryBrowseButton|takcBrowseButton') {
+    throw 'The settings dialog still contains the old editable path text boxes.'
+}
+if ($settingsText -notmatch 'tempDirectoryResetButton\.Click' -or $settingsText -notmatch 'takcResetButton\.Click' -or
+    $settingsText -notmatch 'tempDirectoryChangeButton\.Click' -or $settingsText -notmatch 'takcChangeButton\.Click') {
+    throw 'The compact folder/tool status rows are missing a Change or Reset action.'
+}
+
+Write-Host ("Launcher source check passed: {0} required files, {1} shared types, {2} MainWindow core methods, {3} core declarations, {4} required imports, unified preview/Info labels and {5} settings keys found." -f $requiredFiles.Count, $requiredTypes.Count, $requiredCoreMethods.Count, $requiredCoreDeclarations.Count, $requiredCoreUsings.Count, $requiredSettingsKeys.Count) -ForegroundColor Green

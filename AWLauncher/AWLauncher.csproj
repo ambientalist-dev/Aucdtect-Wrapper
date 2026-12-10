@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Классический .NET Framework - тот же принцип, что и у Lossless Audio
+         Checker: рантайм уже встроен в Windows (10/11 - всегда есть 4.8),
+         поэтому exe получается по-настоящему лёгким, без публикации рантайма -->
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <UseWPF>true</UseWPF>
+
+    <!-- В коде используется Main() со своим [STAThread] -
+         отключаем автогенерацию точки входа из App.xaml (её у нас и нет) -->
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+
+    <!-- Имя сборки и неймспейс -->
+    <AssemblyName>AWLauncher</AssemblyName>
+    <RootNamespace>AWLauncherWpf</RootNamespace>
+
+    <!-- Иконка приложения (.exe и окно) -->
+    <ApplicationIcon>Launcher.ico</ApplicationIcon>
+
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+
+    <!-- Не вшивать в exe путь сборки: без PDB в PE-заголовке нет записи
+         с путём вида C:\Users\...\obj\Release\AWLauncher.pdb -->
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <!-- Страховка: исходные пути, которые компилятор мог бы вшить
+         (CallerFilePath и т.п.), заменяются на относительные -->
+    <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+  <!-- Диалог выбора папки (замена Microsoft.Win32.OpenFolderDialog, которого
+       в .NET Framework нет - он появился только в .NET 8) реализован в
+       NativeFolderBrowserDialog.cs напрямую через COM (IFileOpenDialog),
+       без NuGet-пакетов и без DLL рядом с exe - только сама Windows. -->
+
+</Project>

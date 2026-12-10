@@ -1,0 +1,58 @@
+﻿# Python environments and caches
+.venv/
+.venv*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# PyInstaller / generated builds
+release/
+build-logs/
+.build-meta/
+build/
+build_onedir/
+dist/
+dist_onedir/
+spec_onedir/
+*.spec
+version_file.txt
+runtime/
+_internal/
+
+# IDE and operating-system metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# .NET / WPF
+**/bin/
+**/obj/
+**/TestResults/
+.vs/
+*.user
+*.suo
+*.pdb
+*.msix
+*.appx
+*.pfx
+*.cer
+
+# Diagnostics, caches and temporary audio
+*.log
+*.tmp
+*.wav
+*.flac
+*.ape
+*.tak
+
+# External helper binaries and runtime files (never commit these)
+*.exe
+*.dll
+*.pyd
+tools/**/*.otf
+
+# Store staging and generated artifacts
+AWLauncher.Package/stage/
+AWLauncher.Package/out/

@@ -1,0 +1,51 @@
+﻿Aucdtect Wrapper 0.7.4 — QUICK REBUILD
+
+Назначение
+----------
+Быстрая пересборка обеих частей portable-релиза:
+  - AW.exe через PyInstaller onedir;
+  - AWLauncher.exe через .NET Framework 4.7.2 / WPF.
+Затем заново формируется release\Aucdtect-Wrapper-0.7.4 и SHA256SUMS.txt.
+
+Как установить
+--------------
+Распаковать содержимое ZIP поверх корня проекта C:\src\Aucdtect-Wrapper,
+сохранив структуру каталогов.
+
+Запуск
+------
+Запустить Build-Quick-Release.cmd.
+
+Что сценарий НЕ делает
+----------------------
+- не создаёт виртуальное окружение;
+- не устанавливает и не обновляет Python-пакеты или PyInstaller;
+- не запускает проверку SHA-256 внешних программ;
+- не запускает проверку исходников лаунчера;
+- не запускает регрессионные тесты;
+- не выполняет runtime probes готового AW.exe.
+
+Что уже должно существовать
+---------------------------
+- .venv_final\Scripts\python.exe с установленными зависимостями и PyInstaller;
+- восстановленные NuGet/MSBuild assets: AWLauncher\obj\project.assets.json;
+- установленный .NET SDK и .NET Framework 4.7.2 Targeting Pack;
+- исходники AW.py и AWLauncher;
+- tools\ffmpeg.exe, tools\ffprobe.exe, tools\auCDtect.exe;
+- LICENSE и README_RU.md.
+
+Сценарий выполняет только минимальные проверки наличия этих входных файлов.
+Если .venv_final или NuGet assets отсутствуют, сначала запусти полный Build-Release.cmd.
+
+Результат
+---------
+release\Aucdtect-Wrapper-0.7.4
+
+Важно
+-----
+Это быстрая сборка для изменений исходников. Регрессионные тесты пропускаются,
+поэтому перед публикацией релиза следует выполнить полную сборку и тесты.
+auCDtect.exe включается только в локальный пакет; не распространяй его публично
+до подтверждения прав на распространение.
+
+The build scripts also create release\Aucdtect-Wrapper-0.7.4-win-x64-portable.zip and its .sha256 file for the GitHub Release.

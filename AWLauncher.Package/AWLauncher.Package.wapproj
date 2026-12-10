@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Windows Application Packaging Project (Visual Studio 2022, "Desktop Bridge").
+     Packs the existing AWLauncher WPF project plus the files from .\stage into one MSIX.
+     Run Prepare-Stage.ps1 first: it fills .\stage with AW.exe, runtime\ and tools\.
+     The portable build is not touched: this project only reads the launcher project. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <Platform Condition="'$(Platform)' == ''">x64</Platform>
+    <VisualStudioVersion Condition="'$(VisualStudioVersion)' == '' or '$(VisualStudioVersion)' &lt; '15.0'">15.0</VisualStudioVersion>
+    <WapProjPath Condition="'$(WapProjPath)' == ''">$(MSBuildExtensionsPath)\Microsoft\DesktopBridge\</WapProjPath>
+  </PropertyGroup>
+  <Import Project="$(WapProjPath)\Microsoft.DesktopBridge.props" />
+
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+
+  <PropertyGroup>
+    <ProjectGuid>6f1d2c5e-3b7a-4c8e-9a14-0b5d7e2f4a91</ProjectGuid>
+    <TargetPlatformVersion>10.0.22621.0</TargetPlatformVersion>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <!-- Store submissions are signed by Microsoft: no certificate is needed for them.
+         For a local sideload test, sign with a self-signed certificate (see Build-Msix.ps1). -->
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <EntryPointProjectUniqueName>..\AWLauncher\AWLauncher.csproj</EntryPointProjectUniqueName>
+    <GenerateAppInstallerFile>False</GenerateAppInstallerFile>
+    <AppxAutoIncrementPackageRevision>False</AppxAutoIncrementPackageRevision>
+    <AppxSymbolPackageEnabled>False</AppxSymbolPackageEnabled>
+    <GenerateTestArtifacts>False</GenerateTestArtifacts>
+    <AppxBundle>Never</AppxBundle>
+    <HoursBetweenUpdateChecks>0</HoursBetweenUpdateChecks>
+    <StageDir>$(MSBuildThisFileDirectory)stage\</StageDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AppxManifest Include="Package.appxmanifest">
+      <SubType>Designer</SubType>
+    </AppxManifest>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Images\*.png" />
+  </ItemGroup>
+
+  <!-- AW.exe, LICENSE, runtime\, tools\ and the completed ThirdPartyNotices.txt keep the
+       relative layout expected by the app. AWLauncher.exe itself comes from the project reference. -->
+  <ItemGroup>
+    <StageFiles Include="$(StageDir)**\*" Exclude="$(StageDir)AWLauncher.exe" />
+    <Content Include="@(StageFiles)">
+      <Link>%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AWLauncher\AWLauncher.csproj">
+      <SkipGetTargetFrameworkProperties>True</SkipGetTargetFrameworkProperties>
+      <Private>True</Private>
+    </ProjectReference>
+  </ItemGroup>
+
+  <Import Project="$(WapProjPath)\Microsoft.DesktopBridge.targets" />
+
+  <!-- Release builds from Visual Studio / MSBuild run the same gate as Build-Msix.ps1: stage content,
+       ThirdPartyNotices.txt without placeholders, Partner Center identity filled in, no Takc.exe anywhere.
+       Debug builds skip it. There is no switch to include Takc.exe. -->
+  <Target Name="AWStoreReadinessCheck" BeforeTargets="PrepareForBuild" Condition="'$(Configuration)' == 'Release'">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)Check-StoreReadiness.ps1&quot; -StageDir &quot;$(StageDir.TrimEnd('\'))&quot; -Manifest &quot;$(MSBuildThisFileDirectory)Package.appxmanifest&quot;" />
+  </Target>
+</Project>

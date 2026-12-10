@@ -1,0 +1,136 @@
+﻿# Aucdtect Wrapper
+
+Aucdtect Wrapper is a Windows application for batch audio analysis with **auCDtect**. It prepares audio with FFmpeg, runs auCDtect, can generate spectrograms, and saves TXT or HTML reports.
+
+This repository contains the Wrapper source code, the WPF launcher, tests, build scripts, and documentation. It does **not** contain the external executable tools or prebuilt application binaries.
+
+## Project status
+
+- Version: **0.7.4**
+- Platform: Windows x64
+- Python source runtime: Python 3.10 or later; the documented frozen build uses **Python 3.13 x64**
+- GUI launcher: WPF, **.NET Framework 4.7.2**
+- Packaging: PyInstaller `onedir` with its standard prebuilt bootloader; an optional Microsoft Store MSIX project is included
+
+## Features
+
+- Batch processing of audio files and folders with parallel workers
+- Audio preparation through FFmpeg and analysis through auCDtect
+- Conservative FLAC decode diagnostics, including recognition of a confirmed trailing ID3v1 tag
+- PNG spectrograms, with optional lossless optimization through `pyoxipng`
+- Real-Time Preview with zoom and PNG export
+- Frequency Analysis with multiple FFT sizes, channel selection, linear/logarithmic scales, and PNG export
+- TXT and HTML reports with a canonical log and SHA-256 integrity verification
+- WPF launcher with multiple themes and languages, track information, settings, and optional Takc path selection
+
+auCDtect is a heuristic detector. Its result is an indicator, not proof. Suspect tracks should also be checked using their spectrograms and other suitable tools.
+
+## License
+
+The original Wrapper code in this repository is licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`). See [`LICENSE`](LICENSE).
+
+The GPL permits commercial use and does not impose a non-commercial restriction. When distributing a modified or combined work covered by the GPL, distributors must preserve the recipients' GPL rights and provide the corresponding source code as required by the license.
+
+The Wrapper's GPL license applies to the first-party code in this repository. It does not relicense separate third-party programs or libraries. Each external component remains subject to its own license. See [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md).
+
+## External tools
+
+The executable tools are **not included** in this repository and are not tracked by Git. They must be obtained separately and placed in `tools/` for the one-click build:
+
+| Tool | Purpose | Notes |
+|---|---|---|
+| `ffmpeg.exe` | Decode and convert audio | The project records the custom FFmpeg build recipe and provenance under `tools/ffmpeg-build/`. |
+| `ffprobe.exe` | Read stream metadata and duration | Use the matching build corresponding to the `tools/TOOLS_SHA256.txt` manifest. |
+| `auCDtect.exe` | Analyze prepared PCM audio | The authors describe the Windows console version as freeware; the portable build includes the original executable unchanged. See the [official page](https://aucdtect.narod.ru/index-en.html). |
+| `Takc.exe` | Optional decoder for certain TAK variants | Not included. Users select their own copy in launcher settings. |
+
+The full build script checks the SHA-256 values of the three required helpers — `ffmpeg.exe`, `ffprobe.exe`, and `auCDtect.exe` — against [`tools/TOOLS_SHA256.txt`](tools/TOOLS_SHA256.txt). The manifest contains hashes, not the executables themselves. A clean `git clone` therefore requires the user to obtain and place the required tools in `tools/` before running the build.
+
+`auCDtect.exe` is not committed to the source repository; it is included unchanged as a separate component in the generated portable Release ZIP. `Takc.exe` is excluded and remains subject to the terms of its own distribution.
+
+Official auCDtect page: <https://aucdtect.narod.ru/index-en.html>.
+
+## Python dependencies
+
+Install the base dependencies:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+Optional lossless PNG optimization:
+
+```powershell
+python -m pip install -r requirements-optional.txt
+```
+
+`wcwidth==0.9.5` is pinned because Unicode display-width calculations affect report alignment and canonical report hashes.
+
+## Run from source
+
+```powershell
+python AW.py "D:\Music\Album" --jobs 4
+```
+
+Run `python AW.py --help` for the available command-line options. The external tools must be available in `tools/` or in the supported legacy application location.
+
+## Build on Windows
+
+For the full one-click build, use Windows x64 with:
+
+- Python 3.13 x64 and the Python Launcher (`py.exe`)
+- .NET SDK / Visual Studio Build Tools
+- .NET Framework 4.7.2 Developer Pack or Targeting Pack
+- The three external executables listed above, placed in `tools/` and matching `tools/TOOLS_SHA256.txt`
+
+Then run:
+
+```text
+Build-Release.cmd
+```
+
+The script creates or updates `.venv_final`, installs the pinned build dependencies from official binary wheels, checks the helper-tool hashes, validates the launcher sources, runs the regression tests, rebuilds both executables, stages the portable folder under `release/Aucdtect-Wrapper-0.7.4`, and creates `release/Aucdtect-Wrapper-0.7.4-win-x64-portable.zip` with a `.sha256` sidecar for final release review.
+
+For an already prepared checkout, `Build-Quick-Release.cmd` rebuilds both `AW.exe` and `AWLauncher.exe` using the existing Python environment and restored .NET assets. It skips dependency installation, source validation, runtime probes, and regression tests; use it for iterative development, not as the only verification before publishing a release.
+
+- One-click build entry point: [`Build-Release.cmd`](Build-Release.cmd)
+- Quick rebuild entry point: [`Build-Quick-Release.cmd`](Build-Quick-Release.cmd)
+- Russian Windows build instructions: [`docs/BUILD_WINDOWS_RU.txt`](docs/BUILD_WINDOWS_RU.txt)
+- Microsoft Store / MSIX instructions: [`docs/STORE_BUILD_RU.txt`](docs/STORE_BUILD_RU.txt)
+- Store acceptance checklist: [`docs/STORE_TEST_CHECKLIST_RU.txt`](docs/STORE_TEST_CHECKLIST_RU.txt)
+- FFmpeg n9.1 build recipe and provenance: [`tools/ffmpeg-build/README_RU.txt`](tools/ffmpeg-build/README_RU.txt)
+- Russian legal release checklist: [`docs/LEGAL_RELEASE_CHECKLIST_RU.md`](docs/LEGAL_RELEASE_CHECKLIST_RU.md)
+
+## Tests
+
+Install the base Python dependencies and make FFmpeg/FFprobe available on `PATH` or in `tools/`. Then run:
+
+```powershell
+python -c "import pathlib, py_compile; py_compile.compile('AW.py', doraise=True); [py_compile.compile(str(p), doraise=True) for p in pathlib.Path('tests').glob('*.py')]"
+python tests/test_fa_abandoned_replan.py
+python tests/test_flac_id3v1_info.py
+python tests/test_report_info_contract.py
+python tests/test_mapping_fallback.py
+python tests/test_takc_resolution.py
+python tests/test_license_notice_localization.py
+python tests/test_decode_progress_share.py
+python tests/test_decode_share_scope.py
+python tests/test_launcher_dialogs.py
+```
+
+The suite includes synthetic and FFmpeg-backed tests. The C# report validator is covered by source-contract tests, but a real Windows build and application run are still required for final verification.
+
+## Preparing a binary release
+
+A binary release is separate from this source repository. `Build-Release.cmd` and `Build-Quick-Release.cmd` create `release/Aucdtect-Wrapper-0.7.4-win-x64-portable.zip` and a `.sha256` sidecar. The archive contains `AWLauncher.exe`, `AW.exe`, `runtime/`, `tools/ffmpeg.exe`, `tools/ffprobe.exe`, the unmodified `tools/auCDtect.exe`, `LICENSE`, both READMEs, `ThirdPartyNotices.txt`, `BUILD-INFO.txt` and `SHA256SUMS.txt`. Attach that generated portable ZIP and its checksum file to the GitHub Release after Windows acceptance testing.
+
+The source repository keeps external executables out of Git. The authors describe the Windows console version of [auCDtect](https://aucdtect.narod.ru/index-en.html) as freeware; the binary is included unmodified in the portable build archive as a separate third-party component. FFmpeg/FFprobe are also separate executables; see [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) and `tools/ffmpeg-build/` for component and build information.
+
+## Repository contents
+
+- `AW.py` — analyzer and command-line interface
+- `AWLauncher/` — WPF launcher source
+- `AWLauncher.Package/` — MSIX packaging project and readiness checks
+- `tests/` — regression tests
+- `docs/` — build, Store, and licensing documentation
+- `tools/ffmpeg-build/` — FFmpeg build script and provenance; helper EXEs are kept out of Git

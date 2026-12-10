@@ -1,0 +1,86 @@
+﻿# Aucdtect Wrapper
+
+Aucdtect Wrapper — Windows-программа для пакетного анализа аудио через **auCDtect**. Она подготавливает аудио с помощью FFmpeg, запускает auCDtect, при необходимости строит спектрограммы и сохраняет TXT/HTML-отчёты.
+
+## Лицензия
+
+Собственный код Wrapper распространяется под **GNU GPL версии 3 или любой более поздней версии** (`GPL-3.0-or-later`). Полный текст — в [`LICENSE`](LICENSE).
+
+GPL разрешает коммерческое использование. Она не запрещает продавать программу, но при распространении изменённых производных сборок сохраняет за пользователями права GPL и требует предоставить соответствующие исходники. Ограничение «только некоммерческое» несовместимо с open-source, поэтому здесь его нет.
+
+Лицензия Wrapper не распространяется автоматически на FFmpeg, auCDtect, Takc.exe и Python/.NET-зависимости. Каждый сторонний компонент сохраняет собственную лицензию. См. [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md).
+
+## Состав проекта
+
+- `AW.py` — анализатор и CLI
+- `AWLauncher/` — WPF-лаунчер (.NET Framework 4.7.2); `MainWindow.Core.cs` содержит основную логику окна, а `LauncherShared.cs` — общие типы и компоненты Preview/Frequency Analysis.
+- `AWLauncher.Package/` — проект MSIX для Microsoft Store
+- `tests/` — регрессионные тесты
+- `docs/` — инструкции сборки и юридические заметки
+- `tools/ffmpeg-build/` — скрипт сборки FFmpeg и сведения о происхождении сборки
+
+Готовых EXE и сторонних бинарников в Git-репозитории нет; portable-архив для GitHub Release формируется отдельным шагом сборки.
+
+## Внешние программы
+
+Для работы требуются `ffmpeg.exe`, `ffprobe.exe` и `auCDtect.exe`; для отдельных TAK-файлов пользователь может выбрать собственный `Takc.exe`. Исполняемые файлы не хранятся в Git-репозитории. Авторы называют Windows-консольную версию [auCDtect freeware](https://aucdtect.narod.ru/index-en.html); оригинальный `auCDtect.exe` включается без изменений в portable-архив сборки как отдельная сторонняя программа. Для чистого исходного клона скачайте auCDtect с официальной страницы и поместите файл в `tools\`. Авторские права на утилиту остаются у её разработчиков.
+
+## Установка зависимостей
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+Для дополнительного PNG-оптимизатора:
+
+```powershell
+python -m pip install -r requirements-optional.txt
+```
+
+## Запуск
+
+```powershell
+python AW.py "D:\Music\Album" --jobs 4
+```
+
+Внешние программы должны находиться в `tools\` рядом с `AW.py` либо в поддерживаемом старом расположении рядом с приложением.
+
+## Сборка
+
+Portable-версия использует `onedir` и штатный предварительно собранный Bootloader PyInstaller. Собственная компиляция Bootloader и C++-компилятор для сборки `AW.exe` не требуются.
+
+Для сборки в один клик распакуйте one-click build archive в `C:\src\Aucdtect-Wrapper`, установите Python 3.13 x64 и .NET desktop build tools с .NET Framework 4.7.2 Targeting Pack, затем запустите `Build-Release.cmd`. В этом архиве `ffmpeg.exe`, `ffprobe.exe` и `auCDtect.exe` уже находятся в `tools\`; перед сборкой скрипт сверит их SHA-256 с `tools\TOOLS_SHA256.txt`. Скрипт проверит исходники, зависимости и тесты, соберёт оба EXE и сформирует папку portable-релиза и ZIP-архив для GitHub Release. Подробности и ручной режим — в инструкции Windows-сборки.
+
+Полная структура исходников находится в репозитории — извлекать вложенный архив и накладывать патч не требуется. Чистый `git clone` не содержит внешних EXE.
+
+- [Сборка в один клик](Build-Release.cmd)
+- [Инструкция Windows-сборки](docs/BUILD_WINDOWS_RU.txt)
+- [Сборка Microsoft Store / MSIX](docs/STORE_BUILD_RU.txt)
+- [Чек-лист MSIX](docs/STORE_TEST_CHECKLIST_RU.txt)
+- [Сборка FFmpeg](tools/ffmpeg-build/README_RU.txt)
+- [Юридический чек-лист релиза](docs/LEGAL_RELEASE_CHECKLIST_RU.md)
+- [Сторонние компоненты и лицензии](docs/THIRD_PARTY_NOTICES.md)
+
+
+## Тесты
+
+Установите зависимости и обеспечьте доступность FFmpeg/FFprobe через `PATH` либо `tools\`. Затем выполните:
+
+```powershell
+python -c "import pathlib, py_compile; py_compile.compile('AW.py', doraise=True); [py_compile.compile(str(p), doraise=True) for p in pathlib.Path('tests').glob('*.py')]"
+python tests/test_fa_abandoned_replan.py
+python tests/test_flac_id3v1_info.py
+python tests/test_report_info_contract.py
+python tests/test_mapping_fallback.py
+python tests/test_takc_resolution.py
+python tests/test_license_notice_localization.py
+python tests/test_decode_progress_share.py
+python tests/test_decode_share_scope.py
+python tests/test_launcher_dialogs.py
+```
+
+Тесты с реальным декодированием используют доступные `ffmpeg.exe` и `ffprobe.exe`. C#-валидатор дополнительно проверяется тестами контракта исходников, но окончательная проверка требует сборки и запуска на Windows.
+
+## Юридический статус бинарных релизов
+
+Код Wrapper распространяется под GPL-3.0-or-later. `auCDtect.exe` — отдельная freeware-консольная утилита авторов Oleg Berngardt и Alexander Djourik, включаемая без изменений; её собственные права не переходят под GPL Wrapper. FFmpeg/FFprobe также сохраняют собственные условия LGPL/zlib; см. [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md). `Takc.exe` не включается и остаётся пользовательским компонентом с условиями оригинального TAK.

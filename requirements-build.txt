@@ -1,0 +1,7 @@
+# Convenience set for the documented Windows build.
+# Installs the standard PyInstaller wheel and its bundled prebuilt bootloader.
+# Runtime and optional packages are kept in separate requirement files.
+-r requirements.txt
+-r requirements-optional.txt
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.10

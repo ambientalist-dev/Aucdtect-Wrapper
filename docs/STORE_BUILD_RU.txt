@@ -1,0 +1,57 @@
+﻿Aucdtect Wrapper 0.7.4 — сборка для Microsoft Store (MSIX)
+
+Документ описывает локальную сборку и проверку MSIX.
+Собственный код Wrapper распространяется под GPL-3.0-or-later; полный текст LICENSE должен попасть в пакет.
+
+## Что переносится в MSIX
+
+- AW.py: AW_debug.log и AW_crash.log сохраняются в %LOCALAPPDATA%\Aucdtect Wrapper\Logs, когда папка приложения
+  недоступна для записи (например, WindowsApps). В MSIX Windows может виртуализировать физический путь AppData;
+  итоговый путь нужно подтвердить на установленном пакете.
+- AWLauncher: AppPackaging.cs определяет MSIX через GetCurrentPackageFullName. В Store-версии настройки и логи
+  лаунчера располагаются в AppData\Aucdtect Wrapper\Logs.
+- Отчёты и спектрограммы по-прежнему сохраняются рядом с исходными аудиофайлами.
+
+## Сторонние компоненты
+
+Официальная страница auCDtect называет Windows-консольную версию freeware. Portable-пакет включает оригинальный `auCDtect.exe` без изменений как отдельную утилиту авторов; Wrapper не заявляет авторство и не распространяет на неё GPL. Официальная страница: https://aucdtect.narod.ru/index-en.html.
+
+FFmpeg/FFprobe также сохраняют собственные условия LGPL/zlib. Для конфигурации n9.1 сохранены commit, build script и параметры сборки в `tools/ffmpeg-build`. Для статической сборки до Store-публикации отдельно проверьте требования LGPL 2.1 section 6 и приложите соответствующие материалы.
+
+Takc.exe не включается и не копируется. Пользователь выбирает свою копию из оригинального TAK 2.3.3; ограничения оригинальной лицензии TAK действуют независимо от GPL Wrapper.
+
+## Локальная техническая сборка
+
+1. Получите полный репозиторий и соберите portable layout по docs/BUILD_WINDOWS_RU.txt.
+2. В локальной папке AppRoot должны быть AWLauncher.exe, AW.exe, runtime\, tools\ffmpeg.exe, tools\ffprobe.exe,
+   tools\auCDtect.exe и LICENSE. auCDtect включается без изменений как отдельный компонент; его авторы описывают
+   Windows-консольную версию как freeware. См. ThirdPartyNotices.txt.
+3. Подготовьте реальный ThirdPartyNotices.txt для точных файлов, которые будут включены в тестовый пакет.
+   docs/THIRD_PARTY_NOTICES.md — руководство по сбору сведений, не готовый шаблон уведомления.
+4. В `Package.appxmanifest` уже указаны значения для локального тестового пакета: `AucdtectWrapper`, `CN=Aucdtect Wrapper`, `Aucdtect Wrapper`. Для отправки в Microsoft Store замените все три значения точными данными Product identity из Partner Center. Проверка Store Release блокирует локальные значения; `-TestSign` использует их для самостоятельной тестовой подписи.
+   Версия пакета сейчас 0.7.4.0.
+5. Для локального sideload-теста используйте PowerShell:
+
+```powershell
+.\AWLauncher.Package\Build-Msix.ps1 -TestSign
+```
+
+Скрипт подпишет пакет тестовым сертификатом и покажет команды установки. `-TestSign` — только для локального теста,
+не для загрузки в Store.
+
+Для Visual Studio 2022 добавьте AWLauncher.Package.wapproj в решение, запустите Prepare-Stage.ps1 и соберите
+Release | x64. Release запускает Check-StoreReadiness.ps1; Debug пропускает этот gate и подходит только для разработки.
+
+## Перед настоящей публикацией
+
+- Включать `auCDtect.exe` без изменений как отдельный freeware-компонент авторов, с указанием авторов и официальной страницы в `ThirdPartyNotices.txt`. Утилита не объединяется с кодом Wrapper и не переводится под GPL проекта.
+- Сохранить точные ThirdPartyNotices.txt, версии и SHA-256 компонентов. Для статической сборки FFmpeg отдельно выполнить применимые требования LGPL 2.1 section 6 и приложить соответствующие материалы.
+- Включить LICENSE и ThirdPartyNotices.txt рядом с исполняемыми файлами.
+- Запустить Windows App Certification Kit и проверить установленный пакет на Windows 10/11, включая AppData,
+  логи, отчёты, спектрограммы, Real-Time Preview, Frequency Analysis и запуск внешних процессов.
+
+Microsoft подписывает Store-пакет после прохождения сертификации. Самостоятельная тестовая подпись не является
+подписью Microsoft и не заменяет Store submission.
+
+Минимальная версия Windows в Package.appxmanifest — 10.0.17763.0 (Windows 10 1809). Физические пути AppData
+и поведение виртуализации нужно проверить на реальной установке.
