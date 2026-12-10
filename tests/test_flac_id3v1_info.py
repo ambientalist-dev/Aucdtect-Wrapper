@@ -284,15 +284,13 @@ def part2(root: pathlib.Path) -> None:
         print("SKIP part 2: no ffmpeg/ffprobe found")
         return
     pkg = root / "pkg"
-    (pkg / "tools").mkdir(parents=True)
+    pkg.mkdir(parents=True)
     shutil.copy2(PACKAGE_ROOT / "AW.py", pkg / "AW.py")
-    for tool in tools:
-        target = pkg / "tools" / (tool.stem + ".exe")
-        try:
-            os.symlink(tool, target)
-        except (OSError, NotImplementedError):
-            shutil.copy2(tool, target)
     aw = load_aw(pkg / "AW.py")
+    # Keep Chocolatey shims at their original paths.
+    # Copying or symlinking them breaks their companion metadata.
+    aw.FFMPEG_CMD = str(tools[0])
+    aw.FFPROBE_CMD = str(tools[1])
 
     def convert(name: str, tail: bytes, task_id: int):
         src = root / f"{name}.flac"
@@ -302,19 +300,19 @@ def part2(root: pathlib.Path) -> None:
         return ok, aw._get_decode_warning(task_id), aw._get_decode_info(task_id)
 
     ok, warning, info = convert("e2e_clean", b"", 101)
-    check("E1 real FFmpeg, clean FLAC: nothing reported", ok and warning == [] and info == "", f"{warning!r} {info!r}")
+    check("E1 real FFmpeg, clean FLAC: nothing reported", ok and warning == [] and info == "", f"ok={ok}, ffmpeg={aw.FFMPEG_CMD!r}, ffprobe={aw.FFPROBE_CMD!r}, warning={warning!r}, info={info!r}")
 
     ok, warning, info = convert("e2e_garbage", b"\x00\x11\x22\x33" * 40, 102)
-    check("E2 real FFmpeg, garbage tail without ID3v1: never INFO", ok and info == "", f"{warning!r} {info!r}")
+    check("E2 real FFmpeg, garbage tail without ID3v1: never INFO", ok and info == "", f"ok={ok}, ffmpeg={aw.FFMPEG_CMD!r}, ffprobe={aw.FFPROBE_CMD!r}, warning={warning!r}, info={info!r}")
     if not warning:
         print("     -> note: this FFmpeg prints no diagnostics for a foreign tail (nothing to classify)")
 
     ok, warning, info = convert("e2e_id3v1", ID3V1, 103)
-    check("E3 real FFmpeg, ID3v1 tail: never both INFO and a warning", ok and not (info and warning), f"{warning!r} {info!r}")
+    check("E3 real FFmpeg, ID3v1 tail: never both INFO and a warning", ok and not (info and warning), f"ok={ok}, ffmpeg={aw.FFMPEG_CMD!r}, ffprobe={aw.FFPROBE_CMD!r}, warning={warning!r}, info={info!r}")
     print("     -> this FFmpeg gives:", "INFO" if info else ("WARNING " + "; ".join(warning) if warning else "nothing (silent)"))
 
     ok, warning, info = convert("e2e_junk_id3v1", bytes(range(160)) + ID3V1, 104)
-    check("E4 real FFmpeg, 160 junk bytes + ID3v1: never INFO", ok and info == "", f"{warning!r} {info!r}")
+    check("E4 real FFmpeg, 160 junk bytes + ID3v1: never INFO", ok and info == "", f"ok={ok}, ffmpeg={aw.FFMPEG_CMD!r}, ffprobe={aw.FFPROBE_CMD!r}, warning={warning!r}, info={info!r}")
     print("     -> this FFmpeg gives:", "INFO" if info else ("WARNING " + "; ".join(warning) if warning else "nothing (silent)"))
 
 
