@@ -1255,31 +1255,11 @@ AUCDTECT_CMD  = str(AUCDTECT_PATH)
 
 FFMPEG_CMD  = str(_resolve_tool("ffmpeg.exe"))
 FFPROBE_CMD = str(_resolve_tool("ffprobe.exe"))
-# Optional official TAK command-line decoder. It is deliberately not required:
-# FFmpeg handles supported TAK streams first; Takc is used only when bundled
-# FFmpeg cannot decode a .tak file. The proprietary executable is never part of
-# AW: the user supplies their own copy.
-def _resolve_takc() -> Path:
-    """Locate the user's Takc.exe.
-
-    1. AW_TAKC_PATH: the file the user chose in the launcher (it must exist and be
-       named Takc.exe). It is read once, here, when this process starts: a process
-       that is already running keeps what it found, so a changed choice applies to
-       the processes started afterwards.
-    2. tools\\Takc.exe, then Takc.exe next to AW.exe (older setups keep working).
-    """
-    chosen = os.environ.get("AW_TAKC_PATH", "").strip().strip('"')
-    if chosen:
-        candidate = Path(chosen)
-        try:
-            if candidate.name.lower() == "takc.exe" and candidate.is_file():
-                return candidate
-        except OSError:
-            pass
-    return _resolve_tool("Takc.exe")
-
-
-TAKC_CMD = str(_resolve_takc())
+# Original Takc.exe is supplied as a separate third-party component in tools/.
+# FFmpeg handles supported TAK streams first; Takc is used only when the bundled
+# FFmpeg cannot decode a TAK variant. The adjacent-file fallback preserves older
+# portable layouts, but there is no user-selectable decoder path.
+TAKC_CMD = str(_resolve_tool("Takc.exe"))
 
 
 def _ffmpeg_decode_loglevel(src: Path, *, use_takc: bool = False) -> str:
@@ -3023,11 +3003,9 @@ def _run_ffmpeg_with_takc_input(cmd, src: Path, timeout: int = 600,
                                 duration_s: float = 0.0, on_progress=None):
     """Run an FFmpeg conversion with Takc.exe's WAV stdout connected to stdin.
 
-    Takc's proprietary executable is not bundled or required. When a user chooses
-    a Unicode-capable Takc.exe in the launcher (AW_TAKC_PATH), or puts one in the
-    tools folder (or next to AW.exe), this path
-    lets FFmpeg convert its
-    streaming WAV output directly, without creating an intermediate WAV file.
+    The original Takc.exe is bundled separately under tools\\. This path
+    lets FFmpeg convert its streaming WAV output directly, without creating an
+    intermediate WAV file.
 
     duration_s and on_progress (optional) report the converted fraction, 0..1,
     exactly like _run_ffmpeg_with_progress() does for the plain FFmpeg decode.

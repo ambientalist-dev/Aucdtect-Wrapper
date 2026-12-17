@@ -337,10 +337,6 @@ namespace AWLauncherWpf
         // to AW.exe and its child processes, not to the launcher process itself.
         private string tempDirectoryOverride = "";
 
-        // The user's own Takc.exe (stored form: relative to the program folder or absolute).
-        // Empty means: look only in tools\ and next to AW.exe. See TakcLocator.
-        private string takcPath = "";
-
         // Shutdown is deferred until AW.exe and its output streams have fully finished.
         private bool closePromptOpen;
         private bool closeAfterStop;
@@ -514,7 +510,6 @@ namespace AWLauncherWpf
 
             BuildUi();
             LoadSettings();
-            TakcLocator.Apply(takcPath);
 
             AllowDrop = true;
             DragEnter += MainWindow_DragEnter;

@@ -1245,13 +1245,11 @@ namespace AWLauncherWpf
             {
                 if (!IsLoaded || Dispatcher.HasShutdownStarted) return;
                 string message = L("The bundled FFmpeg cannot decode this TAK stream type.") +
-                    "\n\n" + L("Takc.exe is not part of Aucdtect Wrapper. Choose your own copy of it (from the original TAK download). It is run from where it is and is never copied.");
+                    "\n\n" + L("The bundled Takc.exe is missing from the tools folder. Restore it and restart Aucdtect Wrapper.");
                 if (!string.IsNullOrWhiteSpace(file))
                     message += "\n\n" + L("File:") + "\n" + file;
-                message += "\n\n" + L("Choose Takc.exe now?");
-                var answer = LauncherMessageBox(this, message, L("Additional TAK decoder required"),
-                    MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.Yes);
-                if (answer == MessageBoxResult.Yes) ChooseTakcFromPrompt();
+                LauncherMessageBox(this, message, L("Additional TAK decoder required"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
             };
 
             if (Dispatcher.CheckAccess())

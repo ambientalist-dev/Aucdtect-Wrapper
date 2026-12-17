@@ -8,7 +8,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -23,7 +22,6 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
-using Microsoft.Win32;
 
 namespace AWLauncherWpf
 {
@@ -40,7 +38,6 @@ namespace AWLauncherWpf
             warmPoolLog = false;
             trackInfoLog = false;
             tempDirectoryOverride = "";
-            takcPath = "";
             showRowSeparators = true;
             reportTheme = "Dark";
             logFormat = "Html";
@@ -118,10 +115,6 @@ namespace AWLauncherWpf
                         else if (string.Equals(key, "TempDirectory", StringComparison.OrdinalIgnoreCase))
                         {
                             tempDirectoryOverride = value;
-                        }
-                        else if (string.Equals(key, "TakcPath", StringComparison.OrdinalIgnoreCase))
-                        {
-                            takcPath = value;
                         }
                         else if (string.Equals(key, "FontFamily", StringComparison.OrdinalIgnoreCase))
                         {
@@ -320,7 +313,6 @@ namespace AWLauncherWpf
                     "AutoStart=" + (autoStart ? "1" : "0"),
                     "OptimizePng=" + (optimizePng ? "1" : "0"),
                     "TempDirectory=" + (tempDirectoryOverride ?? ""),
-                    "TakcPath=" + (takcPath ?? ""),
                     "FontFamily=" + NormalizeFontFamily(uiFontFamily),
                     "FontSize=" + NormalizeFontSize(uiFontSize).ToString("0.0", CultureInfo.InvariantCulture),
                     "FontBold=" + (uiFontBold ? "1" : "0")
@@ -414,7 +406,7 @@ namespace AWLauncherWpf
         private void ShowSettingsDialog()
         {
             double labelColWidth = Math.Max(Math.Round(86.0 * uiFontSize / 13.0),
-                MeasureTextWidth(new[] { L("Font"), L("Language"), L("Theme"), L("HTML log"), L("Report format"), L("Temp folder"), L("TAK decoder") }) + 16);
+                MeasureTextWidth(new[] { L("Font"), L("Language"), L("Theme"), L("HTML log"), L("Report format"), L("Temp folder") }) + 16);
             Func<string, double, TextBlock> sectionHeader = (text, top) => new TextBlock
             {
                 Text = text,
@@ -651,41 +643,14 @@ namespace AWLauncherWpf
                 };
                 return tb;
             };
-            var reportHint = hint(L("Colours of the next HTML report."), 6);
             // The colour theme only applies to the HTML report.
             Action syncReportControls = () =>
             {
                 bool html = (formatCombo.SelectedItem as string) != "TXT";
                 reportCombo.IsEnabled = html && !isRunning;
-                reportHint.Opacity = html ? 1.0 : 0.5;
             };
             formatCombo.SelectionChanged += (s0, e0) => syncReportControls();
             syncReportControls();
-
-            // The folder/tool paths are intentionally presented as compact status rows.
-            // Users change a path through a picker; a per-row Reset clears only that override.
-            string originalTempDirectory = tempDirectoryOverride ?? "";
-            string originalTakcPath = takcPath ?? "";
-            string pendingTempDirectory = originalTempDirectory;
-            string pendingTakcPath = originalTakcPath;
-
-            var foldersToolsHeader = new TextBlock
-            {
-                Foreground = Theme.Brush("Text"),
-                FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 20, 0, 10),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            foldersToolsHeader.Inlines.Add(new Run(L("Folders and tools"))
-            {
-                FontWeight = FontWeights.SemiBold
-            });
-            foldersToolsHeader.Inlines.Add(new Run("  " + L("optional, defaults are fine"))
-            {
-                FontWeight = FontWeights.Normal,
-                FontSize = ScaledFontSize(11),
-                Foreground = Theme.Brush("TextDim")
-            });
 
             Func<TextBlock, Border> makePathStatus = statusText => new Border
             {
@@ -741,67 +706,13 @@ namespace AWLauncherWpf
             tempDirectoryControls.Children.Add(tempDirectoryChangeButton);
             tempDirectoryControls.Children.Add(tempDirectoryResetButton);
 
-            var tempDirectoryRow = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            var tempDirectoryRow = new Grid { Margin = new Thickness(0, 20, 0, 8) };
             tempDirectoryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelColWidth) });
             tempDirectoryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             Grid.SetColumn(tempDirectoryLabel, 0);
             Grid.SetColumn(tempDirectoryControls, 1);
             tempDirectoryRow.Children.Add(tempDirectoryLabel);
             tempDirectoryRow.Children.Add(tempDirectoryControls);
-
-            var takcLabel = new TextBlock
-            {
-                Text = L("TAK decoder"),
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Theme.Brush("TextDim")
-            };
-            var takcStatusText = new TextBlock
-            {
-                Foreground = Theme.Brush("TextDim"),
-                VerticalAlignment = VerticalAlignment.Center,
-                TextWrapping = TextWrapping.NoWrap,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            };
-            var takcStatus = makePathStatus(takcStatusText);
-            var takcChangeButton = makePathButton(L("Change…"));
-            var takcResetButton = makePathButton(L("Reset"));
-            takcResetButton.Visibility = Visibility.Collapsed;
-            string takcDescription = L("Optional. Choose your own Takc.exe from the original TAK 2.3.3 download (Applications\\Takc.exe). It is used before tools\\Takc.exe, is run from where it is and is never copied. Takc.exe is not part of Aucdtect Wrapper.");
-
-            var takcControls = new Grid();
-            takcControls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            takcControls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            takcControls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetColumn(takcStatus, 0);
-            Grid.SetColumn(takcChangeButton, 1);
-            Grid.SetColumn(takcResetButton, 2);
-            takcControls.Children.Add(takcStatus);
-            takcControls.Children.Add(takcChangeButton);
-            takcControls.Children.Add(takcResetButton);
-
-            var takcRow = new Grid { Margin = new Thickness(0, 0, 0, 4) };
-            takcRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelColWidth) });
-            takcRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Grid.SetColumn(takcLabel, 0);
-            Grid.SetColumn(takcControls, 1);
-            takcRow.Children.Add(takcLabel);
-            takcRow.Children.Add(takcControls);
-
-            Func<string, string> takcStatusValue = storedPath =>
-            {
-                if (!string.IsNullOrWhiteSpace(storedPath))
-                {
-                    string resolved = TakcLocator.ResolveStoredPath(storedPath);
-                    return string.IsNullOrWhiteSpace(resolved) ? storedPath : resolved;
-                }
-
-                string appDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                string toolsPath = Path.Combine(appDirectory, "tools", "Takc.exe");
-                if (File.Exists(toolsPath)) return L("Built-in") + " · tools\\Takc.exe";
-                string rootPath = Path.Combine(appDirectory, "Takc.exe");
-                if (File.Exists(rootPath)) return L("Built-in") + " · Takc.exe";
-                return L("Not configured");
-            };
 
             Action refreshPathRows = () =>
             {
@@ -812,12 +723,6 @@ namespace AWLauncherWpf
                     : L("Leave empty to use the Windows default temporary folder. Choose a location outside the default TEMP/TMP folders to keep AW temporary files separate.");
                 tempDirectoryResetButton.Visibility = customTemp ? Visibility.Visible : Visibility.Collapsed;
 
-                bool customTakc = !string.IsNullOrWhiteSpace(pendingTakcPath);
-                takcStatusText.Text = takcStatusValue(pendingTakcPath);
-                takcStatus.ToolTip = customTakc
-                    ? TakcLocator.ResolveStoredPath(pendingTakcPath)
-                    : takcDescription;
-                takcResetButton.Visibility = customTakc ? Visibility.Visible : Visibility.Collapsed;
             };
             refreshPathRows();
 
@@ -870,32 +775,9 @@ namespace AWLauncherWpf
                     normalizedTempDirectoryValue = normalizedTempDirectory;
                 }
 
-                string normalizedTakcValue = takcPath ?? "";
-                string selectedTakc = pendingTakcPath ?? "";
-                if (!string.Equals(selectedTakc.Trim(), takcPath ?? "", StringComparison.OrdinalIgnoreCase))
-                {
-                    string normalizedTakc;
-                    if (!TakcLocator.TryNormalize(selectedTakc, out normalizedTakc))
-                    {
-                        LauncherMessageBox(dlg, L("The selected file must exist and be named Takc.exe."),
-                            AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
-                        takcChangeButton.Focus();
-                        return;
-                    }
-                    if (normalizedTakc.Length > 0 &&
-                        !TakcLocator.MatchesKnownOriginal(TakcLocator.ResolveStoredPath(normalizedTakc)))
-                    {
-                        LauncherMessageBox(dlg, L("This file differs from the original Takc.exe of TAK 2.3.3 (its SHA-256 is different). It will be used anyway."),
-                            AppTitle, MessageBoxButton.OK, MessageBoxImage.Information);
-                    }
-                    normalizedTakcValue = normalizedTakc;
-                }
-
                 bool tempDirectoryChanged = !string.Equals(normalizedTempDirectoryValue, originalTempDirectory, StringComparison.OrdinalIgnoreCase);
-                bool takcChanged = !string.Equals(normalizedTakcValue, originalTakcPath, StringComparison.OrdinalIgnoreCase);
                 tempDirectoryOverride = normalizedTempDirectoryValue;
-                takcPath = normalizedTakcValue;
-                bool settingsChanged = takcChanged || tempDirectoryChanged;
+                bool settingsChanged = tempDirectoryChanged;
                 bool autoStartValue = autoStartCheck.IsChecked == true;
                 if (autoStartValue != autoStart)
                 {
@@ -949,11 +831,6 @@ namespace AWLauncherWpf
                     showRowSeparators = sepValue;
                     ApplyRowSeparators();
                     settingsChanged = true;
-                }
-                if (takcChanged)
-                {
-                    TakcLocator.Apply(takcPath);   // AW.exe processes started from now on inherit it
-                    EnsureWarmHelpers();           // idle warm workers started with the old value are replaced
                 }
                 if (settingsChanged)
                     SaveSettings();
@@ -1020,12 +897,9 @@ namespace AWLauncherWpf
             panel.Children.Add(sectionHeader(L("Analysis and report"), 20));
             panel.Children.Add(formatRow);
             panel.Children.Add(reportRow);
-            panel.Children.Add(reportHint);
             panel.Children.Add(autoStartCheck);
             panel.Children.Add(optimizePngCheck);
-            panel.Children.Add(foldersToolsHeader);
             panel.Children.Add(tempDirectoryRow);
-            panel.Children.Add(takcRow);
             panel.Children.Add(lockedHint);
             panel.Children.Add(bottomRow);
             // One-pixel divider directly below the native caption, as in the main window.
@@ -1053,20 +927,6 @@ namespace AWLauncherWpf
             dlg.Content = dlgRoot;
             dlg.SourceInitialized += (s0, e0) => ApplyWindowFrame(dlg);
             FadeInWindow(dlg, dlgRoot);
-            takcChangeButton.Click += (s0, e0) =>
-            {
-                string chosen = PickTakcFile(dlg, pendingTakcPath);
-                if (chosen != null)
-                {
-                    pendingTakcPath = chosen;
-                    refreshPathRows();
-                }
-            };
-            takcResetButton.Click += (s0, e0) =>
-            {
-                pendingTakcPath = "";
-                refreshPathRows();
-            };
             tempDirectoryChangeButton.Click += (s0, e0) =>
             {
                 string selected = NativeFolderBrowserDialog.Show(dlg, L("Select folder"), pendingTempDirectory);
@@ -1121,54 +981,6 @@ namespace AWLauncherWpf
         }
 
         // Same result as deleting AWLauncher.ini: every setting goes back to its first-launch default.
-        // Opens the file picker for Takc.exe; returns the stored form of the choice, or null when
-        // the dialog was cancelled or the file is not a usable Takc.exe (the user is told why).
-        private string PickTakcFile(Window owner, string currentText)
-        {
-            var dialog = new OpenFileDialog
-            {
-                Title = L("Select Takc.exe"),
-                Filter = "Takc.exe|Takc.exe|*.exe|*.exe",
-                CheckFileExists = true,
-                Multiselect = false
-            };
-            try
-            {
-                string current = TakcLocator.ResolveStoredPath(currentText);
-                string folder = string.IsNullOrEmpty(current) ? null : Path.GetDirectoryName(current);
-                if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder)) dialog.InitialDirectory = folder;
-            }
-            catch { }
-            if (dialog.ShowDialog(owner) != true) return null;
-            if (!TakcLocator.IsUsableFile(dialog.FileName))
-            {
-                LauncherMessageBox(owner, L("The selected file must exist and be named Takc.exe."),
-                    AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
-                return null;
-            }
-            return TakcLocator.ToStoredPath(dialog.FileName);
-        }
-
-        // Offered when FFmpeg rejected a TAK stream type and no Takc.exe is available. The choice is
-        // saved and published, but a running AW.exe keeps what it read at start-up: the new file is used
-        // by the next analysis or preview, and the message says so.
-        private void ChooseTakcFromPrompt()
-        {
-            string stored = PickTakcFile(this, takcPath);
-            if (stored == null) return;
-            if (!TakcLocator.MatchesKnownOriginal(TakcLocator.ResolveStoredPath(stored)))
-            {
-                LauncherMessageBox(this, L("This file differs from the original Takc.exe of TAK 2.3.3 (its SHA-256 is different). It will be used anyway."),
-                    AppTitle, MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            takcPath = stored;
-            TakcLocator.Apply(takcPath);
-            EnsureWarmHelpers();
-            SaveSettings();
-            LauncherMessageBox(this, L("Takc.exe is set. It will be used the next time you start the analysis or the preview."),
-                AppTitle, MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-
         private void ResetAllSettings()
         {
             savedLeft = null;
@@ -1183,7 +995,6 @@ namespace AWLauncherWpf
             warmPoolLog = false;
             trackInfoLog = false;
             tempDirectoryOverride = "";
-            takcPath = "";
             showRowSeparators = true;
             reportTheme = "Dark";
             logFormat = "Html";
@@ -1212,7 +1023,6 @@ namespace AWLauncherWpf
             Left = area.Left + Math.Max(0, (area.Width - Width) / 2);
             Top = area.Top + Math.Max(0, (area.Height - Height) / 2);
 
-            TakcLocator.Apply(takcPath);
             DeleteSettingsFiles();
             _warmTempSource = null;
             _warmTempOverride = null;
