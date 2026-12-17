@@ -2,6 +2,7 @@
 
 ## 0.7.4
 
+- The progress bar keeps moving during the auCDtect stereo retry on multichannel files, and a repeated auCDtect run no longer moves it backwards.
 - The decode share of the per-track progress bar now depends on the format too: FLAC, WAV and other quickly decoded formats take 3–8% instead of 5–25%, so long tracks no longer reach 25% at once and then crawl. APE, DSD and video containers keep 5–25%.
 
 - Info window: the caption, content frame and footer now use the same insets and frame colours as the report-selection window.

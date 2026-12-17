@@ -55,6 +55,25 @@ def main() -> int:
         assert f(d, ".ape") == f(d), "APE keeps the default range"
     assert f(1800, ".FLAC") == aw.DECODE_PROGRESS_SHARE_FAST, "suffix is case-insensitive"
     assert f(30, ".flac") == aw.DECODE_PROGRESS_SHARE_FAST_MIN
+    # A repeated auCDtect run counts from 0% again; the bar must not follow it.
+    seen = []
+    report = aw._forward_only(seen.append)
+    for pct in (10, 60, 0, 30, 60, 75, 100):
+        report(pct)
+    assert seen == [10, 60, 75, 100], seen
+
+    # The stereo retry after a crash must keep reporting progress.
+    from unittest import mock
+    with mock.patch.object(aw, "probe_audio_stream", return_value={"channels": 6}), \
+            mock.patch.object(aw, "run_cmd_try_extended", return_value=(0, "", "")), \
+            mock.patch.object(aw.Path, "is_file", return_value=True), \
+            mock.patch.object(aw.Path, "stat", return_value=mock.Mock(st_size=4096)), \
+            mock.patch.object(aw.Path, "exists", return_value=False), \
+            mock.patch.object(aw, "run_aucdtect_on_wav",
+                              return_value=("CDDA", 99.0, False)) as run:
+        aw._retry_aucdtect_with_stereo_downmix(
+            pathlib.Path("x.wav"), 1.0, None, on_progress=report)
+    assert run.call_args.kwargs["on_progress"] is report
     print("decode progress share: OK")
     return 0
 

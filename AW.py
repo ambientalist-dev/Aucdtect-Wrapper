@@ -2792,6 +2792,7 @@ def _retry_aucdtect_with_stereo_downmix(
     wav_path: Path,
     timeout: float,
     source_path: Path | None,
+    on_progress=None,
 ):
     """Retry an auCDtect access violation on a temporary stereo downmix.
 
@@ -2861,7 +2862,7 @@ def _retry_aucdtect_with_stereo_downmix(
 
         label, confidence, _nested_fallback = run_aucdtect_on_wav(
             stereo_path,
-            on_progress=None,
+            on_progress=on_progress,
             timeout=timeout,
             source_path=source_path or wav_path,
             _allow_stereo_fallback=False,
@@ -2883,6 +2884,19 @@ def _retry_aucdtect_with_stereo_downmix(
                 stereo_path.unlink()
         except OSError as exc:
             logger.debug("auCDtect stereo fallback: could not remove %s: %s", stereo_path, exc)
+
+
+def _forward_only(callback):
+    """Wrap a progress callback so a repeated auCDtect run cannot move it back."""
+    highest = -1
+
+    def _report(pct):
+        nonlocal highest
+        if pct > highest:
+            highest = pct
+            callback(pct)
+
+    return _report
 
 
 def run_aucdtect_on_wav(
@@ -2979,7 +2993,7 @@ def run_aucdtect_on_wav(
         _log_aucdtect_raw("non-zero exit code", source_path or wav_path, last_rc, raw_text)
         if _allow_stereo_fallback and _is_aucdtect_access_violation(last_rc):
             return _retry_aucdtect_with_stereo_downmix(
-                wav_path, timeout, source_path
+                wav_path, timeout, source_path, on_progress=on_progress
             )
         return "error", 0.0, False
 
@@ -8402,9 +8416,9 @@ def _process_group(root: Path, files: list, index_offset: int = 0) -> int:
         else:
             final_label, conf, stereo_fallback_used = run_aucdtect_on_wav(
                 track_tmp_wav,
-                on_progress=lambda pct: emit_track_progress(
+                on_progress=_forward_only(lambda pct: emit_track_progress(
                     idx, min(99, decode_share
-                             + pct * (99 - decode_share) // 100)),
+                             + pct * (99 - decode_share) // 100))),
                 source_path=p,
             )
             if stereo_fallback_used:
