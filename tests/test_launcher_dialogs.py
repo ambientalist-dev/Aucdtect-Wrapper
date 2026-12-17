@@ -75,6 +75,10 @@ process_management = read(launcher / "MainWindow.ProcessManagement.cs")
 check("ChooseTakcFromPrompt" not in process_management,
       "missing bundled Takc notice never opens a file picker")
 
+warm_pool = read(launcher / "AwWarmPool.cs")
+check("Takc path is not tracked by the warm pool",
+      "TakcLocator" not in warm_pool and "AW_TAKC_PATH" not in warm_pool and "TakcAtSpawn" not in warm_pool)
+
 if failures:
     print(f"{len(failures)} check(s) failed")
     sys.exit(1)

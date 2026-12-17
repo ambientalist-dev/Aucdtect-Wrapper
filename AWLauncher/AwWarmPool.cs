@@ -66,7 +66,6 @@ namespace AWLauncherWpf
             public Process Proc;
             public string Exe;
             public string Temp;
-            public string Takc;   // AW_TAKC_PATH the worker was started with
             public DateTime IdleSince;
         }
 
@@ -298,11 +297,8 @@ namespace AWLauncherWpf
 
         private static bool Matches(Slot s, string exe, string temp)
         {
-            // A worker reads AW_TAKC_PATH once, at start-up: after the user picks another Takc.exe
-            // the old idle workers no longer match and are replaced.
             return string.Equals(s.Exe, exe, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(s.Temp, temp, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(s.Takc ?? "", TakcLocator.CurrentEnvironmentValue(), StringComparison.OrdinalIgnoreCase);
+                && string.Equals(s.Temp, temp, StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsUsable(Process p)
@@ -331,12 +327,10 @@ namespace AWLauncherWpf
                 Process p = null;
                 bool failed = false;
                 bool readySeen = false;
-                string takcAtSpawn = "";
                 try
                 {
                     if (delayMs > 0) Thread.Sleep(delayMs);
                     if (!MemoryAllows(kind)) return;
-                    takcAtSpawn = TakcLocator.CurrentEnvironmentValue();   // before the process inherits it
                     p = StartWorker(kind, exe, temp);
                     if (p == null) { failed = true; return; }
                     if (!WaitWorkerReady(p)) { failed = true; return; }
@@ -348,7 +342,7 @@ namespace AWLauncherWpf
                     {
                         if (!shutdown && enabled && Slots[index] == null)
                         {
-                            Slots[index] = new Slot { Proc = p, Exe = exe, Temp = temp, Takc = takcAtSpawn, IdleSince = DateTime.UtcNow };
+                            Slots[index] = new Slot { Proc = p, Exe = exe, Temp = temp, IdleSince = DateTime.UtcNow };
                             p = null;
                             EnsureSweepTimerLocked();
                             registered = true;
