@@ -23,7 +23,7 @@ GPL разрешает коммерческое использование. Он
 
 ## Внешние программы
 
-Для работы требуются `ffmpeg.exe`, `ffprobe.exe` и `auCDtect.exe`; для отдельных TAK-файлов пользователь может выбрать собственный `Takc.exe`. Исполняемые файлы не хранятся в Git-репозитории. Авторы называют Windows-консольную версию [auCDtect freeware](https://aucdtect.narod.ru/index-en.html); оригинальный `auCDtect.exe` включается без изменений в portable-архив сборки как отдельная сторонняя программа. Для чистого исходного клона скачайте auCDtect с официальной страницы и поместите файл в `tools\`. Авторские права на утилиту остаются у её разработчиков.
+Для работы требуются `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` и оригинальный `Takc.exe` из TAK 2.3.3. Исполняемые файлы не хранятся в Git-репозитории. Авторы называют Windows-консольную версию [auCDtect freeware](https://aucdtect.narod.ru/index-en.html); оригинальный `auCDtect.exe` включается без изменений как отдельная сторонняя программа. Оригинальный, неизменённый `Takc.exe` также включается в portable- и MSIX-пакеты на основании письменного разрешения Thomas Becker от 12 декабря 2026 года, полученного для описанного бесплатного приложения Aucdtect Wrapper. Сам бинарник Takc.exe остаётся отдельным компонентом и не распространяется под GPL Wrapper.
 
 ## Установка зависимостей
 
@@ -49,9 +49,9 @@ python AW.py "D:\Music\Album" --jobs 4
 
 Portable-версия использует `onedir` и штатный предварительно собранный Bootloader PyInstaller. Собственная компиляция Bootloader и C++-компилятор для сборки `AW.exe` не требуются.
 
-Для сборки в один клик распакуйте one-click build archive в `C:\src\Aucdtect-Wrapper`, установите Python 3.13 x64 и .NET desktop build tools с .NET Framework 4.7.2 Targeting Pack, затем запустите `Build-Release.cmd`. В этом архиве `ffmpeg.exe`, `ffprobe.exe` и `auCDtect.exe` уже находятся в `tools\`; перед сборкой скрипт сверит их SHA-256 с `tools\TOOLS_SHA256.txt`. Скрипт проверит исходники, зависимости и тесты, соберёт оба EXE и сформирует папку portable-релиза и ZIP-архив для GitHub Release. Подробности и ручной режим — в инструкции Windows-сборки.
+Для сборки в один клик распакуйте one-click build archive в `C:\src\Aucdtect-Wrapper`, установите Python 3.13 x64 и .NET desktop build tools с .NET Framework 4.7.2 Targeting Pack, затем запустите `Build-Release.cmd`. В этом архиве `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` и `Takc.exe` уже находятся в `tools\`; перед сборкой скрипт сверит SHA-256 всех четырёх файлов с `tools\TOOLS_SHA256.txt`. Скрипт проверит исходники, зависимости и тесты, соберёт оба EXE и сформирует папку portable-релиза и ZIP-архив для GitHub Release. Подробности и ручной режим — в инструкции Windows-сборки.
 
-Полная структура исходников находится в репозитории — извлекать вложенный архив и накладывать патч не требуется. Чистый `git clone` не содержит внешних EXE.
+Полная структура исходников находится в репозитории — извлекать вложенный архив и накладывать патч не требуется. Чистый `git clone` не содержит внешних EXE: четыре оригинальных файла для сборки нужно положить в `tools\` самостоятельно. SHA-256 оригинального `Takc.exe` закреплён в манифесте.
 
 - [Сборка в один клик](Build-Release.cmd)
 - [Инструкция Windows-сборки](docs/BUILD_WINDOWS_RU.txt)
@@ -73,6 +73,7 @@ python tests/test_flac_id3v1_info.py
 python tests/test_report_info_contract.py
 python tests/test_mapping_fallback.py
 python tests/test_takc_resolution.py
+python tests/test_takc_progress.py
 python tests/test_license_notice_localization.py
 python tests/test_decode_progress_share.py
 python tests/test_decode_share_scope.py
@@ -83,4 +84,4 @@ python tests/test_launcher_dialogs.py
 
 ## Юридический статус бинарных релизов
 
-Код Wrapper распространяется под GPL-3.0-or-later. `auCDtect.exe` — отдельная freeware-консольная утилита авторов Oleg Berngardt и Alexander Djourik, включаемая без изменений; её собственные права не переходят под GPL Wrapper. FFmpeg/FFprobe также сохраняют собственные условия LGPL/zlib; см. [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md). `Takc.exe` не включается и остаётся пользовательским компонентом с условиями оригинального TAK.
+Код Wrapper распространяется под GPL-3.0-or-later. `auCDtect.exe` — отдельная freeware-консольная утилита авторов Oleg Berngardt и Alexander Djourik, включаемая без изменений; её собственные права не переходят под GPL Wrapper. FFmpeg/FFprobe также сохраняют собственные условия LGPL/zlib. Оригинальный, неизменённый `Takc.exe` из TAK 2.3.3 включается в portable- и MSIX-пакеты как отдельный компонент на основании письменного разрешения Thomas Becker от 12 декабря 2026 года, полученного для описанного бесплатного приложения Aucdtect Wrapper. Takc.exe не распространяется под GPL Wrapper. Его SHA-256 закреплён в `tools/TOOLS_SHA256.txt`; см. [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md).

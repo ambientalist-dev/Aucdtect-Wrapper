@@ -12,7 +12,19 @@ The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does
    SHA-256: efe47eec21c33431e7fceea4b171b8a15a729e3adcda967ee0fc165a6a41adba.
    Official author/download page: https://aucdtect.narod.ru/index-en.html
 
-2. FFmpeg / FFprobe n9.1-AW-minimal (x64)
+2. TAK decoder (Takc.exe) from TAK 2.3.3
+   Author: Thomas Becker.
+   Component: original, unmodified Takc.exe from the official TAK 2.3.3 distribution.
+   Redistribution: included separately in Aucdtect Wrapper under written permission
+   granted by Thomas Becker via Hydrogenaudio private message on 2026-12-12,
+   for the free application and distribution described in the request dated 2026-12-05.
+   The permission covers this executable only, not the rest of the TAK archive.
+   SHA-256: a78a96a6fb7c0a83dfa6d2ed9156f11a51a5f1deed97187c18b24def82dbc195.
+   The binary is copied unchanged into the portable and MSIX packages; it is not
+   part of the Wrapper's GPL license and is not stored in the source Git repository.
+   Official TAK website: https://www.thbeck.de/Tak/Tak.html
+
+3. FFmpeg / FFprobe n9.1-AW-minimal (x64)
    Copyright (c) 2000-2026 the FFmpeg developers.
    License: GNU LGPL version 2.1 or later for this configuration; zlib is also enabled.
    Exact source commit, configure flags, build script, environment and binary hashes are documented in
@@ -21,7 +33,7 @@ The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does
    LGPL-2.1 text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
    zlib license: https://zlib.net/zlib_license.html
 
-3. Python runtime and packages used to build AW.exe
+4. Python runtime and packages used to build AW.exe
    CPython 3.13.17 — Python Software Foundation License.
    NumPy 2.5.5 — BSD-3-Clause.
    SoundFile 0.14.0 — BSD-3-Clause; bundled libsndfile uses LGPL-2.1-or-later.
@@ -31,7 +43,7 @@ The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does
    pyoxipng 9.1.1 — consult the package distribution metadata for exact bundled license notices.
    PyInstaller 6.22.3 — GPL-2.0-or-later with the PyInstaller bootloader exception.
 
-4. Microsoft .NET Framework 4.7.2
+5. Microsoft .NET Framework 4.7.2
    Microsoft runtime component used by the WPF launcher; it is not relicensed by this project.
 
 For exact versions, hashes and build provenance, see BUILD-INFO.txt, SHA256SUMS.txt and the Aucdtect Wrapper source repository.

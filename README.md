@@ -42,11 +42,11 @@ The executable tools are **not included** in this repository and are not tracked
 | `ffmpeg.exe` | Decode and convert audio | The project records the custom FFmpeg build recipe and provenance under `tools/ffmpeg-build/`. |
 | `ffprobe.exe` | Read stream metadata and duration | Use the matching build corresponding to the `tools/TOOLS_SHA256.txt` manifest. |
 | `auCDtect.exe` | Analyze prepared PCM audio | The authors describe the Windows console version as freeware; the portable build includes the original executable unchanged. See the [official page](https://aucdtect.narod.ru/index-en.html). |
-| `Takc.exe` | Optional decoder for certain TAK variants | Not included. Users select their own copy in launcher settings. |
+| `Takc.exe` | Decoder for TAK variants not supported by FFmpeg | Original, unmodified TAK 2.3.3 executable; included in portable and MSIX packages with the author's written permission. |
 
-The full build script checks the SHA-256 values of the three required helpers — `ffmpeg.exe`, `ffprobe.exe`, and `auCDtect.exe` — against [`tools/TOOLS_SHA256.txt`](tools/TOOLS_SHA256.txt). The manifest contains hashes, not the executables themselves. A clean `git clone` therefore requires the user to obtain and place the required tools in `tools/` before running the build.
+The full build script checks the SHA-256 values of all four external helpers — `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe`, and `Takc.exe` — against [`tools/TOOLS_SHA256.txt`](tools/TOOLS_SHA256.txt). The manifest contains hashes, not the executables themselves. A clean `git clone` therefore requires the user to obtain and place all four original helper executables in `tools/` before running the build. The Takc.exe hash is pinned to the original TAK 2.3.3 binary.
 
-`auCDtect.exe` is not committed to the source repository; it is included unchanged as a separate component in the generated portable Release ZIP. `Takc.exe` is excluded and remains subject to the terms of its own distribution.
+`auCDtect.exe` and `Takc.exe` are not committed to the source repository; both are included unchanged as separate third-party components in the generated portable Release ZIP and MSIX. Thomas Becker granted written permission on 2026-12-12 to redistribute the original, unmodified Takc.exe from TAK 2.3.3 separately as part of the free Aucdtect Wrapper application described in the request. Takc.exe is not relicensed under GPL.
 
 Official auCDtect page: <https://aucdtect.narod.ru/index-en.html>.
 
@@ -81,7 +81,7 @@ For the full one-click build, use Windows x64 with:
 - Python 3.13 x64 and the Python Launcher (`py.exe`)
 - .NET SDK / Visual Studio Build Tools
 - .NET Framework 4.7.2 Developer Pack or Targeting Pack
-- The three external executables listed above, placed in `tools/` and matching `tools/TOOLS_SHA256.txt`
+- The four external executables listed above, placed in `tools/` and matching `tools/TOOLS_SHA256.txt`
 
 Then run:
 
@@ -122,9 +122,9 @@ The suite includes synthetic and FFmpeg-backed tests. The C# report validator is
 
 ## Preparing a binary release
 
-A binary release is separate from this source repository. `Build-Release.cmd` and `Build-Quick-Release.cmd` create `release/Aucdtect-Wrapper-0.7.4-win-x64-portable.zip` and a `.sha256` sidecar. The archive contains `AWLauncher.exe`, `AW.exe`, `runtime/`, `tools/ffmpeg.exe`, `tools/ffprobe.exe`, the unmodified `tools/auCDtect.exe`, `LICENSE`, both READMEs, `ThirdPartyNotices.txt`, `BUILD-INFO.txt` and `SHA256SUMS.txt`. Attach that generated portable ZIP and its checksum file to the GitHub Release after Windows acceptance testing.
+A binary release is separate from this source repository. `Build-Release.cmd` and `Build-Quick-Release.cmd` create `release/Aucdtect-Wrapper-0.7.4-win-x64-portable.zip` and a `.sha256` sidecar. The archive contains `AWLauncher.exe`, `AW.exe`, `runtime/`, `tools/ffmpeg.exe`, `tools/ffprobe.exe`, the unmodified `tools/auCDtect.exe` and `tools/Takc.exe`, `LICENSE`, both READMEs, `ThirdPartyNotices.txt`, `BUILD-INFO.txt` and `SHA256SUMS.txt`. Attach that generated portable ZIP and its checksum file to the GitHub Release after Windows acceptance testing.
 
-The source repository keeps external executables out of Git. The authors describe the Windows console version of [auCDtect](https://aucdtect.narod.ru/index-en.html) as freeware; the binary is included unmodified in the portable build archive as a separate third-party component. FFmpeg/FFprobe are also separate executables; see [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) and `tools/ffmpeg-build/` for component and build information.
+The source repository keeps external executables out of Git. The authors describe the Windows console version of [auCDtect](https://aucdtect.narod.ru/index-en.html) as freeware; the binary is included unmodified as a separate component. The original [TAK](https://www.thbeck.de/Tak/Tak.html) 2.3.3 Takc.exe is also included unchanged under Thomas Becker's written permission dated 2026-12-12. FFmpeg/FFprobe remain separate executables; see [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) and `tools/ffmpeg-build/` for component and build information.
 
 ## Repository contents
 
