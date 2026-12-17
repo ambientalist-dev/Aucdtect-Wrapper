@@ -9,7 +9,7 @@
 - Track information window: size and position are no longer remembered; it opens centred at the default size each time (like the spectrogram and frequency windows). Old `TrackInfo*` ini keys are ignored and dropped on the next save.
 - More (three-dots) menu: View spectrogram and Frequency analysis are greyed out while an analysis is running, exactly as in the track context menu.
 - The confirmation shown when a dropped folder contains many music folders is now a themed launcher window (Cancel by default) instead of the standard Windows message box. It stays above other applications only until it is first shown.
-- All other launcher messages and questions (errors, "file not found", TAK decoder prompt, reset settings, language restart, clear list, close while running, report verification, PNG export errors) use the same themed launcher window instead of the standard Windows message box. Added localized OK / Yes / No captions for all 11 languages. Ctrl+C in these windows copies the whole message.
+- All other launcher messages and questions (errors, "file not found", missing bundled TAK decoder warning, reset settings, language restart, clear list, close while running, report verification, PNG export errors) use the same themed launcher window instead of the standard Windows message box. Added localized OK / Yes / No captions for all 11 languages. Ctrl+C in these windows copies the whole message.
 - Info window can be resized (Minimize and Maximize stay hidden); it keeps its original size as the minimum.
 - Add `tests/test_launcher_dialogs.py` (no system message boxes, complete OK/Yes/No translations, launcher files listed in the source preflight) to the CI test list.
 
@@ -26,12 +26,12 @@
 - Use the singular “View spectrogram” label consistently in the command and preview window across all 11 languages.
 - Rename the More-menu item “Open-source license” to “Info”.
 - Localize the short GPL notice and missing-LICENSE message in the Info window across all 11 launcher languages; keep the full LICENSE file in its original English text and identify localized notices as informational translations. Use sentence-case warranty wording and theme-accent colours for the Info heading and icon; add a localization regression test to CI.
-- Replace editable temporary-folder and TAK-decoder path fields with compact status rows, localized Change/Reset actions and hover help.
+- Keep the temporary-folder override as a compact status row with localized Change/Reset actions and hover help; remove the user-selectable Takc.exe path.
 - Improve responsiveness of View Spectrogram and Frequency Analysis.
 - Fix the per-track progress callback scope so auCDtect analysis progress is correctly offset by the track-specific FFmpeg decode share. Add a regression test for the callback variable scope.
 - Balance the per-track progress bar: the FFmpeg decode now takes 5% of the bar for short tracks (up to 2 minutes) growing to 25% for tracks of 30 minutes or more, so short tracks no longer jump to 25% at once and then crawl.
 - Colour the native title bar of the Info window with the active theme, as in the spectrogram and frequency windows.
-- Add selectable user-provided Takc.exe support for TAK variants not handled by FFmpeg.
+- Include the original, unmodified TAK 2.3.3 Takc.exe in portable and MSIX packages under the author’s written permission; use it automatically for TAK variants not handled by FFmpeg.
 - Add conservative FLAC trailing-ID3v1 information diagnostics with CRC-verified frame adjacency and a bounded CRC work budget.
 - Add a distinct INFO message type to TXT/HTML reports and extend strict report-integrity validation.
 - Improve logging and add Store/MSIX packaging support.
