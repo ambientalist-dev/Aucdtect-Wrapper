@@ -172,7 +172,7 @@ if ($localizationText -notmatch '(?m)^\s*"Info"\s*,' -or $uiText -match 'L\("Ope
 }
 
 $requiredSettingsKeys = @(
-    'Temp folder', 'Windows default', 'Change…', 'Reset'
+    'Folders', 'Temp folder', 'Windows default', 'Change…', 'Reset'
 )
 foreach ($key in $requiredSettingsKeys) {
     $escaped = [regex]::Escape('"' + $key + '"')
@@ -184,8 +184,14 @@ $settingsText = Get-Content -LiteralPath (Join-Path $launcherDir 'MainWindow.Set
 if ($settingsText -match 'tempDirectoryTextBox|takcTextBox|tempDirectoryBrowseButton|takcBrowseButton') {
     throw 'The settings dialog still contains the old editable path text boxes.'
 }
-if ($settingsText -match 'TakcLocator|takcPath|PickTakcFile|ChooseTakcFromPrompt|takcRow|takcChangeButton|takcResetButton|reportHint|foldersToolsHeader|optional, defaults are fine|Colours of the next HTML report\.') {
-    throw 'The settings dialog still contains a removed Takc selector or obsolete hint.'
+if ($settingsText -match 'TakcLocator|takcPath|PickTakcFile|ChooseTakcFromPrompt|takcRow|takcChangeButton|takcResetButton|reportHint|foldersToolsHeader') {
+    throw 'The settings dialog still contains a removed Takc selector.'
+}
+if ($settingsText -notmatch 'sectionHeader\(L\("Folders"\), 20\)') {
+    throw 'The temporary-folder row is missing its Folders section heading.'
+}
+if ($localizationText -match '"Colours of the next HTML report\."|"optional, defaults are fine"|"Folders and tools"') {
+    throw 'Obsolete settings hints or the old Folders and tools heading remain in the localization table.'
 }
 if ($settingsText -notmatch 'tempDirectoryResetButton\.Click' -or
     $settingsText -notmatch 'tempDirectoryChangeButton\.Click') {

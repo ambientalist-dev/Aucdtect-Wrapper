@@ -63,7 +63,7 @@ namespace AWLauncherWpf
             "Font size of the launcher and tool windows",
             "Colour theme of the launcher window",
             "Colour theme of the HTML report written next to the audio files",
-            "Colours of the next HTML report.",
+
             "These options and the reset button are locked while an analysis is running.",
             "OK",
             "Cancel",
@@ -287,18 +287,18 @@ namespace AWLauncherWpf
             "Close",
             "samples",
             "ffprobe.exe was not found in the tools folder or next to the program.",
-            "TAK decoder (Takc.exe)",
-            "Optional. Choose your own Takc.exe from the original TAK 2.3.3 download (Applications\\Takc.exe). It is used before tools\\Takc.exe, is run from where it is and is never copied. Takc.exe is not part of Aucdtect Wrapper.",
-            "Select Takc.exe",
-            "The selected file must exist and be named Takc.exe.",
-            "This file differs from the original Takc.exe of TAK 2.3.3 (its SHA-256 is different). It will be used anyway.",
-            "Choose Takc.exe now?",
-            "Takc.exe is set. It will be used the next time you start the analysis or the preview.",
+
+
+
+
+
+
+
             "Info",
-            "Folders and tools",
-            "optional, defaults are fine",
+            "Folders",
+
             "Temp folder",
-            "TAK decoder",
+
             "Windows default",
             "Not configured",
             "Built-in",
@@ -341,7 +341,7 @@ namespace AWLauncherWpf
                 "Размер шрифта окна лаунчера и инструментов",
                 "Цветовая тема окна лаунчера",
                 "Цветовая тема HTML-отчёта, сохраняемого рядом с аудиофайлами",
-                "Цвета следующего HTML-отчёта.",
+
                 "Эти параметры и сброс настроек недоступны во время анализа.",
                 "ОК",
                 "Отмена",
@@ -568,19 +568,19 @@ namespace AWLauncherWpf
                 "Закрыть",
                 "сэмплов",
                 "ffprobe.exe не найден в папке tools или рядом с программой.",
-                "Декодер TAK (Takc.exe)",
-                "Необязательно. Выберите свой Takc.exe из оригинального дистрибутива TAK 2.3.3 (Applications\\Takc.exe). Он используется раньше, чем tools\\Takc.exe, запускается из того места, где лежит, и не копируется. Takc.exe не входит в состав Aucdtect Wrapper.",
-                "Выберите Takc.exe",
-                "Выбранный файл должен существовать и называться Takc.exe.",
-                "Этот файл отличается от оригинального Takc.exe из TAK 2.3.3 (SHA-256 не совпадает). Он всё равно будет использоваться.",
-                "Выбрать Takc.exe сейчас?",
-                "Takc.exe задан. Он будет использован при следующем запуске анализа или предпросмотра.",
+
+
+
+
+
+
+
             
                 "Информация",
-                "Папки и инструменты",
-                "необязательно, стандартные значения подходят",
+                "Папки",
+
                 "Временная папка",
-                "Декодер TAK",
+
                 "По умолчанию Windows",
                 "Не настроен",
                 "Встроенный",
@@ -621,7 +621,7 @@ namespace AWLauncherWpf
                 "Розмір шрифту вікна лаунчера й інструментів",
                 "Колірна тема вікна лаунчера",
                 "Колірна тема HTML-звіту, що зберігається поруч з аудіофайлами",
-                "Кольори наступного HTML-звіту.",
+
                 "Ці параметри та скидання налаштувань недоступні під час аналізу.",
                 "ОК",
                 "Скасувати",
@@ -848,19 +848,19 @@ namespace AWLauncherWpf
                 "Закрити",
                 "семплів",
                 "ffprobe.exe не знайдено в папці tools або поруч із програмою.",
-                "Декодер TAK (Takc.exe)",
-                "Необов’язково. Виберіть власний Takc.exe з оригінального дистрибутива TAK 2.3.3 (Applications\\Takc.exe). Він використовується раніше за tools\\Takc.exe, запускається з того місця, де лежить, і не копіюється. Takc.exe не входить до складу Aucdtect Wrapper.",
-                "Виберіть Takc.exe",
-                "Вибраний файл має існувати та називатися Takc.exe.",
-                "Цей файл відрізняється від оригінального Takc.exe з TAK 2.3.3 (SHA-256 не збігається). Його все одно буде використано.",
-                "Вибрати Takc.exe зараз?",
-                "Takc.exe задано. Його буде використано під час наступного запуску аналізу або попереднього перегляду.",
+
+
+
+
+
+
+
             
                 "Інформація",
-                "Папки та інструменти",
-                "необов’язково, стандартні значення підходять",
+                "Папки",
+
                 "Тимчасова папка",
-                "Декодер TAK",
+
                 "За замовчуванням Windows",
                 "Не налаштовано",
                 "Вбудований",
@@ -901,7 +901,7 @@ namespace AWLauncherWpf
                 "Dimensione del carattere della finestra del launcher e degli strumenti",
                 "Tema colori della finestra del launcher",
                 "Tema colori del report HTML salvato accanto ai file audio",
-                "Colori del prossimo report HTML.",
+
                 "Queste opzioni e il pulsante di ripristino sono bloccati durante l’analisi.",
                 "OK",
                 "Annulla",
@@ -1128,19 +1128,19 @@ namespace AWLauncherWpf
                 "Chiudi",
                 "campioni",
                 "ffprobe.exe non è stato trovato né nella cartella tools né accanto al programma.",
-                "Decoder TAK (Takc.exe)",
-                "Facoltativo. Scegli il tuo Takc.exe dal download originale di TAK 2.3.3 (Applications\\Takc.exe). Ha la precedenza su tools\\Takc.exe, viene eseguito dalla posizione in cui si trova e non viene copiato. Takc.exe non fa parte di Aucdtect Wrapper.",
-                "Seleziona Takc.exe",
-                "Il file selezionato deve esistere e chiamarsi Takc.exe.",
-                "Questo file è diverso dal Takc.exe originale di TAK 2.3.3 (lo SHA-256 non coincide). Verrà comunque utilizzato.",
-                "Scegliere Takc.exe adesso?",
-                "Takc.exe è stato impostato. Verrà usato al prossimo avvio dell’analisi o dell’anteprima.",
+
+
+
+
+
+
+
             
                 "Info",
-                "Cartelle e strumenti",
-                "opzionale, le impostazioni predefinite vanno bene",
+                "Cartelle",
+
                 "Cartella temporanea",
-                "Decoder TAK",
+
                 "Predefinito di Windows",
                 "Non configurato",
                 "Integrato",
@@ -1181,7 +1181,7 @@ namespace AWLauncherWpf
                 "Tamanho da fonte da janela do launcher e das ferramentas",
                 "Tema de cores da janela do launcher",
                 "Tema de cores do relatório HTML salvo junto aos arquivos de áudio",
-                "Cores do próximo relatório HTML.",
+
                 "Estas opções e o botão de redefinição ficam bloqueados durante a análise.",
                 "OK",
                 "Cancelar",
@@ -1408,19 +1408,19 @@ namespace AWLauncherWpf
                 "Fechar",
                 "amostras",
                 "ffprobe.exe não foi encontrado na pasta tools nem junto ao programa.",
-                "Decodificador TAK (Takc.exe)",
-                "Opcional. Escolha o seu próprio Takc.exe do download original do TAK 2.3.3 (Applications\\Takc.exe). Ele tem prioridade sobre tools\\Takc.exe, é executado no local onde está e não é copiado. O Takc.exe não faz parte do Aucdtect Wrapper.",
-                "Selecionar Takc.exe",
-                "O arquivo selecionado deve existir e se chamar Takc.exe.",
-                "Este arquivo é diferente do Takc.exe original do TAK 2.3.3 (o SHA-256 não coincide). Ele será usado mesmo assim.",
-                "Escolher o Takc.exe agora?",
-                "O Takc.exe foi definido. Ele será usado na próxima vez que você iniciar a análise ou a pré-visualização.",
+
+
+
+
+
+
+
             
                 "Informações",
-                "Pastas e ferramentas",
-                "opcional, as predefinições são adequadas",
+                "Pastas",
+
                 "Pasta temporária",
-                "Descodificador TAK",
+
                 "Padrão do Windows",
                 "Não configurado",
                 "Integrado",
@@ -1461,7 +1461,7 @@ namespace AWLauncherWpf
                 "ランチャーとツールウィンドウのフォントサイズ",
                 "ランチャーウィンドウのカラーテーマ",
                 "オーディオファイルの隣に書き出すHTMLレポートのカラーテーマ",
-                "次回のHTMLレポートの配色です。",
+
                 "解析の実行中は、これらのオプションとリセットボタンは使用できません。",
                 "OK",
                 "キャンセル",
@@ -1688,19 +1688,19 @@ namespace AWLauncherWpf
                 "閉じる",
                 "サンプル",
                 "ffprobe.exe が tools フォルダーにもプログラムと同じフォルダーにも見つかりません。",
-                "TAK デコーダー (Takc.exe)",
-                "任意。TAK 2.3.3 の公式配布物にあるご自身の Takc.exe（Applications\\Takc.exe）を選択します。tools\\Takc.exe より優先され、現在の場所から実行され、コピーされません。Takc.exe は Aucdtect Wrapper に含まれていません。",
-                "Takc.exe を選択",
-                "選択したファイルが存在し、名前が Takc.exe である必要があります。",
-                "このファイルは TAK 2.3.3 の元の Takc.exe と異なります（SHA-256 が一致しません）。このまま使用されます。",
-                "今すぐ Takc.exe を選択しますか？",
-                "Takc.exe を設定しました。次に解析またはプレビューを開始するときに使用されます。",
+
+
+
+
+
+
+
             
                 "情報",
-                "フォルダーとツール",
-                "オプション、既定値のままで問題ありません",
+                "フォルダー",
+
                 "一時フォルダー",
-                "TAK デコーダー",
+
                 "Windows の既定",
                 "未設定",
                 "内蔵",
@@ -1741,7 +1741,7 @@ namespace AWLauncherWpf
                 "启动器和工具窗口的字号",
                 "启动器窗口的配色主题",
                 "保存在音频文件旁的 HTML 报告的配色主题",
-                "下一份 HTML 报告的配色。",
+
                 "分析运行期间，这些选项和重置按钮不可用。",
                 "确定",
                 "取消",
@@ -1968,19 +1968,19 @@ namespace AWLauncherWpf
                 "关闭",
                 "采样",
                 "在 tools 文件夹和程序所在文件夹中均未找到 ffprobe.exe。",
-                "TAK 解码器 (Takc.exe)",
-                "可选。请选择您自己从 TAK 2.3.3 官方下载包中获得的 Takc.exe（Applications\\Takc.exe）。它的优先级高于 tools\\Takc.exe，直接从原位置运行，不会被复制。Takc.exe 不属于 Aucdtect Wrapper。",
-                "选择 Takc.exe",
-                "所选文件必须存在，且文件名为 Takc.exe。",
-                "此文件与 TAK 2.3.3 的原始 Takc.exe 不同（SHA-256 不一致）。仍将使用该文件。",
-                "现在选择 Takc.exe 吗？",
-                "已设置 Takc.exe。下次启动分析或预览时将使用它。",
+
+
+
+
+
+
+
             
                 "信息",
-                "文件夹和工具",
-                "可选，默认设置即可",
+                "文件夹",
+
                 "临时文件夹",
-                "TAK 解码器",
+
                 "Windows 默认",
                 "未配置",
                 "内置",
@@ -2021,7 +2021,7 @@ namespace AWLauncherWpf
                 "Schriftgröße für Launcher- und Werkzeugfenster",
                 "Farbschema des Launcher-Fensters",
                 "Farbschema des HTML-Berichts neben den Audiodateien",
-                "Farben des nächsten HTML-Berichts.",
+
                 "Diese Optionen und die Zurücksetzen-Schaltfläche sind während einer Analyse gesperrt.",
                 "OK",
                 "Abbrechen",
@@ -2248,19 +2248,19 @@ namespace AWLauncherWpf
                 "Schließen",
                 "Samples",
                 "ffprobe.exe wurde weder im Ordner tools noch neben dem Programm gefunden.",
-                "TAK-Decoder (Takc.exe)",
-                "Optional. Wählen Sie Ihr eigenes Takc.exe aus dem Original-Download von TAK 2.3.3 (Applications\\Takc.exe). Es hat Vorrang vor tools\\Takc.exe, wird von seinem Speicherort aus gestartet und nicht kopiert. Takc.exe ist nicht Teil von Aucdtect Wrapper.",
-                "Takc.exe auswählen",
-                "Die ausgewählte Datei muss vorhanden sein und Takc.exe heißen.",
-                "Diese Datei weicht vom originalen Takc.exe aus TAK 2.3.3 ab (der SHA-256-Wert stimmt nicht überein). Sie wird trotzdem verwendet.",
-                "Takc.exe jetzt auswählen?",
-                "Takc.exe wurde festgelegt. Es wird beim nächsten Start der Analyse oder der Vorschau verwendet.",
+
+
+
+
+
+
+
             
                 "Info",
-                "Ordner und Werkzeuge",
-                "optional, Standardwerte sind passend",
+                "Ordner",
+
                 "Temporärer Ordner",
-                "TAK-Decoder",
+
                 "Windows-Standard",
                 "Nicht konfiguriert",
                 "Integriert",
@@ -2301,7 +2301,7 @@ namespace AWLauncherWpf
                 "Taille de police des fenêtres du lanceur et des outils",
                 "Thème de couleurs de la fenêtre du lanceur",
                 "Thème de couleurs du rapport HTML enregistré avec les fichiers audio",
-                "Couleurs du prochain rapport HTML.",
+
                 "Ces options et le bouton de réinitialisation sont désactivés pendant l’analyse.",
                 "OK",
                 "Annuler",
@@ -2528,19 +2528,19 @@ namespace AWLauncherWpf
                 "Fermer",
                 "échantillons",
                 "ffprobe.exe est introuvable dans le dossier tools et à côté du programme.",
-                "Décodeur TAK (Takc.exe)",
-                "Facultatif. Choisissez votre propre Takc.exe issu du téléchargement officiel de TAK 2.3.3 (Applications\\Takc.exe). Il est utilisé avant tools\\Takc.exe, exécuté depuis son emplacement et jamais copié. Takc.exe ne fait pas partie d’Aucdtect Wrapper.",
-                "Sélectionner Takc.exe",
-                "Le fichier sélectionné doit exister et s’appeler Takc.exe.",
-                "Ce fichier diffère du Takc.exe d’origine de TAK 2.3.3 (son SHA-256 est différent). Il sera tout de même utilisé.",
-                "Choisir Takc.exe maintenant ?",
-                "Takc.exe est défini. Il sera utilisé au prochain lancement de l’analyse ou de l’aperçu.",
+
+
+
+
+
+
+
             
                 "Info",
-                "Dossiers et outils",
-                "facultatif, les valeurs par défaut conviennent",
+                "Dossiers",
+
                 "Dossier temporaire",
-                "Décodeur TAK",
+
                 "Valeur par défaut de Windows",
                 "Non configuré",
                 "Intégré",
@@ -2581,7 +2581,7 @@ namespace AWLauncherWpf
                 "Tamaño de fuente de las ventanas del lanzador y herramientas",
                 "Tema de color de la ventana del lanzador",
                 "Tema de color del informe HTML guardado junto a los archivos de audio",
-                "Colores del próximo informe HTML.",
+
                 "Estas opciones y el botón de restablecer están bloqueados durante el análisis.",
                 "Aceptar",
                 "Cancelar",
@@ -2808,19 +2808,19 @@ namespace AWLauncherWpf
                 "Cerrar",
                 "muestras",
                 "No se encontró ffprobe.exe en la carpeta tools ni junto al programa.",
-                "Decodificador TAK (Takc.exe)",
-                "Opcional. Elige tu propio Takc.exe de la descarga original de TAK 2.3.3 (Applications\\Takc.exe). Tiene prioridad sobre tools\\Takc.exe, se ejecuta desde donde está y no se copia. Takc.exe no forma parte de Aucdtect Wrapper.",
-                "Seleccionar Takc.exe",
-                "El archivo seleccionado debe existir y llamarse Takc.exe.",
-                "Este archivo es distinto del Takc.exe original de TAK 2.3.3 (su SHA-256 no coincide). Se usará de todos modos.",
-                "¿Elegir Takc.exe ahora?",
-                "Takc.exe está configurado. Se usará la próxima vez que inicies el análisis o la vista previa.",
+
+
+
+
+
+
+
             
                 "Información",
-                "Carpetas y herramientas",
-                "opcional, los valores predeterminados son adecuados",
+                "Carpetas",
+
                 "Carpeta temporal",
-                "Decodificador TAK",
+
                 "Predeterminado de Windows",
                 "No configurado",
                 "Integrado",
@@ -2861,7 +2861,7 @@ namespace AWLauncherWpf
                 "Rozmiar czcionki okna launchera i narzędzi",
                 "Kolorystyka okna launchera",
                 "Kolorystyka raportu HTML zapisywanego obok plików audio",
-                "Kolory następnego raportu HTML.",
+
                 "Te opcje i przycisk resetowania są zablokowane podczas analizy.",
                 "OK",
                 "Anuluj",
@@ -3088,19 +3088,19 @@ namespace AWLauncherWpf
                 "Zamknij",
                 "próbek",
                 "Nie znaleziono ffprobe.exe w folderze tools ani obok programu.",
-                "Dekoder TAK (Takc.exe)",
-                "Opcjonalne. Wybierz własny plik Takc.exe z oryginalnego pakietu TAK 2.3.3 (Applications\\Takc.exe). Ma pierwszeństwo przed tools\\Takc.exe, jest uruchamiany z miejsca, w którym się znajduje, i nie jest kopiowany. Takc.exe nie jest częścią Aucdtect Wrapper.",
-                "Wybierz Takc.exe",
-                "Wybrany plik musi istnieć i nazywać się Takc.exe.",
-                "Ten plik różni się od oryginalnego Takc.exe z TAK 2.3.3 (suma SHA-256 jest inna). Zostanie jednak użyty.",
-                "Wybrać Takc.exe teraz?",
-                "Takc.exe został ustawiony. Zostanie użyty przy następnym uruchomieniu analizy lub podglądu.",
+
+
+
+
+
+
+
             
                 "Informacje",
-                "Foldery i narzędzia",
-                "opcjonalne, ustawienia domyślne są odpowiednie",
+                "Foldery",
+
                 "Folder tymczasowy",
-                "Dekoder TAK",
+
                 "Domyślne ustawienie Windows",
                 "Nie skonfigurowano",
                 "Wbudowany",

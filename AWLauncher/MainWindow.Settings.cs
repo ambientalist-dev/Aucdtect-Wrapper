@@ -628,7 +628,7 @@ namespace AWLauncherWpf
                 ToolTip = L("Reduces PNG file size but slows export. Recommended for archiving.")
             };
 
-            // Keep the report note bounded so long translations wrap without widening the dialog.
+            // Keep informational notes bounded so long translations wrap without widening the dialog.
             Func<string, double, TextBlock> hint = (text, top) =>
             {
                 var tb = new TextBlock
@@ -710,7 +710,7 @@ namespace AWLauncherWpf
             tempDirectoryControls.Children.Add(tempDirectoryChangeButton);
             tempDirectoryControls.Children.Add(tempDirectoryResetButton);
 
-            var tempDirectoryRow = new Grid { Margin = new Thickness(0, 20, 0, 8) };
+            var tempDirectoryRow = new Grid { Margin = new Thickness(0, 0, 0, 8) };
             tempDirectoryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelColWidth) });
             tempDirectoryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             Grid.SetColumn(tempDirectoryLabel, 0);
@@ -903,6 +903,7 @@ namespace AWLauncherWpf
             panel.Children.Add(reportRow);
             panel.Children.Add(autoStartCheck);
             panel.Children.Add(optimizePngCheck);
+            panel.Children.Add(sectionHeader(L("Folders"), 20));
             panel.Children.Add(tempDirectoryRow);
             panel.Children.Add(lockedHint);
             panel.Children.Add(bottomRow);

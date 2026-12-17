@@ -40,14 +40,14 @@ loc = read(launcher / "MainWindow.Localization.cs")
 string_line = re.compile(r'^\s+"(?:[^"\\]|\\.)*",\s*$', re.M)
 keys_block = loc[loc.index("TranslationKeys = new string[]"):loc.index("TranslationTable = new")]
 keys = re.findall(r'^\s+"((?:[^"\\]|\\.)*)",\s*$', keys_block, re.M)
-for word in ("OK", "Yes", "No"):
+for word in ("OK", "Yes", "No", "Folders"):
     check(word in keys, f"translation key '{word}' exists")
 tables = re.findall(r'\{ "(\w\w)", new string\[\] \{(.*?)\n            \}\},', loc, re.S)
 check(len(tables) == 10, "ten translated languages found")
 for lang, block in tables:
     values = re.findall(r'^\s+"((?:[^"\\]|\\.)*)",\s*$', block, re.M)
     check(len(values) == len(keys), f"{lang}: {len(values)} entries match {len(keys)} keys")
-    for word in ("OK", "Yes", "No"):
+    for word in ("OK", "Yes", "No", "Folders"):
         index = keys.index(word)
         check(index < len(values) and values[index].strip() != "", f"{lang}: '{word}' translated")
 
@@ -60,12 +60,28 @@ preflight = read(root / "scripts" / "Check-LauncherSource.ps1")
 missing = [p.name for p in sources if f"'{p.name}'" not in preflight]
 check(not missing, "Check-LauncherSource.ps1 lists all launcher files " + ", ".join(missing))
 
-# 4. The custom Takc picker and the two removed settings hints stay absent.
+# 4. The custom Takc picker and obsolete settings hints stay absent.
 settings = read(launcher / "MainWindow.Settings.cs")
 for token in ("TakcPath", "TakcLocator", "PickTakcFile", "ChooseTakcFromPrompt",
-              "takcRow", "reportHint", "foldersToolsHeader",
-              "optional, defaults are fine", "Colours of the next HTML report."):
+              "takcRow", "reportHint", "foldersToolsHeader"):
     check(token not in settings, f"removed settings UI token '{token}' stays absent")
+check('sectionHeader(L("Folders"), 20)' in settings,
+      "temporary-folder controls have a dedicated Folders section")
+
+obsolete_localization_keys = (
+    "Colours of the next HTML report.",
+    "optional, defaults are fine",
+    "TAK decoder (Takc.exe)",
+    "Select Takc.exe",
+    "Choose Takc.exe now?",
+    "Takc.exe is set. It will be used the next time you start the analysis or the preview.",
+    "Folders and tools",
+)
+for token in obsolete_localization_keys:
+    check(token not in keys, f"obsolete localization key '{token}' stays absent")
+for token in ("Цвета следующего HTML-отчёта.", "необязательно, стандартные значения подходят",
+              "Папки и инструменты"):
+    check(token not in loc, f"obsolete localized hint/heading '{token}' stays absent")
 
 main_window = read(launcher / "MainWindow.cs")
 check("takcPath" not in main_window and "TakcLocator" not in main_window,
