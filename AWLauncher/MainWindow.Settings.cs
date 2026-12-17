@@ -652,6 +652,10 @@ namespace AWLauncherWpf
             formatCombo.SelectionChanged += (s0, e0) => syncReportControls();
             syncReportControls();
 
+            // Only the temporary-folder override remains configurable in this section.
+            string originalTempDirectory = tempDirectoryOverride ?? "";
+            string pendingTempDirectory = originalTempDirectory;
+
             Func<TextBlock, Border> makePathStatus = statusText => new Border
             {
                 Width = Math.Round(190.0 * uiFontSize / 13.0),
