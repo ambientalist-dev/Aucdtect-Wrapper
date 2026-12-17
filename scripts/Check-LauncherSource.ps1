@@ -190,7 +190,7 @@ if ($settingsText -match 'TakcLocator|takcPath|PickTakcFile|ChooseTakcFromPrompt
 if ($settingsText -notmatch 'sectionHeader\(L\("Folders"\), 20\)') {
     throw 'The temporary-folder row is missing its Folders section heading.'
 }
-if ($localizationText -match '"Colours of the next HTML report\."|"optional, defaults are fine"|"Folders and tools"') {
+if ($localizationText -match '"Colours of the next HTML report\."|"optional, defaults are fine"|"Folders and tools"|"Not configured"|"Built-in"') {
     throw 'Obsolete settings hints or the old Folders and tools heading remain in the localization table.'
 }
 if ($settingsText -notmatch 'tempDirectoryResetButton\.Click' -or

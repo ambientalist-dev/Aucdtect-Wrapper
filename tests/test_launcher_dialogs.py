@@ -76,6 +76,8 @@ obsolete_localization_keys = (
     "Choose Takc.exe now?",
     "Takc.exe is set. It will be used the next time you start the analysis or the preview.",
     "Folders and tools",
+    "Not configured",
+    "Built-in",
 )
 for token in obsolete_localization_keys:
     check(token not in keys, f"obsolete localization key '{token}' stays absent")

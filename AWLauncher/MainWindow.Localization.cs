@@ -294,8 +294,8 @@ namespace AWLauncherWpf
             "Temp folder",
 
             "Windows default",
-            "Not configured",
-            "Built-in",
+
+
             "Change…",
             "Reset",
             "OK",
@@ -569,8 +569,8 @@ namespace AWLauncherWpf
                 "Временная папка",
 
                 "По умолчанию Windows",
-                "Не настроен",
-                "Встроенный",
+
+
                 "Изменить…",
                 "Сбросить",
                 "ОК",
@@ -842,8 +842,8 @@ namespace AWLauncherWpf
                 "Тимчасова папка",
 
                 "За замовчуванням Windows",
-                "Не налаштовано",
-                "Вбудований",
+
+
                 "Змінити…",
                 "Скинути",
                 "OK",
@@ -1115,8 +1115,8 @@ namespace AWLauncherWpf
                 "Cartella temporanea",
 
                 "Predefinito di Windows",
-                "Non configurato",
-                "Integrato",
+
+
                 "Cambia…",
                 "Reimposta",
                 "OK",
@@ -1388,8 +1388,8 @@ namespace AWLauncherWpf
                 "Pasta temporária",
 
                 "Padrão do Windows",
-                "Não configurado",
-                "Integrado",
+
+
                 "Alterar…",
                 "Redefinir",
                 "OK",
@@ -1661,8 +1661,8 @@ namespace AWLauncherWpf
                 "一時フォルダー",
 
                 "Windows の既定",
-                "未設定",
-                "内蔵",
+
+
                 "変更…",
                 "リセット",
                 "OK",
@@ -1934,8 +1934,8 @@ namespace AWLauncherWpf
                 "临时文件夹",
 
                 "Windows 默认",
-                "未配置",
-                "内置",
+
+
                 "更改…",
                 "重置",
                 "确定",
@@ -2207,8 +2207,8 @@ namespace AWLauncherWpf
                 "Temporärer Ordner",
 
                 "Windows-Standard",
-                "Nicht konfiguriert",
-                "Integriert",
+
+
                 "Ändern…",
                 "Zurücksetzen",
                 "OK",
@@ -2480,8 +2480,8 @@ namespace AWLauncherWpf
                 "Dossier temporaire",
 
                 "Valeur par défaut de Windows",
-                "Non configuré",
-                "Intégré",
+
+
                 "Modifier…",
                 "Réinitialiser",
                 "OK",
@@ -2753,8 +2753,8 @@ namespace AWLauncherWpf
                 "Carpeta temporal",
 
                 "Predeterminado de Windows",
-                "No configurado",
-                "Integrado",
+
+
                 "Cambiar…",
                 "Restablecer",
                 "Aceptar",
@@ -3026,8 +3026,8 @@ namespace AWLauncherWpf
                 "Folder tymczasowy",
 
                 "Domyślne ustawienie Windows",
-                "Nie skonfigurowano",
-                "Wbudowany",
+
+
                 "Zmień…",
                 "Resetuj",
                 "OK",
