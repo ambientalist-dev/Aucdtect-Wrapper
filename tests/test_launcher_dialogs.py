@@ -60,6 +60,21 @@ preflight = read(root / "scripts" / "Check-LauncherSource.ps1")
 missing = [p.name for p in sources if f"'{p.name}'" not in preflight]
 check(not missing, "Check-LauncherSource.ps1 lists all launcher files " + ", ".join(missing))
 
+# 4. The custom Takc picker and the two removed settings hints stay absent.
+settings = read(launcher / "MainWindow.Settings.cs")
+for token in ("TakcPath", "TakcLocator", "PickTakcFile", "ChooseTakcFromPrompt",
+              "takcRow", "reportHint", "foldersToolsHeader",
+              "optional, defaults are fine", "Colours of the next HTML report."):
+    check(token not in settings, f"removed settings UI token '{token}' stays absent")
+
+main_window = read(launcher / "MainWindow.cs")
+check("takcPath" not in main_window and "TakcLocator" not in main_window,
+      "main window has no custom Takc path state")
+
+process_management = read(launcher / "MainWindow.ProcessManagement.cs")
+check("ChooseTakcFromPrompt" not in process_management,
+      "missing bundled Takc notice never opens a file picker")
+
 if failures:
     print(f"{len(failures)} check(s) failed")
     sys.exit(1)

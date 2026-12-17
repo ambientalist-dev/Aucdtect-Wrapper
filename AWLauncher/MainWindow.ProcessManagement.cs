@@ -1224,7 +1224,7 @@ namespace AWLauncherWpf
             vm.HasTrackWarning = true;
         }
 
-        // Lets one analysis attempt (or window session) show the Takc prompt once again.
+        // Lets one analysis attempt (or window session) show the missing-bundled-Takc warning once again.
         internal void ResetTakcRequiredNotice()
         {
             System.Threading.Interlocked.Exchange(ref takcRequiredWarningShown, 0);
