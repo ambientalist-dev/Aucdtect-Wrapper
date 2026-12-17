@@ -288,12 +288,6 @@ namespace AWLauncherWpf
             "samples",
             "ffprobe.exe was not found in the tools folder or next to the program.",
 
-
-
-
-
-
-
             "Info",
             "Folders",
 
@@ -569,13 +563,6 @@ namespace AWLauncherWpf
                 "сэмплов",
                 "ffprobe.exe не найден в папке tools или рядом с программой.",
 
-
-
-
-
-
-
-            
                 "Информация",
                 "Папки",
 
@@ -849,13 +836,6 @@ namespace AWLauncherWpf
                 "семплів",
                 "ffprobe.exe не знайдено в папці tools або поруч із програмою.",
 
-
-
-
-
-
-
-            
                 "Інформація",
                 "Папки",
 
@@ -1129,13 +1109,6 @@ namespace AWLauncherWpf
                 "campioni",
                 "ffprobe.exe non è stato trovato né nella cartella tools né accanto al programma.",
 
-
-
-
-
-
-
-            
                 "Info",
                 "Cartelle",
 
@@ -1409,13 +1382,6 @@ namespace AWLauncherWpf
                 "amostras",
                 "ffprobe.exe não foi encontrado na pasta tools nem junto ao programa.",
 
-
-
-
-
-
-
-            
                 "Informações",
                 "Pastas",
 
@@ -1689,13 +1655,6 @@ namespace AWLauncherWpf
                 "サンプル",
                 "ffprobe.exe が tools フォルダーにもプログラムと同じフォルダーにも見つかりません。",
 
-
-
-
-
-
-
-            
                 "情報",
                 "フォルダー",
 
@@ -1969,13 +1928,6 @@ namespace AWLauncherWpf
                 "采样",
                 "在 tools 文件夹和程序所在文件夹中均未找到 ffprobe.exe。",
 
-
-
-
-
-
-
-            
                 "信息",
                 "文件夹",
 
@@ -2249,13 +2201,6 @@ namespace AWLauncherWpf
                 "Samples",
                 "ffprobe.exe wurde weder im Ordner tools noch neben dem Programm gefunden.",
 
-
-
-
-
-
-
-            
                 "Info",
                 "Ordner",
 
@@ -2529,13 +2474,6 @@ namespace AWLauncherWpf
                 "échantillons",
                 "ffprobe.exe est introuvable dans le dossier tools et à côté du programme.",
 
-
-
-
-
-
-
-            
                 "Info",
                 "Dossiers",
 
@@ -2809,13 +2747,6 @@ namespace AWLauncherWpf
                 "muestras",
                 "No se encontró ffprobe.exe en la carpeta tools ni junto al programa.",
 
-
-
-
-
-
-
-            
                 "Información",
                 "Carpetas",
 
@@ -3089,13 +3020,6 @@ namespace AWLauncherWpf
                 "próbek",
                 "Nie znaleziono ffprobe.exe w folderze tools ani obok programu.",
 
-
-
-
-
-
-
-            
                 "Informacje",
                 "Foldery",
 
