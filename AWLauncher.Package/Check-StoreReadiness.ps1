@@ -6,12 +6,11 @@
 
 .DESCRIPTION
   Fails (exit code 1) when the staged package would not be fit for Partner Center:
-    - the stage folder lacks AW.exe, LICENSE, runtime\ or the required tools;
+    - the stage folder lacks AW.exe, LICENSE, runtime\ or one of the bundled tools;
+    - tools\Takc.exe does not match the SHA-256 of the original TAK 2.3.3 executable;
     - stage\ThirdPartyNotices.txt is missing or still has TODO/DRAFT/REPLACE/FIXME placeholders;
     - Package.appxmanifest still uses the repository's local test-signing identity rather than
-      the exact Product identity assigned by Partner Center;
-    - a Takc.exe is anywhere in the stage folder (it is not part of Aucdtect Wrapper; there is no switch
-      to include it).
+      the exact Product identity assigned by Partner Center.
   This script checks package structure and notices formatting only; it does not replace a review of
   each component's own license and attribution requirements.
   -RelaxManifest / -RelaxNotices turn the manifest and notices findings into warnings. They exist
@@ -32,9 +31,32 @@ function Report([string]$message, [bool]$relaxed) {
 }
 
 # Stage content
-foreach ($r in 'AW.exe', 'LICENSE', 'runtime', 'tools\ffmpeg.exe', 'tools\ffprobe.exe', 'tools\auCDtect.exe') {
+foreach ($r in 'AW.exe', 'LICENSE', 'runtime', 'tools\ffmpeg.exe', 'tools\ffprobe.exe', 'tools\auCDtect.exe', 'tools\Takc.exe') {
     if (-not (Test-Path (Join-Path $StageDir $r))) {
         $problems.Add("Stage is incomplete: '$r' is missing in $StageDir. Run Prepare-Stage.ps1 first.")
+    }
+}
+
+# Verify the bundled TAK decoder is the exact original TAK 2.3.3 executable.
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$toolManifest = Join-Path $repoRoot 'tools\TOOLS_SHA256.txt'
+$takcPath = Join-Path $StageDir 'tools\Takc.exe'
+if (Test-Path -LiteralPath $takcPath -PathType Leaf) {
+    if (-not (Test-Path -LiteralPath $toolManifest -PathType Leaf)) {
+        $problems.Add("Tool manifest is missing: $toolManifest")
+    } else {
+        $takcLine = Get-Content -LiteralPath $toolManifest |
+            Where-Object { $_ -match '^[0-9a-fA-F]{64}\s+Takc\.exe\s+\(' } |
+            Select-Object -First 1
+        if (-not $takcLine) {
+            $problems.Add('tools\TOOLS_SHA256.txt has no Takc.exe entry.')
+        } else {
+            $expectedTakc = ($takcLine -split '\s+', 2)[0].ToLowerInvariant()
+            $actualTakc = (Get-FileHash -LiteralPath $takcPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actualTakc -ne $expectedTakc) {
+                $problems.Add("tools\Takc.exe does not match the original TAK 2.3.3 SHA-256. Expected $expectedTakc; got $actualTakc.")
+            }
+        }
     }
 }
 
@@ -62,13 +84,6 @@ $usesLocalIdentity = ($m.Package.Identity.Name -eq 'AucdtectWrapper' -and
                       $m.Package.Identity.Publisher -eq 'CN=Aucdtect Wrapper')
 if ($usesLocalIdentity) {
     Report 'The manifest uses the repository identity for local test signing. Before Store submission, replace Identity Name, Publisher and PublisherDisplayName with the exact Partner Center Product identity.' $RelaxManifest.IsPresent
-}
-
-# Takc.exe must never be in the package, in any folder.
-$takcFiles = @(Get-ChildItem -Path $StageDir -Recurse -File -ErrorAction SilentlyContinue |
-               Where-Object { $_.Name -ieq 'Takc.exe' })
-if ($takcFiles.Count -gt 0) {
-    $problems.Add("Takc.exe must not be part of the package, but the stage contains: " + (($takcFiles | ForEach-Object { $_.FullName }) -join ', ') + ". Remove it; users choose their own copy in the launcher settings.")
 }
 
 if ($problems.Count -gt 0) {

@@ -94,8 +94,20 @@ try {
     Assert-File -Path (Join-Path $repoRoot 'README_RU.md') -Description 'README_RU.md'
     Assert-File -Path (Join-Path $repoRoot 'README.md') -Description 'README.md'
 
-    foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe', 'auCDtect.exe')) {
-        Assert-File -Path (Join-Path $toolsDir $tool) -Description "tools\$tool"
+    $toolManifest = Join-Path $toolsDir 'TOOLS_SHA256.txt'
+    Assert-File -Path $toolManifest -Description 'tools\TOOLS_SHA256.txt'
+    $toolManifestLines = Get-Content -LiteralPath $toolManifest
+    foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe', 'auCDtect.exe', 'Takc.exe')) {
+        $toolPath = Join-Path $toolsDir $tool
+        Assert-File -Path $toolPath -Description "tools\$tool"
+        $manifestLine = $toolManifestLines | Where-Object { $_ -match "^[0-9a-fA-F]{64}\s+$tool\s+\(" } | Select-Object -First 1
+        if (-not $manifestLine) { throw "В tools\TOOLS_SHA256.txt нет записи SHA-256 для $tool." }
+        $expectedHash = ($manifestLine -split '\s+', 2)[0].ToLowerInvariant()
+        $actualHash = (Get-FileHash -LiteralPath $toolPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actualHash -ne $expectedHash) {
+            throw "SHA-256 не совпадает для $tool. Ожидалось $expectedHash, получено $actualHash."
+        }
+        Write-Host "SHA-256 OK: $tool ($actualHash)" -ForegroundColor Green
     }
 
     $dotnet = Get-Command 'dotnet.exe' -ErrorAction SilentlyContinue
@@ -197,7 +209,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $repoRoot 'README_RU.md') -Destination (Join-Path $releaseRoot 'README_RU.md') -Force
     Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\THIRD_PARTY_NOTICES.txt') -Destination (Join-Path $releaseRoot 'ThirdPartyNotices.txt') -Force
 
-    foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe', 'auCDtect.exe')) {
+    foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe', 'auCDtect.exe', 'Takc.exe')) {
         Copy-Item -LiteralPath (Join-Path $toolsDir $tool) -Destination (Join-Path $releaseRoot "tools\$tool") -Force
     }
 
@@ -217,7 +229,7 @@ try {
         '',
         'External tools copied from the local tools\ directory:',
         'ffmpeg.exe, ffprobe.exe, auCDtect.exe',
-        'Takc.exe is intentionally not included; configure it separately in launcher settings.',
+        'Takc.exe (original TAK 2.3.3) is included unchanged under tools\; see ThirdPartyNotices.txt.',
         '',
         'auCDtect.exe is included unchanged as a separate freeware component; see ThirdPartyNotices.txt and the authors'' official page.',
         'Official auCDtect page: https://aucdtect.narod.ru/index-en.html'
@@ -230,7 +242,8 @@ try {
         (Join-Path $releaseRoot 'AWLauncher.exe'),
         (Join-Path $releaseRoot 'tools\ffmpeg.exe'),
         (Join-Path $releaseRoot 'tools\ffprobe.exe'),
-        (Join-Path $releaseRoot 'tools\auCDtect.exe')
+        (Join-Path $releaseRoot 'tools\auCDtect.exe'),
+        (Join-Path $releaseRoot 'tools\Takc.exe')
     )
     foreach ($file in $hashTargets) {
         $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()

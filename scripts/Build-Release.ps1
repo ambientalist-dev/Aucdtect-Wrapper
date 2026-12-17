@@ -103,7 +103,7 @@ try {
     $toolManifest = Join-Path $toolsDir 'TOOLS_SHA256.txt'
     Assert-File -Path $toolManifest -Description 'tools\TOOLS_SHA256.txt'
     $toolManifestLines = Get-Content -LiteralPath $toolManifest
-    foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe', 'auCDtect.exe')) {
+    foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe', 'auCDtect.exe', 'Takc.exe')) {
         $toolPath = Join-Path $toolsDir $tool
         Assert-File -Path $toolPath -Description $tool
         $manifestLine = $toolManifestLines | Where-Object { $_ -match "^[0-9a-fA-F]{64}\s+$tool\s+\(" } | Select-Object -First 1
@@ -119,9 +119,6 @@ try {
     }
     $env:PATH = "$toolsDir;$env:PATH"
     Write-Host 'Внешние программы найдены и прошли проверку SHA-256.'
-    if (Test-Path -LiteralPath (Join-Path $toolsDir 'Takc.exe')) {
-        Write-Host 'Обнаружен tools\Takc.exe. Он НЕ будет копироваться в release; Takc выбирается отдельно в настройках.' -ForegroundColor Yellow
-    }
 
     Write-Step '2/8 — Проверка Python 3.13 x64 и создание окружения'
     $pyLauncher = Get-Command 'py.exe' -ErrorAction SilentlyContinue
@@ -195,6 +192,7 @@ try {
         'tests\test_flac_id3v1_info.py',
         'tests\test_report_info_contract.py',
         'tests\test_takc_resolution.py',
+        'tests\test_takc_progress.py',
         'tests\test_license_notice_localization.py',
         'tests\test_decode_progress_share.py',
         'tests\test_decode_share_scope.py',
@@ -287,7 +285,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $repoRoot 'README_RU.md') -Destination (Join-Path $releaseRoot 'README_RU.md') -Force
     Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\THIRD_PARTY_NOTICES.txt') -Destination (Join-Path $releaseRoot 'ThirdPartyNotices.txt') -Force
 
-    foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe', 'auCDtect.exe')) {
+    foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe', 'auCDtect.exe', 'Takc.exe')) {
         Copy-Item -LiteralPath (Join-Path $toolsDir $tool) -Destination (Join-Path $releaseRoot "tools\$tool") -Force
     }
     $optionalFont = Join-Path $repoRoot 'unifont.otf'
@@ -309,7 +307,7 @@ try {
         '',
         'External tools were supplied locally and copied from tools\:',
         'ffmpeg.exe, ffprobe.exe, auCDtect.exe',
-        'Takc.exe is intentionally not included; configure it separately in launcher settings.',
+        'Takc.exe (original TAK 2.3.3) is included unchanged under tools\; see ThirdPartyNotices.txt.',
         '',
         'auCDtect.exe is included unchanged as a separate freeware component; see ThirdPartyNotices.txt and the authors'' official page.',
         'Official auCDtect page: https://aucdtect.narod.ru/index-en.html'
@@ -322,7 +320,8 @@ try {
         (Join-Path $releaseRoot 'AWLauncher.exe'),
         (Join-Path $releaseRoot 'tools\ffmpeg.exe'),
         (Join-Path $releaseRoot 'tools\ffprobe.exe'),
-        (Join-Path $releaseRoot 'tools\auCDtect.exe')
+        (Join-Path $releaseRoot 'tools\auCDtect.exe'),
+        (Join-Path $releaseRoot 'tools\Takc.exe')
     )
     foreach ($file in $hashTargets) {
         $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()

@@ -5,9 +5,8 @@
 
 .DESCRIPTION
   Expects the finished portable layout (see docs/BUILD_WINDOWS_RU.txt) in -AppRoot:
-    AWLauncher.exe, AW.exe, LICENSE, runtime\, tools\ffmpeg.exe, tools\ffprobe.exe, tools\auCDtect.exe
-  Takc.exe is never copied: it is not part of Aucdtect Wrapper in any package. Users choose their own
-  copy in the launcher settings (it is run from where it is and never copied).
+    AWLauncher.exe, AW.exe, LICENSE, runtime\, tools\ffmpeg.exe, tools\ffprobe.exe, tools\auCDtect.exe, tools\Takc.exe
+  Takc.exe is copied unchanged from tools\ as the bundled TAK 2.3.3 decoder, under the author's written permission.
   ThirdPartyNotices.txt is required and must contain no TODO/DRAFT/REPLACE/FIXME placeholders;
   -AllowMissingNotices turns both checks into warnings, for local test builds only.
   This is a technical staging script. Third-party components remain separate from the Wrapper's GPL license;
@@ -23,7 +22,7 @@ $ErrorActionPreference = 'Stop'
 $stage = Join-Path $PSScriptRoot 'stage'
 
 $required = @('AWLauncher.exe', 'AW.exe', 'LICENSE', 'runtime',
-              'tools\ffmpeg.exe', 'tools\ffprobe.exe', 'tools\auCDtect.exe')
+              'tools\ffmpeg.exe', 'tools\ffprobe.exe', 'tools\auCDtect.exe', 'tools\Takc.exe')
 foreach ($r in $required) {
     if (-not (Test-Path (Join-Path $AppRoot $r))) {
         throw "Missing '$r' in $AppRoot. Build the portable layout first (docs/BUILD_WINDOWS_RU.txt)."
@@ -54,7 +53,7 @@ Copy-Item (Join-Path $AppRoot 'AW.exe') $stage
 Copy-Item (Join-Path $AppRoot 'LICENSE') $stage
 Copy-Item (Join-Path $AppRoot 'runtime') (Join-Path $stage 'runtime') -Recurse
 
-foreach ($t in 'ffmpeg.exe', 'ffprobe.exe', 'auCDtect.exe') {
+foreach ($t in 'ffmpeg.exe', 'ffprobe.exe', 'auCDtect.exe', 'Takc.exe') {
     Copy-Item (Join-Path $AppRoot "tools\$t") (Join-Path $stage 'tools')
 }
 foreach ($opt in 'unifont.otf', 'ThirdPartyNotices.txt') {
