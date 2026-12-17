@@ -3163,19 +3163,32 @@ DECODE_PROGRESS_SHARE = 25
 DECODE_PROGRESS_SHARE_MIN = 5
 DECODE_SHARE_SHORT_S = 120.0
 DECODE_SHARE_LONG_S = 1800.0
+# Formats FFmpeg decodes in seconds even for a half-hour file get a much smaller
+# share over the same length range. Anything not listed (APE, DSD, video
+# containers) keeps the range above.
+DECODE_PROGRESS_SHARE_FAST = 8
+DECODE_PROGRESS_SHARE_FAST_MIN = 3
+DECODE_FAST_EXT = frozenset((
+    ".flac", ".wav", ".wave", ".w64", ".aiff", ".aif", ".tak", ".wv", ".tta",
+    ".m4a", ".alac", ".mp3", ".aac", ".ogg", ".opus",
+))
 
 
-def decode_progress_share(duration_s: float) -> int:
+def decode_progress_share(duration_s: float, suffix: str = "") -> int:
     """Return this track's decode share of the progress bar, in percent."""
+    if suffix.lower() in DECODE_FAST_EXT:
+        low, high = DECODE_PROGRESS_SHARE_FAST_MIN, DECODE_PROGRESS_SHARE_FAST
+    else:
+        low, high = DECODE_PROGRESS_SHARE_MIN, DECODE_PROGRESS_SHARE
     try:
         d = float(duration_s)
     except (TypeError, ValueError):
-        return DECODE_PROGRESS_SHARE
+        return high
     if not (d > 0.0):  # unknown length (also NaN): keep the long-track default
-        return DECODE_PROGRESS_SHARE
+        return high
     span = DECODE_SHARE_LONG_S - DECODE_SHARE_SHORT_S
     t = min(1.0, max(0.0, (d - DECODE_SHARE_SHORT_S) / span))
-    share = DECODE_PROGRESS_SHARE_MIN + t * (DECODE_PROGRESS_SHARE - DECODE_PROGRESS_SHARE_MIN)
+    share = low + t * (high - low)
     return int(round(share))
 
 
@@ -8221,7 +8234,7 @@ def _process_group(root: Path, files: list, index_offset: int = 0) -> int:
         # may start FFmpeg again (other channel layout, extended path) and each run
         # counts from 0%, which would move the bar backwards.
         decode_sent = [0]
-        decode_share = decode_progress_share(duration_lookup.get(p, 0.0))
+        decode_share = decode_progress_share(duration_lookup.get(p, 0.0), p.suffix)
 
         def _decode_progress(fraction):
             # Rounded up once, from the exact fraction: the first positive
@@ -8278,7 +8291,7 @@ def _process_group(root: Path, files: list, index_offset: int = 0) -> int:
         # Not needed in spectro-only mode: spectrograms are read from the source file.
         track_tmp_wav = get_process_temp_wav_path(task_id=idx)
         ok, file_sha = prepare_track(idx, p)
-        decode_share = decode_progress_share(duration_lookup.get(p, 0.0))
+        decode_share = decode_progress_share(duration_lookup.get(p, 0.0), p.suffix)
 
         # A decode warning is non-fatal: keep the converted WAV and let auCDtect run.
         # Spectrograms-only mode does not create a temporary WAV and is never checked here.

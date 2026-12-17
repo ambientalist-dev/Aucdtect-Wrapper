@@ -49,6 +49,12 @@ def main() -> int:
             assert v >= prev, f"share must not shrink as length grows ({d}s)"
             prev = v
         assert 1 <= v <= aw.DECODE_PROGRESS_SHARE
+    # Cheap-to-decode formats hand far less of the bar to the decode step.
+    for d in (0.0, 30, 300, 1800, 7200):
+        assert f(d, ".flac") < f(d, ".ape"), f"FLAC share must be below APE ({d}s)"
+        assert f(d, ".ape") == f(d), "APE keeps the default range"
+    assert f(1800, ".FLAC") == aw.DECODE_PROGRESS_SHARE_FAST, "suffix is case-insensitive"
+    assert f(30, ".flac") == aw.DECODE_PROGRESS_SHARE_FAST_MIN
     print("decode progress share: OK")
     return 0
 

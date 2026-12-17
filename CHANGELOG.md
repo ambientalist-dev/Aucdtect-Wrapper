@@ -2,6 +2,8 @@
 
 ## 0.7.4
 
+- The decode share of the per-track progress bar now depends on the format too: FLAC, WAV and other quickly decoded formats take 3–8% instead of 5–25%, so long tracks no longer reach 25% at once and then crawl. APE, DSD and video containers keep 5–25%.
+
 - Info window: the caption, content frame and footer now use the same insets and frame colours as the report-selection window.
 - Track information window: size and position are no longer remembered; it opens centred at the default size each time (like the spectrogram and frequency windows). Old `TrackInfo*` ini keys are ignored and dropped on the next save.
 - More (three-dots) menu: View spectrogram and Frequency analysis are greyed out while an analysis is running, exactly as in the track context menu.
