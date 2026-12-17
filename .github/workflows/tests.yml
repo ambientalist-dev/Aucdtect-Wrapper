@@ -16,6 +16,9 @@ jobs:
       - name: Install FFmpeg tools for integration tests
         shell: pwsh
         run: choco install ffmpeg --yes --no-progress
+      - name: Check launcher source
+        shell: pwsh
+        run: ./scripts/Check-LauncherSource.ps1
       - name: Build WPF launcher
         shell: pwsh
         run: |
