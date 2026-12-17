@@ -3019,7 +3019,8 @@ def run_aucdtect_on_wav(
 # Optional TAK decoder (Takc.exe) pipeline
 # ------------------------------------------------------------------
 
-def _run_ffmpeg_with_takc_input(cmd, src: Path, timeout: int = 600):
+def _run_ffmpeg_with_takc_input(cmd, src: Path, timeout: int = 600,
+                                duration_s: float = 0.0, on_progress=None):
     """Run an FFmpeg conversion with Takc.exe's WAV stdout connected to stdin.
 
     Takc's proprietary executable is not bundled or required. When a user chooses
@@ -3027,6 +3028,9 @@ def _run_ffmpeg_with_takc_input(cmd, src: Path, timeout: int = 600):
     tools folder (or next to AW.exe), this path
     lets FFmpeg convert its
     streaming WAV output directly, without creating an intermediate WAV file.
+
+    duration_s and on_progress (optional) report the converted fraction, 0..1,
+    exactly like _run_ffmpeg_with_progress() does for the plain FFmpeg decode.
     """
     if src.suffix.lower() != ".tak" or not Path(TAKC_CMD).is_file():
         return -1, "", "Takc.exe not found (choose it in the launcher settings, or put it in the tools folder or next to AW.exe)"
@@ -3075,6 +3079,9 @@ def _run_ffmpeg_with_takc_input(cmd, src: Path, timeout: int = 600):
         if input_index + 1 >= len(ffmpeg_cmd):
             raise ValueError("FFmpeg command has an incomplete -i input argument")
         ffmpeg_cmd[input_index + 1] = "pipe:0"
+        report_progress = on_progress is not None and duration_s > 0
+        if report_progress:
+            ffmpeg_cmd[1:1] = ["-progress", "pipe:1"]
 
         ffmpeg_proc = subprocess.Popen(
             ffmpeg_cmd,
@@ -3087,7 +3094,50 @@ def _run_ffmpeg_with_takc_input(cmd, src: Path, timeout: int = 600):
             takc_proc.stdout.close()
 
         try:
-            out, err_bytes = ffmpeg_proc.communicate(timeout=timeout)
+            if report_progress:
+                err_chunks = []
+
+                def _read_ffmpeg_stderr():
+                    try:
+                        err_chunks.append(ffmpeg_proc.stderr.read())
+                    except Exception:
+                        pass
+
+                def _read_ffmpeg_progress():
+                    last_us = 0
+                    try:
+                        for raw in ffmpeg_proc.stdout:
+                            line = raw.decode("ascii", errors="ignore").strip()
+                            if not line.startswith("out_time_us="):
+                                continue
+                            try:
+                                done_us = int(line.split("=", 1)[1])
+                            except ValueError:
+                                continue  # "N/A" before the first frame
+                            if done_us <= last_us:
+                                continue
+                            last_us = done_us
+                            try:
+                                on_progress(min(1.0, done_us / 1e6 / duration_s))
+                            except Exception:
+                                logger.debug("decode progress callback failed", exc_info=True)
+                    except Exception as e:
+                        logger.debug("reading FFmpeg progress failed: %s", e)
+
+                progress_threads = [
+                    threading.Thread(target=_read_ffmpeg_stderr,
+                                     name="takc-ffmpeg-stderr", daemon=True),
+                    threading.Thread(target=_read_ffmpeg_progress,
+                                     name="takc-ffmpeg-progress", daemon=True),
+                ]
+                for t in progress_threads:
+                    t.start()
+                ffmpeg_proc.wait(timeout=timeout)
+                for t in progress_threads:
+                    t.join(FFMPEG_TERMINATE_GRACE_SECONDS)
+                out, err_bytes = b"", b"".join(err_chunks)
+            else:
+                out, err_bytes = ffmpeg_proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             try:
                 ffmpeg_proc.kill()
@@ -3296,7 +3346,8 @@ def create_temp_wav(src: Path, dst: Path, task_id=None, duration_s: float = 0.0,
             except OSError:
                 pass
             logger.warning("FFmpeg TAK decode failed for %s; retrying via Takc.exe", src)
-            rc, _, err = _run_ffmpeg_with_takc_input(cmd, src, timeout=600)
+            rc, _, err = _run_ffmpeg_with_takc_input(
+                cmd, src, timeout=600, duration_s=duration_s, on_progress=on_progress)
             try:
                 valid_output = rc == 0 and dst_ascii.is_file() and dst_ascii.stat().st_size > 1024
             except OSError as e:

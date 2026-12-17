@@ -31,6 +31,7 @@ jobs:
             'tests/test_report_info_contract.py',
             'tests/test_mapping_fallback.py',
             'tests/test_takc_resolution.py',
+            'tests/test_takc_progress.py',
             'tests/test_license_notice_localization.py',
             'tests/test_decode_progress_share.py',
             'tests/test_decode_share_scope.py',
