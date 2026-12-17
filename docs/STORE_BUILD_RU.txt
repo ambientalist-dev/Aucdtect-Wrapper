@@ -18,14 +18,14 @@
 
 FFmpeg/FFprobe также сохраняют собственные условия LGPL/zlib. Для конфигурации n9.1 сохранены commit, build script и параметры сборки в `tools/ffmpeg-build`. Для статической сборки до Store-публикации отдельно проверьте требования LGPL 2.1 section 6 и приложите соответствующие материалы.
 
-Takc.exe не включается и не копируется. Пользователь выбирает свою копию из оригинального TAK 2.3.3; ограничения оригинальной лицензии TAK действуют независимо от GPL Wrapper.
+Оригинальный, неизменённый `Takc.exe` из TAK 2.3.3 включается в MSIX как отдельный компонент на основании письменного разрешения Thomas Becker от 12 декабря 2026 года. Файл лежит в `tools\Takc.exe`, сверяется по SHA-256 и не распространяется под GPL Wrapper.
 
 ## Локальная техническая сборка
 
 1. Получите полный репозиторий и соберите portable layout по docs/BUILD_WINDOWS_RU.txt.
 2. В локальной папке AppRoot должны быть AWLauncher.exe, AW.exe, runtime\, tools\ffmpeg.exe, tools\ffprobe.exe,
-   tools\auCDtect.exe и LICENSE. auCDtect включается без изменений как отдельный компонент; его авторы описывают
-   Windows-консольную версию как freeware. См. ThirdPartyNotices.txt.
+   tools\auCDtect.exe, tools\Takc.exe и LICENSE. Сторонние бинарники копируются без изменений;
+   SHA-256 Takc.exe должен совпадать с tools\TOOLS_SHA256.txt. См. ThirdPartyNotices.txt.
 3. Подготовьте реальный ThirdPartyNotices.txt для точных файлов, которые будут включены в тестовый пакет.
    docs/THIRD_PARTY_NOTICES.md — руководство по сбору сведений, не готовый шаблон уведомления.
 4. В `Package.appxmanifest` уже указаны значения для локального тестового пакета: `AucdtectWrapper`, `CN=Aucdtect Wrapper`, `Aucdtect Wrapper`. Для отправки в Microsoft Store замените все три значения точными данными Product identity из Partner Center. Проверка Store Release блокирует локальные значения; `-TestSign` использует их для самостоятельной тестовой подписи.
