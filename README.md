@@ -21,7 +21,7 @@ This repository contains the Wrapper source code, the WPF launcher, tests, build
 - Real-Time Preview with zoom and PNG export
 - Frequency Analysis with multiple FFT sizes, channel selection, linear/logarithmic scales, and PNG export
 - TXT and HTML reports with a canonical log and SHA-256 integrity verification
-- WPF launcher with multiple themes and languages, track information, settings, and optional Takc path selection
+- WPF launcher with multiple themes and languages, track information and settings; the original TAK 2.3.3 decoder is bundled for unsupported TAK variants
 
 auCDtect is a heuristic detector. Its result is an indicator, not proof. Suspect tracks should also be checked using their spectrograms and other suitable tools.
 
@@ -81,7 +81,7 @@ For the full one-click build, use Windows x64 with:
 - Python 3.13 x64 and the Python Launcher (`py.exe`)
 - .NET SDK / Visual Studio Build Tools
 - .NET Framework 4.7.2 Developer Pack or Targeting Pack
-- The four external executables listed above, placed in `tools/` and matching `tools/TOOLS_SHA256.txt`
+- The four external executables listed above, placed in `tools/` and matching `tools/TOOLS_SHA256.txt`. The previous one-click build archive contains FFmpeg, FFprobe and auCDtect; add the original `Takc.exe` from `Applications/Takc.exe` in TAK 2.3.3 to `tools/` before running the build.
 
 Then run:
 
@@ -112,6 +112,7 @@ python tests/test_flac_id3v1_info.py
 python tests/test_report_info_contract.py
 python tests/test_mapping_fallback.py
 python tests/test_takc_resolution.py
+python tests/test_takc_progress.py
 python tests/test_license_notice_localization.py
 python tests/test_decode_progress_share.py
 python tests/test_decode_share_scope.py
