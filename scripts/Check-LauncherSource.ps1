@@ -18,7 +18,6 @@ $requiredFiles = @(
     'MainWindow.cs',
     'NativeFolderBrowserDialog.cs',
     'SpectrogramPreviewWindow.cs',
-    'TakcLocator.cs',
     'Launcher.ico'
 )
 
@@ -173,8 +172,7 @@ if ($localizationText -notmatch '(?m)^\s*"Info"\s*,' -or $uiText -match 'L\("Ope
 }
 
 $requiredSettingsKeys = @(
-    'Folders and tools', 'optional, defaults are fine', 'Temp folder', 'TAK decoder',
-    'Windows default', 'Not configured', 'Built-in', 'Change…', 'Reset'
+    'Temp folder', 'Windows default', 'Change…', 'Reset'
 )
 foreach ($key in $requiredSettingsKeys) {
     $escaped = [regex]::Escape('"' + $key + '"')
@@ -186,9 +184,20 @@ $settingsText = Get-Content -LiteralPath (Join-Path $launcherDir 'MainWindow.Set
 if ($settingsText -match 'tempDirectoryTextBox|takcTextBox|tempDirectoryBrowseButton|takcBrowseButton') {
     throw 'The settings dialog still contains the old editable path text boxes.'
 }
-if ($settingsText -notmatch 'tempDirectoryResetButton\.Click' -or $settingsText -notmatch 'takcResetButton\.Click' -or
-    $settingsText -notmatch 'tempDirectoryChangeButton\.Click' -or $settingsText -notmatch 'takcChangeButton\.Click') {
-    throw 'The compact folder/tool status rows are missing a Change or Reset action.'
+if ($settingsText -match 'TakcLocator|takcPath|PickTakcFile|ChooseTakcFromPrompt|takcRow|takcChangeButton|takcResetButton|reportHint|foldersToolsHeader|optional, defaults are fine|Colours of the next HTML report\.') {
+    throw 'The settings dialog still contains a removed Takc selector or obsolete hint.'
+}
+if ($settingsText -notmatch 'tempDirectoryResetButton\.Click' -or
+    $settingsText -notmatch 'tempDirectoryChangeButton\.Click') {
+    throw 'The temporary-folder row is missing its Change or Reset action.'
+}
+$warmPoolText = Get-Content -LiteralPath (Join-Path $launcherDir 'AwWarmPool.cs') -Raw
+if ($warmPoolText -match 'TakcLocator|AW_TAKC_PATH|takcAtSpawn') {
+    throw 'The warm pool still tracks the removed custom Takc path.'
+}
+$processText = Get-Content -LiteralPath (Join-Path $launcherDir 'MainWindow.ProcessManagement.cs') -Raw
+if ($processText -match 'ChooseTakcFromPrompt') {
+    throw 'The missing-Takc warning still offers a custom file picker.'
 }
 
 Write-Host ("Launcher source check passed: {0} required files, {1} shared types, {2} MainWindow core methods, {3} core declarations, {4} required imports, unified preview/Info labels and {5} settings keys found." -f $requiredFiles.Count, $requiredTypes.Count, $requiredCoreMethods.Count, $requiredCoreDeclarations.Count, $requiredCoreUsings.Count, $requiredSettingsKeys.Count) -ForegroundColor Green
