@@ -83,7 +83,7 @@ for token in obsolete_localization_keys:
     check(token not in keys, f"obsolete localization key '{token}' stays absent")
 for token in ("Цвета следующего HTML-отчёта.", "необязательно, стандартные значения подходят",
               "Папки и инструменты"):
-    check(token not in loc, f"obsolete localized hint/heading '{token}' stays absent")
+    check(token not in loc, "obsolete localized settings text stays absent")
 
 main_window = read(launcher / "MainWindow.cs")
 check("takcPath" not in main_window and "TakcLocator" not in main_window,
