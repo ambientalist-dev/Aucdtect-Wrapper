@@ -826,9 +826,7 @@ internal static class PreviewWindowToolbar
                         <Trigger Property='IsPressed' Value='True'>
                             <Setter TargetName='ButtonBorder' Property='Background' Value='$RaisedPressed$'/>
                         </Trigger>
-                        <Trigger Property='IsKeyboardFocused' Value='True'>
-                            <Setter TargetName='ButtonBorder' Property='BorderBrush' Value='$Accent$'/>
-                        </Trigger>
+
                         <Trigger Property='IsEnabled' Value='False'>
                             <Setter TargetName='ButtonBorder' Property='Opacity' Value='0.42'/>
                         </Trigger>
@@ -864,9 +862,7 @@ internal static class PreviewWindowToolbar
                         <Trigger Property='IsPressed' Value='True'>
                             <Setter TargetName='ButtonBorder' Property='Background' Value='$RaisedPressed$'/>
                         </Trigger>
-                        <Trigger Property='IsKeyboardFocused' Value='True'>
-                            <Setter TargetName='ButtonBorder' Property='BorderBrush' Value='$Accent$'/>
-                        </Trigger>
+
                         <Trigger Property='IsEnabled' Value='False'>
                             <Setter TargetName='ButtonBorder' Property='Opacity' Value='0.42'/>
                         </Trigger>

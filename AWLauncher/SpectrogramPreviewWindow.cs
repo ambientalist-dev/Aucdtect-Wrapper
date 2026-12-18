@@ -773,9 +773,7 @@ namespace AWLauncherWpf
             pressed.Setters.Add(new Setter(Border.BackgroundProperty, Theme.Brush("RaisedPressed"), "ButtonBorder"));
             template.Triggers.Add(pressed);
 
-            var focused = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
-            focused.Setters.Add(new Setter(Border.BorderBrushProperty, Theme.Brush("Accent"), "ButtonBorder"));
-            template.Triggers.Add(focused);
+
 
             var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
             disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.42));
@@ -795,11 +793,7 @@ namespace AWLauncherWpf
             activePressed.Setters.Add(new Setter(Border.BorderBrushProperty, new SolidColorBrush(activePressedBorder), "ButtonBorder"));
             template.Triggers.Add(activePressed);
 
-            var activeFocused = new MultiTrigger();
-            activeFocused.Conditions.Add(new Condition(FrameworkElement.TagProperty, true));
-            activeFocused.Conditions.Add(new Condition(UIElement.IsKeyboardFocusedProperty, true));
-            activeFocused.Setters.Add(new Setter(Border.BorderBrushProperty, Theme.Brush("Accent"), "ButtonBorder"));
-            template.Triggers.Add(activeFocused);
+
             return template;
         }
 
