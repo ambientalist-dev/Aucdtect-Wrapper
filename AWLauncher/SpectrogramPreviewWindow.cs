@@ -506,6 +506,10 @@ namespace AWLauncherWpf
             }
             foreach (Button button in _toolbarButtons)
                 PreviewWindowToolbar.ApplyButtonTheme(button);
+            // ApplyButtonTheme resets the fill: restore the pressed look of the active toggles.
+            ApplyToggleLook(_guideLinesButton, _guideLinesVisible);
+            ApplyToggleLook(_averageModeButton, _averageModeEnabled);
+            ApplyToggleLook(_rememberButton, _rememberOptions);
             if (_dropTarget != null) _dropTarget.ApplyTheme();
             Theme.ApplyScrollBars(_imageScroll);
         }
@@ -690,25 +694,39 @@ namespace AWLauncherWpf
             }
         }
 
-        // Button caption with a check mark slot that always takes its space (Hidden, not Collapsed),
-        // so switching a toggle on/off never changes the button width or moves its text.
-        private static object MakeToggleContent(string label, bool on)
+        // Toggle buttons (Frequency guides / Average / Remember) show "on" as a softly pressed look:
+        // fill and border shift a little toward the theme's pressed colours. The button keeps its size
+        // and the caption stays centred; off is the plain look of the neighbouring buttons.
+        private static void SetToggleState(Button button, string label, bool on)
         {
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
-            var check = new TextBlock
+            if (button == null) return;
+            button.Content = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
+            ApplyToggleLook(button, on);
+        }
+
+        private static void ApplyToggleLook(Button button, bool on)
+        {
+            if (button == null) return;
+            Color raised, pressed, line, text;
+            if (on && Theme.TryGetColor("Raised", out raised) && Theme.TryGetColor("RaisedPressed", out pressed)
+                && Theme.TryGetColor("LineStrong", out line) && Theme.TryGetColor("Text", out text))
             {
-                Text = "\u2713",
-                Margin = new Thickness(8, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                Visibility = on ? Visibility.Visible : Visibility.Hidden
-            };
-            Grid.SetColumn(check, 1);
-            grid.Children.Add(text);
-            grid.Children.Add(check);
-            return grid;
+                button.Background = BlendBrush(raised, pressed, 0.6);
+                button.BorderBrush = BlendBrush(line, text, 0.3);
+            }
+            else
+            {
+                button.Background = Theme.Fill("Raised");
+                button.BorderBrush = Theme.Brush("LineStrong");
+            }
+        }
+
+        private static SolidColorBrush BlendBrush(Color a, Color b, double t)
+        {
+            Func<byte, byte, byte> mix = (x, y) => (byte)Math.Round(x + (y - x) * t);
+            var brush = new SolidColorBrush(Color.FromRgb(mix(a.R, b.R), mix(a.G, b.G), mix(a.B, b.B)));
+            brush.Freeze();
+            return brush;
         }
 
         private void ToggleGuidesByUser()
@@ -757,7 +775,7 @@ namespace AWLauncherWpf
         {
             if (_rememberButton == null) return;
             string label = _localize != null ? _localize("Remember") : "Remember";
-            _rememberButton.Content = MakeToggleContent(label, _rememberOptions);
+            SetToggleState(_rememberButton, label, _rememberOptions);
             UpdateRememberButtonEnabled();
         }
 
@@ -833,16 +851,14 @@ namespace AWLauncherWpf
 
         private void UpdateAverageModeControls()
         {
-            if (_averageModeButton != null)
-                _averageModeButton.Content = MakeToggleContent(_averageModeText + " (A)", _averageModeEnabled);
+            SetToggleState(_averageModeButton, _averageModeText + " (A)", _averageModeEnabled);
             UpdatePreviewToolbarStates();
         }
 
         private void SetFrequencyGuideLinesVisible(bool visible)
         {
             _guideLinesVisible = visible;
-            if (_guideLinesButton != null)
-                _guideLinesButton.Content = MakeToggleContent(_frequencyGuidesButtonText + " (G)", visible);
+            SetToggleState(_guideLinesButton, _frequencyGuidesButtonText + " (G)", visible);
             UpdateRememberButtonEnabled();
             RefreshFrequencyGuideLines();
         }
