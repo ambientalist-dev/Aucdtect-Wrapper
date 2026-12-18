@@ -614,6 +614,7 @@ namespace AWLauncherWpf
             if (_averageModeButton != null) _averageModeButton.IsEnabled = canAverage;
             if (_fitButton != null) _fitButton.IsEnabled = viewReady;
             if (_nativeSizeButton != null) _nativeSizeButton.IsEnabled = viewReady;
+            UpdateRememberButtonEnabled();
             UpdateZoomButtonStates();
         }
 
@@ -689,11 +690,33 @@ namespace AWLauncherWpf
             }
         }
 
+        // Button caption with a check mark slot that always takes its space (Hidden, not Collapsed),
+        // so switching a toggle on/off never changes the button width or moves its text.
+        private static object MakeToggleContent(string label, bool on)
+        {
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
+            var check = new TextBlock
+            {
+                Text = "\u2713",
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = on ? Visibility.Visible : Visibility.Hidden
+            };
+            Grid.SetColumn(check, 1);
+            grid.Children.Add(text);
+            grid.Children.Add(check);
+            return grid;
+        }
+
         private void ToggleGuidesByUser()
         {
             SetFrequencyGuideLinesVisible(!_guideLinesVisible);
             if (!_rememberOptions) return;
             _rememberedGuides = _guideLinesVisible;
+            DisableRememberIfNothingToKeep();
             NotifyRememberedOptions();
         }
 
@@ -704,11 +727,24 @@ namespace AWLauncherWpf
             // An unsupported file forces the mode off without the user choosing it: do not store that.
             if (!_rememberOptions || _averageModeEnabled == before) return;
             _rememberedAverage = _averageModeEnabled;
+            DisableRememberIfNothingToKeep();
             NotifyRememberedOptions();
+        }
+
+        // "Remember" only makes sense while at least one of Frequency guides / Average is on.
+        private bool HasOptionsToRemember { get { return _guideLinesVisible || _averageModeEnabled; } }
+
+        // The user switched both options off: there is nothing left to keep, so Remember turns itself off.
+        private void DisableRememberIfNothingToKeep()
+        {
+            if (_rememberedGuides || _rememberedAverage) return;
+            _rememberOptions = false;
+            UpdateRememberButton();
         }
 
         private void SetRememberOptions(bool remember)
         {
+            if (remember && !HasOptionsToRemember) return;
             _rememberOptions = remember;
             // Turning it on stores what is on screen now; turning it off forgets the stored choices.
             _rememberedGuides = remember && _guideLinesVisible;
@@ -721,7 +757,17 @@ namespace AWLauncherWpf
         {
             if (_rememberButton == null) return;
             string label = _localize != null ? _localize("Remember") : "Remember";
-            _rememberButton.Content = label + (_rememberOptions ? "  ✓" : "");
+            _rememberButton.Content = MakeToggleContent(label, _rememberOptions);
+            UpdateRememberButtonEnabled();
+        }
+
+        // Enabled only when the view is interactive AND guides or Average are on
+        // (an already active Remember stays clickable so it can always be switched off).
+        private void UpdateRememberButtonEnabled()
+        {
+            if (_rememberButton == null) return;
+            _rememberButton.IsEnabled = CanInteractWithSpectrogram() &&
+                (HasOptionsToRemember || _rememberOptions);
         }
 
         private void NotifyRememberedOptions()
@@ -788,7 +834,7 @@ namespace AWLauncherWpf
         private void UpdateAverageModeControls()
         {
             if (_averageModeButton != null)
-                _averageModeButton.Content = _averageModeText + " (A)" + (_averageModeEnabled ? "  ✓" : "");
+                _averageModeButton.Content = MakeToggleContent(_averageModeText + " (A)", _averageModeEnabled);
             UpdatePreviewToolbarStates();
         }
 
@@ -796,7 +842,8 @@ namespace AWLauncherWpf
         {
             _guideLinesVisible = visible;
             if (_guideLinesButton != null)
-                _guideLinesButton.Content = _frequencyGuidesButtonText + " (G)" + (visible ? "  ✓" : "");
+                _guideLinesButton.Content = MakeToggleContent(_frequencyGuidesButtonText + " (G)", visible);
+            UpdateRememberButtonEnabled();
             RefreshFrequencyGuideLines();
         }
 
