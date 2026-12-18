@@ -172,7 +172,7 @@ if ($localizationText -notmatch '(?m)^\s*"Info"\s*,' -or $uiText -match 'L\("Ope
 }
 
 $requiredSettingsKeys = @(
-    'Folders', 'Temp folder', 'Windows default', 'Change…', 'Reset'
+    'Temp folder', 'Windows default', 'Change…', 'Reset'
 )
 foreach ($key in $requiredSettingsKeys) {
     $escaped = [regex]::Escape('"' + $key + '"')
@@ -187,8 +187,11 @@ if ($settingsText -match 'tempDirectoryTextBox|takcTextBox|tempDirectoryBrowseBu
 if ($settingsText -match 'TakcLocator|takcPath|PickTakcFile|ChooseTakcFromPrompt|takcRow|takcChangeButton|takcResetButton|reportHint|foldersToolsHeader') {
     throw 'The settings dialog still contains a removed Takc selector.'
 }
-if ($settingsText -notmatch 'sectionHeader\(L\("Folders"\), 20\)') {
-    throw 'The temporary-folder row is missing its Folders section heading.'
+$analysisReportHeaderIndex = $settingsText.IndexOf('sectionHeader(L("Analysis and report"), 20)', [StringComparison]::Ordinal)
+$tempDirectoryRowIndex = $settingsText.IndexOf('panel.Children.Add(tempDirectoryRow)', [StringComparison]::Ordinal)
+if ($settingsText -match 'sectionHeader\(L\("Folders"\), 20\)' -or
+    $analysisReportHeaderIndex -lt 0 -or $tempDirectoryRowIndex -le $analysisReportHeaderIndex) {
+    throw 'The temporary-folder row must stay inside the Analysis and report section without a separate Folders heading.'
 }
 if ($localizationText -match '"Colours of the next HTML report\."|"optional, defaults are fine"|"Folders and tools"|"Not configured"|"Built-in"') {
     throw 'Obsolete settings hints or the old Folders and tools heading remain in the localization table.'
