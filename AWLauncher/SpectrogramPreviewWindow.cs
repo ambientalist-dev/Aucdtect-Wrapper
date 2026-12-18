@@ -719,8 +719,8 @@ namespace AWLauncherWpf
                 return;
             }
 
-            // Neutral pressed treatment derived from the current palette, not its accent colour.
-            // A slightly stronger fill and border keep the selected state visible beside other buttons.
+            // Keep the fill subtly neutral and use the theme accent for the selected outline.
+            // This makes the ON state persistent without turning the whole button into an accent block.
             Color accent;
             if (!Theme.TryGetColor("Accent", out accent))
                 accent = BlendColor(line, text, 0.35);
