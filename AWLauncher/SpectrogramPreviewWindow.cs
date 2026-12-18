@@ -721,12 +721,19 @@ namespace AWLauncherWpf
 
             // Neutral pressed treatment derived from the current palette, not its accent colour.
             // A slightly stronger fill and border keep the selected state visible beside other buttons.
+            Color accent;
+            if (!Theme.TryGetColor("Accent", out accent))
+                accent = BlendColor(line, text, 0.35);
+
+            // The accent border is part of the ON state itself, not just keyboard focus.
+            // It therefore remains visible when Average temporarily disables its button
+            // while the replacement frame is being rendered.
             Color activeFill = BlendColor(raised, text, 0.10);
             Color activeHoverFill = BlendColor(raised, text, 0.14);
             Color activePressedFill = BlendColor(raised, text, 0.18);
-            Color activeBorder = BlendColor(line, text, 0.22);
-            Color activeHoverBorder = BlendColor(line, text, 0.30);
-            Color activePressedBorder = BlendColor(line, text, 0.38);
+            Color activeBorder = accent;
+            Color activeHoverBorder = BlendColor(accent, text, 0.10);
+            Color activePressedBorder = BlendColor(accent, text, 0.18);
 
             button.Tag = on;
             button.Background = on ? new SolidColorBrush(activeFill) : Theme.Fill("Raised");
