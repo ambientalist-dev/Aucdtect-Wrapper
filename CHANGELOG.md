@@ -1,5 +1,12 @@
 ﻿# Changelog
 
+## Unreleased
+
+- Report verification (drop a TXT/HTML report): the wait cursor is released as soon as the check finishes, so the result window no longer shows an endlessly spinning circle.
+- Spectrogram window: new "Remember" toggle keeps the Frequency guides and Average choices for the next spectrograms and after a restart (ini keys `SpectroRemember`, `SpectroGuides`, `SpectroAverage`). Average is applied from the first frame.
+- Settings: new option to hide or show hover hints (tooltips) in all launcher windows (ini key `ShowTooltips`).
+- Language change: the "Restart now?" prompt now shows its Yes/No buttons in the newly selected language as well, not only the text.
+
 ## 0.7.4
 
 - The progress bar keeps moving during the auCDtect stereo retry on multichannel files, and a repeated auCDtect run no longer moves it backwards.

@@ -39,6 +39,10 @@ namespace AWLauncherWpf
             trackInfoLog = false;
             tempDirectoryOverride = "";
             showRowSeparators = true;
+            showTooltips = true;
+            spectroRemember = false;
+            spectroGuides = false;
+            spectroAverage = false;
             reportTheme = "Dark";
             logFormat = "Html";
             lastAddPath = "";
@@ -95,6 +99,22 @@ namespace AWLauncherWpf
                         else if (string.Equals(key, "RowSeparators", StringComparison.OrdinalIgnoreCase))
                         {
                             showRowSeparators = value != "0";
+                        }
+                        else if (string.Equals(key, "ShowTooltips", StringComparison.OrdinalIgnoreCase))
+                        {
+                            showTooltips = value != "0";
+                        }
+                        else if (string.Equals(key, "SpectroRemember", StringComparison.OrdinalIgnoreCase))
+                        {
+                            spectroRemember = value == "1";
+                        }
+                        else if (string.Equals(key, "SpectroGuides", StringComparison.OrdinalIgnoreCase))
+                        {
+                            spectroGuides = value == "1";
+                        }
+                        else if (string.Equals(key, "SpectroAverage", StringComparison.OrdinalIgnoreCase))
+                        {
+                            spectroAverage = value == "1";
                         }
                         else if (string.Equals(key, "AutoStart", StringComparison.OrdinalIgnoreCase))
                         {
@@ -310,6 +330,7 @@ namespace AWLauncherWpf
                     "ReportTheme=" + reportTheme,
                     "LogFormat=" + logFormat,
                     "RowSeparators=" + (showRowSeparators ? "1" : "0"),
+                    "ShowTooltips=" + (showTooltips ? "1" : "0"),
                     "AutoStart=" + (autoStart ? "1" : "0"),
                     "OptimizePng=" + (optimizePng ? "1" : "0"),
                     "TempDirectory=" + (tempDirectoryOverride ?? ""),
@@ -317,6 +338,12 @@ namespace AWLauncherWpf
                     "FontSize=" + NormalizeFontSize(uiFontSize).ToString("0.0", CultureInfo.InvariantCulture),
                     "FontBold=" + (uiFontBold ? "1" : "0")
                 };
+                if (spectroRemember)
+                {
+                    lines.Add("SpectroRemember=1");
+                    lines.Add("SpectroGuides=" + (spectroGuides ? "1" : "0"));
+                    lines.Add("SpectroAverage=" + (spectroAverage ? "1" : "0"));
+                }
                 if (!string.IsNullOrEmpty(lastAddPath))
                     lines.Add("LastAddPath=" + lastAddPath);
                 // Written back only if the user put it in the ini by hand.
@@ -597,6 +624,15 @@ namespace AWLauncherWpf
                 Margin = new Thickness(0, 12, 0, 0)
             };
 
+            var tooltipsCheck = new CheckBox
+            {
+                Style = dialogCheckBoxStyle,
+                Content = WrapCheckContent(L("Show hints when hovering over controls")),
+                IsChecked = showTooltips,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 12, 0, 0)
+            };
+
             var boldCheck = new CheckBox
             {
                 Style = dialogCheckBoxStyle,
@@ -710,7 +746,7 @@ namespace AWLauncherWpf
             tempDirectoryControls.Children.Add(tempDirectoryChangeButton);
             tempDirectoryControls.Children.Add(tempDirectoryResetButton);
 
-            var tempDirectoryRow = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            var tempDirectoryRow = new Grid { Margin = new Thickness(0, 12, 0, 8) };
             tempDirectoryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelColWidth) });
             tempDirectoryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             Grid.SetColumn(tempDirectoryLabel, 0);
@@ -836,6 +872,13 @@ namespace AWLauncherWpf
                     ApplyRowSeparators();
                     settingsChanged = true;
                 }
+                bool tooltipsValue = tooltipsCheck.IsChecked == true;
+                if (tooltipsValue != showTooltips)
+                {
+                    showTooltips = tooltipsValue;
+                    TooltipPolicy.Enabled = showTooltips;
+                    settingsChanged = true;
+                }
                 if (settingsChanged)
                     SaveSettings();
                 requestedTheme = themeCombo.SelectedItem as string ?? currentTheme;
@@ -898,12 +941,12 @@ namespace AWLauncherWpf
             panel.Children.Add(themeRow);
             panel.Children.Add(boldCheck);
             panel.Children.Add(rowSepCheck);
+            panel.Children.Add(tooltipsCheck);
             panel.Children.Add(sectionHeader(L("Analysis and report"), 20));
             panel.Children.Add(formatRow);
             panel.Children.Add(reportRow);
             panel.Children.Add(autoStartCheck);
             panel.Children.Add(optimizePngCheck);
-            panel.Children.Add(sectionHeader(L("Folders"), 20));
             panel.Children.Add(tempDirectoryRow);
             panel.Children.Add(lockedHint);
             panel.Children.Add(bottomRow);
@@ -967,7 +1010,7 @@ namespace AWLauncherWpf
                 var restart = pendingUiLanguage == null ? MessageBoxResult.No : LauncherMessageBox(this,
                     LForLanguage("Language changes will take effect after restarting the launcher. Restart now?", requestedLanguage),
                     LForLanguage("Restart required", requestedLanguage),
-                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No, requestedLanguage);
                 if (restart == MessageBoxResult.Yes)
                 {
                     try
@@ -1001,6 +1044,11 @@ namespace AWLauncherWpf
             trackInfoLog = false;
             tempDirectoryOverride = "";
             showRowSeparators = true;
+            showTooltips = true;
+            TooltipPolicy.Enabled = true;
+            spectroRemember = false;
+            spectroGuides = false;
+            spectroAverage = false;
             reportTheme = "Dark";
             logFormat = "Html";
             lastAddPath = "";

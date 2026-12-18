@@ -4,4 +4,4 @@ The source repository does not track these executables; the one-click build bund
 f56d0e3c4e4d2e1d139c1f58b1cd31979fd15d12631fa14f8b245842b6efd510  ffmpeg.exe  (FFmpeg n9.1-AW-minimal x64)
 c36a2f0ea9d907698ebd5ff3debc6e150431cd8234ae7dcb3c99bbace28cffcf  ffprobe.exe  (Matching FFprobe build x64)
 efe47eec21c33431e7fceea4b171b8a15a729e3adcda967ee0fc165a6a41adba  auCDtect.exe  (auCDtect Windows console build x86)
-a78a96a6fb7c0a83dfa6d2ed9156f11a51a5f1deed97187c18b24def82dbc195  Takc.exe  (Original Takc.exe from TAK 2.3.3; written permission from Thomas Becker)
+a78a96a6fb7c0a83dfa6d2ed9156f11a51a5f1deed97187c18b24def82dbc195  Takc.exe  (Original Takc.exe from TAK 2.3.3)

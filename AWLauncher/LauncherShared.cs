@@ -639,6 +639,29 @@ public class ReportEntry : INotifyPropertyChanged
         }
     }
 
+// Shared launcher implementation: TooltipPolicy
+// One switch for every hover hint in every launcher window (main, settings, previews, dialogs).
+// ToolTipOpening is raised before a hint is shown; marking it handled keeps the hint closed.
+internal static class TooltipPolicy
+    {
+        private static bool registered;
+        public static volatile bool Enabled = true;
+
+        public static void EnsureRegistered()
+        {
+            if (registered) return;
+            registered = true;
+            var handler = new System.Windows.Controls.ToolTipEventHandler((s, e) =>
+            {
+                if (!Enabled) e.Handled = true;
+            });
+            System.Windows.EventManager.RegisterClassHandler(typeof(System.Windows.FrameworkElement),
+                System.Windows.Controls.ToolTipService.ToolTipOpeningEvent, handler);
+            System.Windows.EventManager.RegisterClassHandler(typeof(System.Windows.FrameworkContentElement),
+                System.Windows.Controls.ToolTipService.ToolTipOpeningEvent, handler);
+        }
+    }
+
 // Shared launcher implementation: PreviewZoom
 internal static class PreviewZoom
     {

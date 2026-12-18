@@ -226,10 +226,20 @@ namespace AWLauncherWpf
 
             reportVerificationInProgress = true;
             Cursor previousCursor = Mouse.OverrideCursor;
+            bool cursorRestored = false;
+            Action restoreCursor = () =>
+            {
+                if (cursorRestored) return;
+                cursorRestored = true;
+                Mouse.OverrideCursor = previousCursor;
+            };
             Mouse.OverrideCursor = Cursors.Wait;
             try
             {
                 ReportVerificationResult result = await Task.Run(() => VerifyAucdtectReport(reportPath));
+                // The wait cursor must end with the check itself: the result dialogs below are modal,
+                // and keeping the override would leave the spinner running over them.
+                restoreCursor();
                 if (!result.IsAucdtectReport) return; // Ordinary TXT/HTML files are silently ignored.
 
                 string fileLine = L("File:") + " " + Path.GetFileName(reportPath);
@@ -257,12 +267,13 @@ namespace AWLauncherWpf
             }
             catch (Exception ex)
             {
+                restoreCursor();
                 LauncherMessageBox(this, L("Unable to read report:") + "\n\n" + ex.Message,
                     L("Report verification failed"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally
             {
-                Mouse.OverrideCursor = previousCursor;
+                restoreCursor();
                 reportVerificationInProgress = false;
             }
         }

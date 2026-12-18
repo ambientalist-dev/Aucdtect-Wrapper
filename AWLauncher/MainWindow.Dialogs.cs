@@ -21,15 +21,21 @@ namespace AWLauncherWpf
 
         // Drop-in replacement for MessageBox.Show(owner, text, caption, buttons, icon, defaultResult).
         internal MessageBoxResult LauncherMessageBox(Window owner, string text, string caption,
-            MessageBoxButton buttons, MessageBoxImage icon, MessageBoxResult defaultResult = MessageBoxResult.None)
+            MessageBoxButton buttons, MessageBoxImage icon, MessageBoxResult defaultResult = MessageBoxResult.None,
+            string buttonLanguage = null)
         {
             if (!Dispatcher.CheckAccess())
             {
                 MessageBoxResult marshalled = MessageBoxResult.None;
                 Dispatcher.Invoke(new Action(() =>
-                    marshalled = LauncherMessageBox(owner, text, caption, buttons, icon, defaultResult)));
+                    marshalled = LauncherMessageBox(owner, text, caption, buttons, icon, defaultResult, buttonLanguage)));
                 return marshalled;
             }
+
+            // Button captions normally follow the running UI language. A caller that already localizes
+            // the text itself (the "restart to change language" prompt) passes the language it used,
+            // so the buttons do not stay in the previous language.
+            Func<string, string> B = key => buttonLanguage == null ? L(key) : LForLanguage(key, buttonLanguage);
 
             string[] labels;
             MessageBoxResult[] results;
@@ -37,22 +43,22 @@ namespace AWLauncherWpf
             switch (buttons)
             {
                 case MessageBoxButton.OKCancel:
-                    labels = new[] { L("OK"), L("Cancel") };
+                    labels = new[] { B("OK"), B("Cancel") };
                     results = new[] { MessageBoxResult.OK, MessageBoxResult.Cancel };
                     cancelIndex = 1;
                     break;
                 case MessageBoxButton.YesNoCancel:
-                    labels = new[] { L("Yes"), L("No"), L("Cancel") };
+                    labels = new[] { B("Yes"), B("No"), B("Cancel") };
                     results = new[] { MessageBoxResult.Yes, MessageBoxResult.No, MessageBoxResult.Cancel };
                     cancelIndex = 2;
                     break;
                 case MessageBoxButton.YesNo:
-                    labels = new[] { L("Yes"), L("No") };
+                    labels = new[] { B("Yes"), B("No") };
                     results = new[] { MessageBoxResult.Yes, MessageBoxResult.No };
                     cancelIndex = 1;
                     break;
                 default:
-                    labels = new[] { L("OK") };
+                    labels = new[] { B("OK") };
                     results = new[] { MessageBoxResult.OK };
                     cancelIndex = 0;
                     break;

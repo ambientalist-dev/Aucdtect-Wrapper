@@ -109,6 +109,19 @@ namespace AWLauncherWpf
         private Button _averageModeButton;
         private bool _averageModeEnabled;
         private bool _averageUpdatePending;
+
+        // "Remember" toolbar toggle: while on, the Frequency guides / Average choices are kept in the
+        // launcher settings and applied to every spectrogram opened afterwards (also after a restart).
+        private Button _rememberButton;
+        private bool _rememberOptions;
+        private bool _rememberedGuides;
+        private bool _rememberedAverage;
+        // Reduction the running AW process was started with; it cannot change without the raw cache.
+        private bool _sessionStartedAverage;
+        // (remember, guides, average) after any change the launcher should persist.
+        public event Action<bool, bool, bool> RememberedOptionsChanged;
+        private bool StartAverage { get { return _rememberOptions && _rememberedAverage; } }
+        private bool StartGuides { get { return _rememberOptions && _rememberedGuides; } }
         private readonly Grid _imageHost;
         private readonly Canvas _guideOverlay;
         // Mouse panning for the live spectrogram surface. Cursor/input are handled
@@ -191,9 +204,14 @@ namespace AWLauncherWpf
                                          string fullScreenText, string exitFullScreenText,
                                          string fontFamily, double fontSize, bool fontBold,
                                          string dropFilesHint, Func<string, string> localize,
-                                         Action<string> takcRequiredCallback)
+                                         Action<string> takcRequiredCallback,
+                                         bool rememberOptions = false, bool rememberedGuides = false,
+                                         bool rememberedAverage = false)
         {
             _localize = localize;
+            _rememberOptions = rememberOptions;
+            _rememberedGuides = rememberedGuides;
+            _rememberedAverage = rememberedAverage;
             _takcRequiredCallback = takcRequiredCallback;
             _sourcePath = sourcePath;
             _fontFamily = string.IsNullOrWhiteSpace(fontFamily) ? "Segoe UI" : fontFamily;
@@ -273,13 +291,22 @@ namespace AWLauncherWpf
 
             _guideLinesButton = MakeZoomButton(_frequencyGuidesButtonText + " (G)",
                 _showFrequencyGuidesText + " (G)", 104);
-            _guideLinesButton.Click += (s, e) => SetFrequencyGuideLinesVisible(!_guideLinesVisible);
-            SetFrequencyGuideLinesVisible(false);
+            _guideLinesButton.Click += (s, e) => ToggleGuidesByUser();
+            SetFrequencyGuideLinesVisible(StartGuides);
 
             _averageModeButton = MakeZoomButton(_averageModeText + " (A)",
                 _averageModeTooltip + " (A)", 96);
-            _averageModeButton.Click += (s, e) => SetAverageMode(!_averageModeEnabled);
+            _averageModeButton.Click += (s, e) => ToggleAverageByUser();
+            _averageModeEnabled = StartAverage;
             UpdateAverageModeControls();
+
+            string rememberLabel = _localize != null ? _localize("Remember") : "Remember";
+            string rememberTip = _localize != null
+                ? _localize("Keep the Frequency guides and Average choices for the next spectrograms and launches.")
+                : "Keep the Frequency guides and Average choices for the next spectrograms and launches.";
+            _rememberButton = MakeZoomButton(rememberLabel, rememberTip, 96);
+            _rememberButton.Click += (s, e) => SetRememberOptions(!_rememberOptions);
+            UpdateRememberButton();
 
             _savePngButton = MakeZoomButton(_savePngText, _savePngText + " (Ctrl+S)", 96);
             _savePngButton.Click += (s, e) => SaveCurrentImageAsPng();
@@ -655,11 +682,62 @@ namespace AWLauncherWpf
                 // Toggles: a held key must not flip the state repeatedly.
                 if (!e.IsRepeat)
                 {
-                    if (e.Key == Key.G) SetFrequencyGuideLinesVisible(!_guideLinesVisible);
-                    else SetAverageMode(!_averageModeEnabled);
+                    if (e.Key == Key.G) ToggleGuidesByUser();
+                    else ToggleAverageByUser();
                 }
                 e.Handled = true;
             }
+        }
+
+        private void ToggleGuidesByUser()
+        {
+            SetFrequencyGuideLinesVisible(!_guideLinesVisible);
+            if (!_rememberOptions) return;
+            _rememberedGuides = _guideLinesVisible;
+            NotifyRememberedOptions();
+        }
+
+        private void ToggleAverageByUser()
+        {
+            bool before = _averageModeEnabled;
+            SetAverageMode(!before);
+            // An unsupported file forces the mode off without the user choosing it: do not store that.
+            if (!_rememberOptions || _averageModeEnabled == before) return;
+            _rememberedAverage = _averageModeEnabled;
+            NotifyRememberedOptions();
+        }
+
+        private void SetRememberOptions(bool remember)
+        {
+            _rememberOptions = remember;
+            // Turning it on stores what is on screen now; turning it off forgets the stored choices.
+            _rememberedGuides = remember && _guideLinesVisible;
+            _rememberedAverage = remember && _averageModeEnabled;
+            UpdateRememberButton();
+            NotifyRememberedOptions();
+        }
+
+        private void UpdateRememberButton()
+        {
+            if (_rememberButton == null) return;
+            string label = _localize != null ? _localize("Remember") : "Remember";
+            _rememberButton.Content = label + (_rememberOptions ? "  ✓" : "");
+        }
+
+        private void NotifyRememberedOptions()
+        {
+            Action<bool, bool, bool> handler = RememberedOptionsChanged;
+            if (handler != null) handler(_rememberOptions, _rememberedGuides, _rememberedAverage);
+        }
+
+        // AW.exe is started in Average mode from the first frame when the choice is remembered.
+        private string BuildStartArguments()
+        {
+            const string normal = "--spectro-preview";
+            string args = _baseArguments ?? "";
+            if (StartAverage && args.StartsWith(normal + " ", StringComparison.Ordinal))
+                return normal + "-average" + args.Substring(normal.Length);
+            return args;
         }
 
         private void SetAverageMode(bool enabled)
@@ -1480,7 +1558,7 @@ namespace AWLauncherWpf
             _finalFrameReceived = false;
             _edgeReceived = false;
             _fullResolutionZoomSupported = false;
-            _averageModeEnabled = false;
+            _averageModeEnabled = StartAverage;
             _averageUpdatePending = false;
             _fullResolutionViewPending = false;
             _zoomUnavailable = false;
@@ -1500,7 +1578,7 @@ namespace AWLauncherWpf
             _status.Visibility = Visibility.Collapsed;
             _zoomLabel.Visibility = Visibility.Collapsed;
             if (_dropTarget != null) _dropTarget.SetEmptyStateVisible(false);
-            SetFrequencyGuideLinesVisible(false);
+            SetFrequencyGuideLinesVisible(StartGuides);
             UpdateAverageModeControls();
             UpdatePreviewToolbarStates();
         }
@@ -1520,7 +1598,7 @@ namespace AWLauncherWpf
                     _backgroundWidth = 0;
                 _backgroundHeight = 0;
                 _sampleRate = 0;
-                SetFrequencyGuideLinesVisible(false);
+                SetFrequencyGuideLinesVisible(StartGuides);
                 _guideOverlay.Children.Clear();
                 _plotX = _plotY = _plotWidth = _plotHeight = 0;
                 _guidePlotX = _guidePlotY = _guidePlotWidth = _guidePlotHeight = 0;
@@ -1532,7 +1610,8 @@ namespace AWLauncherWpf
                 _finalFrameReceived = false;
                 _edgeReceived = false;
                 _fullResolutionZoomSupported = false;
-                _averageModeEnabled = false;
+                _sessionStartedAverage = StartAverage;
+                _averageModeEnabled = _sessionStartedAverage;
                 _averageUpdatePending = false;
                 UpdateAverageModeControls();
                 _fullResolutionViewPending = false;
@@ -1542,10 +1621,11 @@ namespace AWLauncherWpf
                 _latestViewRequestId = -1;
                 ShowPreviewProgress(true, 0);
 
+                string startArguments = BuildStartArguments();
                 var psi = new ProcessStartInfo
                 {
                     FileName = _exePath,
-                    Arguments = _baseArguments,
+                    Arguments = startArguments,
                     WorkingDirectory = Path.GetDirectoryName(_exePath),
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -1560,7 +1640,7 @@ namespace AWLauncherWpf
                 // string a cold start would; stderr/stdout/stdin are attached below exactly as before.
                 Process warmProcess;
                 bool warmStarted = AwWarmPool.TryStartSession(AwWarmKind.Full, _exePath,
-                    _tempDirectoryOverride, _baseArguments, out warmProcess);
+                    _tempDirectoryOverride, startArguments, out warmProcess);
                 var process = warmStarted ? warmProcess : new Process { StartInfo = psi };
                 process.ErrorDataReceived += (s, e) =>
                 {
@@ -2104,7 +2184,8 @@ namespace AWLauncherWpf
                 _fullResolutionZoomSupported = false;
                 _fullResolutionViewPending = false;
                 _zoomUnavailable = true;
-                _averageModeEnabled = false;
+                // AW keeps the reduction the session started with (see disable_preview_zoom).
+                _averageModeEnabled = _sessionStartedAverage;
                 _averageUpdatePending = false;
                 UpdateAverageModeControls();
                 _latestViewRequestId = Interlocked.Increment(ref _nextViewRequestId);

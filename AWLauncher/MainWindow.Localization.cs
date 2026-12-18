@@ -301,6 +301,9 @@ namespace AWLauncherWpf
             "OK",
             "Yes",
             "No",
+            "Show hints when hovering over controls",
+            "Remember",
+            "Keep the Frequency guides and Average choices for the next spectrograms and launches.",
         };
         private static readonly Dictionary<string, string[]> TranslationTable = new Dictionary<string, string[]>
         {
@@ -576,6 +579,9 @@ namespace AWLauncherWpf
                 "ОК",
                 "Да",
                 "Нет",
+                "Показывать подсказки при наведении на элементы",
+                "Запомнить",
+                "Сохранять выбор «Ориентиры» и «Усреднение» для следующих спектрограмм и запусков.",
             }},
             { "uk", new string[] {
                 "Режим:",
@@ -849,6 +855,9 @@ namespace AWLauncherWpf
                 "OK",
                 "Так",
                 "Ні",
+                "Показувати підказки при наведенні на елементи",
+                "Запам’ятати",
+                "Зберігати вибір «Орієнтири» та «Усереднення» для наступних спектрограм і запусків.",
             }},
             { "it", new string[] {
                 "Modalità:",
@@ -1122,6 +1131,9 @@ namespace AWLauncherWpf
                 "OK",
                 "Sì",
                 "No",
+                "Mostra i suggerimenti al passaggio del mouse sui controlli",
+                "Ricorda",
+                "Mantieni la scelta di Guide e Media per i prossimi spettrogrammi e avvii.",
             }},
             { "pt", new string[] {
                 "Modo:",
@@ -1395,6 +1407,9 @@ namespace AWLauncherWpf
                 "OK",
                 "Sim",
                 "Não",
+                "Mostrar dicas ao passar o mouse sobre os controles",
+                "Lembrar",
+                "Manter as escolhas de Guias e Média nos próximos espectrogramas e inicializações.",
             }},
             { "ja", new string[] {
                 "モード:",
@@ -1668,6 +1683,9 @@ namespace AWLauncherWpf
                 "OK",
                 "はい",
                 "いいえ",
+                "コントロールにマウスを合わせたときにヒントを表示する",
+                "記憶",
+                "周波数ガイドと平均の選択を、次のスペクトログラムや次回起動時にも保持します。",
             }},
             { "zh", new string[] {
                 "模式：",
@@ -1941,6 +1959,9 @@ namespace AWLauncherWpf
                 "确定",
                 "是",
                 "否",
+                "鼠标悬停在控件上时显示提示",
+                "记住",
+                "为之后的频谱图和下次启动保留“频率参考线”和“平均”的选择。",
             }},
             { "de", new string[] {
                 "Modus:",
@@ -2214,6 +2235,9 @@ namespace AWLauncherWpf
                 "OK",
                 "Ja",
                 "Nein",
+                "Hinweise beim Überfahren von Bedienelementen anzeigen",
+                "Merken",
+                "Die Auswahl von Frequenzlinien und Mittelwert für weitere Spektrogramme und Starts beibehalten.",
             }},
             { "fr", new string[] {
                 "Mode :",
@@ -2487,6 +2511,9 @@ namespace AWLauncherWpf
                 "OK",
                 "Oui",
                 "Non",
+                "Afficher les info-bulles au survol des commandes",
+                "Mémoriser",
+                "Conserver les choix Repères et Moyenne pour les prochains spectrogrammes et lancements.",
             }},
             { "es", new string[] {
                 "Modo:",
@@ -2760,6 +2787,9 @@ namespace AWLauncherWpf
                 "Aceptar",
                 "Sí",
                 "No",
+                "Mostrar sugerencias al pasar el ratón sobre los controles",
+                "Recordar",
+                "Conservar las opciones Guías y Promedio para los siguientes espectrogramas e inicios.",
             }},
             { "pl", new string[] {
                 "Tryb:",
@@ -3033,6 +3063,9 @@ namespace AWLauncherWpf
                 "OK",
                 "Tak",
                 "Nie",
+                "Pokazuj podpowiedzi po najechaniu na elementy",
+                "Zapamiętaj",
+                "Zachowaj wybór Linii pomocniczych i Uśredniania dla kolejnych spektrogramów i uruchomień.",
             }},
         };
 

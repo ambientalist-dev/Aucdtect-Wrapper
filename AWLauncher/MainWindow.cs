@@ -254,6 +254,13 @@ namespace AWLauncherWpf
         private volatile bool reportProtocolSeen = false;
         // Separator lines between track rows (settings dialog, ini key "RowSeparators").
         private bool showRowSeparators = true;
+        // Hover hints on/off (settings dialog, ini key "ShowTooltips").
+        private bool showTooltips = true;
+        // Spectrogram window "Remember" toggle and the choices it keeps (ini keys "SpectroRemember",
+        // "SpectroGuides", "SpectroAverage").
+        private bool spectroRemember;
+        private bool spectroGuides;
+        private bool spectroAverage;
         // True while a dropped folder is scanned or its warning is shown, so a second drop is ignored.
         private bool preparingInputs = false;
         // Slim scrollbar style, shared with the report chooser dialog.
@@ -508,8 +515,10 @@ namespace AWLauncherWpf
             Foreground = Theme.Brush("Text");
             ApplyFontSettings();
 
+            TooltipPolicy.EnsureRegistered();
             BuildUi();
             LoadSettings();
+            TooltipPolicy.Enabled = showTooltips;
 
             AllowDrop = true;
             DragEnter += MainWindow_DragEnter;

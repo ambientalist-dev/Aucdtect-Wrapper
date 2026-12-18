@@ -65,8 +65,9 @@ settings = read(launcher / "MainWindow.Settings.cs")
 for token in ("TakcPath", "TakcLocator", "PickTakcFile", "ChooseTakcFromPrompt",
               "takcRow", "reportHint", "foldersToolsHeader"):
     check(token not in settings, f"removed settings UI token '{token}' stays absent")
-check('sectionHeader(L("Folders"), 20)' in settings,
-      "temporary-folder controls have a dedicated Folders section")
+check('sectionHeader(L("Folders"), 20)' not in settings and
+      settings.index("panel.Children.Add(tempDirectoryRow)") > settings.index('sectionHeader(L("Analysis and report"), 20)'),
+      "temporary-folder row sits in the Analysis and report section (no separate Folders header)")
 
 obsolete_localization_keys = (
     "Colours of the next HTML report.",

@@ -26,14 +26,11 @@ The code authored for Aucdtect Wrapper in this repository is licensed under GNU 
 
 ### Takc.exe
 
-- Component: original `Takc.exe` from TAK 2.3.3, used only as an optional decoder for TAK variants that the bundled FFmpeg cannot decode.
-- Author: Thomas Becker. The binary is included unchanged and remains a separate third-party component; it is not relicensed under the Wrapper's GPL-3.0-or-later license.
-- Written permission: Thomas Becker granted permission via Hydrogenaudio private message on 2026-12-12 to redistribute the original, unmodified `Takc.exe` separately as described in the request for the free Aucdtect Wrapper application, including its free Microsoft Store distribution. The request was sent on 2026-12-05 and specified the TAK 2.3.3 executable only, with author credit and a link to the TAK website.
-- SHA-256 of the approved original binary: `a78a96a6fb7c0a83dfa6d2ed9156f11a51a5f1deed97187c18b24def82dbc195`. The build scripts and Store staging gate reject any different file.
-- The executable is supplied locally in `tools/Takc.exe`, is copied unchanged to the portable and MSIX packages, and is not committed to the source repository.
-- Official TAK website: <https://www.thbeck.de/Tak/Tak.html>.
-
-The permission is for the specific use described to the author; it does not change the license of TAK as a whole or grant permission to redistribute the rest of the TAK archive separately. Keep the original permission message with the project's release/legal records.
+- Component: original, unmodified `Takc.exe` from TAK 2.3.3, used as a fallback decoder for TAK variants that the bundled FFmpeg cannot decode.
+- Author: Thomas Becker. The binary is included unchanged as a separate third-party component and is not part of the Wrapper's GPL-3.0-or-later code.
+- SHA-256 of the original binary: `a78a96a6fb7c0a83dfa6d2ed9156f11a51a5f1deed97187c18b24def82dbc195`. The build scripts and Store staging gate reject any different file.
+- The executable is supplied locally in `tools/Takc.exe`, copied unchanged to the portable and MSIX packages, and not committed to the source repository.
+- TAK reference: [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak). This is a community reference, not the author's official website.
 
 ## Python and native runtime dependencies
 

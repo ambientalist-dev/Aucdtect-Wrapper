@@ -2261,7 +2261,15 @@ namespace AWLauncherWpf
                 uiFontBold,
                 L("Drop an audio file here"),
                 L,
-                ShowTakcRequiredWarning);
+                ShowTakcRequiredWarning,
+                spectroRemember, spectroGuides, spectroAverage);
+            preview.RememberedOptionsChanged += (remember, guides, average) =>
+            {
+                spectroRemember = remember;
+                spectroGuides = remember && guides;
+                spectroAverage = remember && average;
+                SaveSettings();
+            };
 
             preview.AddRequested += () =>
             {

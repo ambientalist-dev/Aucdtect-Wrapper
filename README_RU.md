@@ -23,7 +23,7 @@ GPL разрешает коммерческое использование. Он
 
 ## Внешние программы
 
-Для работы требуются `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` и оригинальный `Takc.exe` из TAK 2.3.3. Исполняемые файлы не хранятся в Git-репозитории. Авторы называют Windows-консольную версию [auCDtect freeware](https://aucdtect.narod.ru/index-en.html); оригинальный `auCDtect.exe` включается без изменений как отдельная сторонняя программа. Оригинальный, неизменённый `Takc.exe` также включается в portable- и MSIX-пакеты на основании письменного разрешения Thomas Becker от 12 декабря 2026 года, полученного для описанного бесплатного приложения Aucdtect Wrapper. Сам бинарник Takc.exe остаётся отдельным компонентом и не распространяется под GPL Wrapper.
+Для работы требуются `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` и оригинальный `Takc.exe` из TAK 2.3.3. Исполняемые файлы не хранятся в Git-репозитории. Авторы называют Windows-консольную версию [auCDtect freeware](https://aucdtect.narod.ru/index-en.html); оригинальный `auCDtect.exe` включается без изменений как отдельная сторонняя программа. Оригинальный, неизменённый `Takc.exe` также включается в portable- и MSIX-пакеты как отдельный сторонний компонент и не распространяется под GPL Wrapper. Справочную информацию о формате см. в [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak).
 
 ## Установка зависимостей
 
@@ -84,4 +84,4 @@ python tests/test_launcher_dialogs.py
 
 ## Юридический статус бинарных релизов
 
-Код Wrapper распространяется под GPL-3.0-or-later. `auCDtect.exe` — отдельная freeware-консольная утилита авторов Oleg Berngardt и Alexander Djourik, включаемая без изменений; её собственные права не переходят под GPL Wrapper. FFmpeg/FFprobe также сохраняют собственные условия LGPL/zlib. Оригинальный, неизменённый `Takc.exe` из TAK 2.3.3 включается в portable- и MSIX-пакеты как отдельный компонент на основании письменного разрешения Thomas Becker от 12 декабря 2026 года, полученного для описанного бесплатного приложения Aucdtect Wrapper. Takc.exe не распространяется под GPL Wrapper. Его SHA-256 закреплён в `tools/TOOLS_SHA256.txt`; см. [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md).
+Код Wrapper распространяется под GPL-3.0-or-later. `auCDtect.exe` — отдельная freeware-консольная утилита авторов Oleg Berngardt и Alexander Djourik, включаемая без изменений; её собственные права не переходят под GPL Wrapper. FFmpeg/FFprobe также сохраняют собственные условия LGPL/zlib. Оригинальный, неизменённый `Takc.exe` из TAK 2.3.3 включается в portable- и MSIX-пакеты как отдельный сторонний компонент. Takc.exe не распространяется под GPL Wrapper. Его SHA-256 закреплён в `tools/TOOLS_SHA256.txt`; см. [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md).

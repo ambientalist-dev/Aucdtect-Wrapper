@@ -42,11 +42,11 @@ The executable tools are **not included** in this repository and are not tracked
 | `ffmpeg.exe` | Decode and convert audio | The project records the custom FFmpeg build recipe and provenance under `tools/ffmpeg-build/`. |
 | `ffprobe.exe` | Read stream metadata and duration | Use the matching build corresponding to the `tools/TOOLS_SHA256.txt` manifest. |
 | `auCDtect.exe` | Analyze prepared PCM audio | The authors describe the Windows console version as freeware; the portable build includes the original executable unchanged. See the [official page](https://aucdtect.narod.ru/index-en.html). |
-| `Takc.exe` | Decoder for TAK variants not supported by FFmpeg | Original, unmodified TAK 2.3.3 executable; included in portable and MSIX packages with the author's written permission. |
+| `Takc.exe` | Decoder for TAK variants not supported by FFmpeg | Original, unmodified TAK 2.3.3 executable; included unchanged as a separate third-party component. |
 
 The full build script checks the SHA-256 values of all four external helpers — `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe`, and `Takc.exe` — against [`tools/TOOLS_SHA256.txt`](tools/TOOLS_SHA256.txt). The manifest contains hashes, not the executables themselves. A clean `git clone` therefore requires the user to obtain and place all four original helper executables in `tools/` before running the build. The Takc.exe hash is pinned to the original TAK 2.3.3 binary.
 
-`auCDtect.exe` and `Takc.exe` are not committed to the source repository; both are included unchanged as separate third-party components in the generated portable Release ZIP and MSIX. Thomas Becker granted written permission on 2026-12-12 to redistribute the original, unmodified Takc.exe from TAK 2.3.3 separately as part of the free Aucdtect Wrapper application described in the request. Takc.exe is not relicensed under GPL.
+`auCDtect.exe` and `Takc.exe` are not committed to the source repository; both are included unchanged as separate third-party components in the generated portable Release ZIP and MSIX. The original, unmodified `Takc.exe` from TAK 2.3.3 remains a separate component and is not relicensed under the Wrapper's GPL-3.0-or-later license.
 
 Official auCDtect page: <https://aucdtect.narod.ru/index-en.html>.
 
@@ -125,7 +125,7 @@ The suite includes synthetic and FFmpeg-backed tests. The C# report validator is
 
 A binary release is separate from this source repository. `Build-Release.cmd` and `Build-Quick-Release.cmd` create `release/Aucdtect-Wrapper-0.7.4-win-x64-portable.zip` and a `.sha256` sidecar. The archive contains `AWLauncher.exe`, `AW.exe`, `runtime/`, `tools/ffmpeg.exe`, `tools/ffprobe.exe`, the unmodified `tools/auCDtect.exe` and `tools/Takc.exe`, `LICENSE`, both READMEs, `ThirdPartyNotices.txt`, `BUILD-INFO.txt` and `SHA256SUMS.txt`. Attach that generated portable ZIP and its checksum file to the GitHub Release after Windows acceptance testing.
 
-The source repository keeps external executables out of Git. The authors describe the Windows console version of [auCDtect](https://aucdtect.narod.ru/index-en.html) as freeware; the binary is included unmodified as a separate component. The original [TAK](https://www.thbeck.de/Tak/Tak.html) 2.3.3 Takc.exe is also included unchanged under Thomas Becker's written permission dated 2026-12-12. FFmpeg/FFprobe remain separate executables; see [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) and `tools/ffmpeg-build/` for component and build information.
+The source repository keeps external executables out of Git. The authors describe the Windows console version of [auCDtect](https://aucdtect.narod.ru/index-en.html) as freeware; the binary is included unmodified as a separate component. The original `Takc.exe` from TAK 2.3.3, developed by Thomas Becker, is also included unchanged as a separate third-party component. For background on TAK, see the [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak). FFmpeg/FFprobe remain separate executables; see [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) and `tools/ffmpeg-build/` for component and build information.
 
 ## Repository contents
 
