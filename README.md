@@ -37,7 +37,7 @@ The Wrapper's GPL license applies to the first-party code in this repository. It
 
 ## External tools
 
-The executable tools are **not included** in this repository and are not tracked by Git. They must be obtained separately and placed in `tools/` for the one-click build:
+The source-only Git repository does not contain or track the four helper executables listed below. For a build from a clean `git clone`, obtain them separately and place them in `tools/`. The one-click build bundle published as a separate GitHub Release asset already includes all four files in its `tools/` directory:
 
 | Tool | Purpose | Notes |
 |---|---|---|
