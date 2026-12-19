@@ -10,6 +10,6 @@ For a local build, place these files in this directory:
 
 The auCDtect authors describe the Windows console version as freeware. The portable package copies the supplied executable unchanged as a separate component; the Wrapper does not claim authorship or relicense it. The source repository contains the download link and checksum, not the executable itself.
 
-`Build-Release.cmd` checks all three files against `TOOLS_SHA256.txt`, builds both applications and includes the helper tools in the portable output. `Build-Quick-Release.cmd` uses the existing Python environment and rebuilds both applications without reinstalling dependencies.
+`Build-Release.cmd` checks all four files (`ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` and `Takc.exe`) against `TOOLS_SHA256.txt`, builds both applications and includes all four helper tools in the portable output. `Build-Quick-Release.cmd` uses the existing Python environment and rebuilds both applications without reinstalling dependencies.
 
-`Takc.exe` is not included. Users select their own copy in launcher settings; TAK's original terms apply independently.
+`Takc.exe` is the original, unmodified decoder from TAK 2.3.3. It is included in the published Portable ZIP under `tools/` and is used automatically as a fallback for TAK variants that FFmpeg cannot decode. It is not committed to the source repository; copy it from the Portable ZIP or obtain the exact original binary separately. Its SHA-256 is pinned in `TOOLS_SHA256.txt`.

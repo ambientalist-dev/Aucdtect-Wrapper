@@ -27,7 +27,7 @@
 - Generate a Windows x64 portable Release ZIP and SHA-256 sidecar from both full and quick build scripts.
 - Include the original auCDtect console utility unchanged as a separate component in the portable output; keep external executables out of the source repository.
 
-- Add a one-click Windows release build (`Build-Release.cmd`): prepare the Python environment, verify external tools and source completeness, run regression tests, build AW.exe with the standard PyInstaller bootloader and compile AWLauncher.exe, then create the portable folder, SHA-256 manifest, portable ZIP and ZIP checksum. The source repository keeps external executables out of Git; the one-click build bundle supplies FFmpeg, FFprobe and the original auCDtect utility under `tools/`.
+- Add a one-click Windows release build (`Build-Release.cmd`): prepare the Python environment, verify external tools and source completeness, run regression tests, build AW.exe with the standard PyInstaller bootloader and compile AWLauncher.exe, then create the portable folder, SHA-256 manifest, portable ZIP and ZIP checksum. The source repository keeps external executables out of Git; the required helper executables must be supplied locally under `tools/`.
 
 - Keep shared WPF types in `AWLauncher/LauncherShared.cs` and the main-window core members, including `StatSeg` and `SpectroExportedRe`, in `AWLauncher/MainWindow.Core.cs`; extend the source preflight to verify these declarations and required imports before compilation.
 - Fix WPF localization table initializers; use the standard PyInstaller bootloader from the official binary package and simplify the Windows portable-build requirements. A C++ compiler is no longer needed for the AW.exe build.

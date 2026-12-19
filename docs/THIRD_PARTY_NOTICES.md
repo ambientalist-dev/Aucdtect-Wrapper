@@ -1,6 +1,6 @@
 ﻿# Third-party components and license boundaries
 
-The accompanying `THIRD_PARTY_NOTICES.txt` is the component notice used in the 0.7.5 portable and MSIX packages. Verify the component versions, licenses and hashes against the exact package contents before publishing each binary distribution.
+The accompanying `THIRD_PARTY_NOTICES.txt` is the component notice included in the published 0.7.5 portable package. Before reusing it for an MSIX or a later binary package, verify component versions, licenses and hashes against the exact package contents.
 
 ## First-party code
 

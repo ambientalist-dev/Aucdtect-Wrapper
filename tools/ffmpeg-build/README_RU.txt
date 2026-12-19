@@ -97,7 +97,7 @@ The matching static-link source/relink archive is distributed separately as:
 SHA-256:
   51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e
 
-Attach that archive as a separate asset to the same GitHub Release as the
-binary packages. Do not add the 65-MiB archive to the Git repository or
-duplicate it inside the portable ZIP/MSIX. The application packages include
-the LGPL and zlib license texts in their `licenses/` directory.
+Архив уже опубликован отдельным asset релиза v0.7.5:
+  https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
+Не добавляйте архив размером около 65 MiB в Git и не помещайте его внутрь Portable ZIP/MSIX. Пакеты приложения содержат
+тексты лицензий LGPL и zlib в каталоге `licenses/`.

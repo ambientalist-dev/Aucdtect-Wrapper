@@ -1,7 +1,7 @@
 ﻿Aucdtect Wrapper 0.7.5 — third-party component notices
 =======================================================
 
-This notice accompanies the 0.7.5 one-click build bundle and the resulting binary packages (portable ZIP and MSIX), which contain the Aucdtect Wrapper application and the separate components listed below.
+This notice accompanies the published Aucdtect Wrapper 0.7.5 Windows x64 Portable ZIP. It may be used for an MSIX package only after verifying that the exact component versions, licenses and hashes in that package match this notice.
 The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does not relicense independent tools.
 
 1. auCDtect Windows console utility (x86)
@@ -36,9 +36,9 @@ The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does
    and static archives, generated configuration, zlib 1.4 source, MSYS2 zlib 1.4-2
    build materials, static libz.a and checksums. It does not contain the ffmpeg.exe
    and ffprobe.exe binaries; their SHA-256 values are recorded in its provenance folder.
-   The archive must be attached to the same GitHub Release as every binary distribution
-   containing these FFmpeg executables. Do not distribute the binary package before that
-   source/relink asset is available.
+   The matching source/relink archive is already published as a separate asset in the
+   same GitHub Release as the 0.7.5 Portable ZIP:
+   https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
    The full license texts are shipped with the application under:
    licenses/FFmpeg-COPYING.LGPLv2.1.txt and licenses/zlib-LICENSE.txt.
    Review LGPL-2.1 section 6 for the exact static-link relinking requirements. The archive
