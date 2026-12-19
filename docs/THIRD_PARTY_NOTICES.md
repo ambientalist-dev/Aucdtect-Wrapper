@@ -46,7 +46,7 @@ The build currently uses the following direct dependencies. Exact wheel versions
 | Matplotlib | Spectrograms and plots | Matplotlib license; bundled font licenses must also be retained |
 | Pillow | Image processing | HPND / MIT-CMU notices, depending on component |
 | wcwidth 0.9.5 | Terminal/report display width | MIT |
-| pyoxipng 9.1.1 (optional) | PNG optimization | Check and include the exact installed distribution's license notice |
+| pyoxipng 9.1.1 (optional) | PNG optimization | MIT for the Python package; review the exact wheel's bundled Rust dependency notices separately |
 | PyInstaller | Frozen executable | GPL-2.0-or-later with the PyInstaller bootloader exception; include the exact version's notice and exception |
 | .NET Framework 4.7.2 | WPF runtime | Microsoft runtime; not part of this source repository |
 
