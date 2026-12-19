@@ -1,4 +1,4 @@
-﻿Aucdtect Wrapper 0.7.4 — third-party component notices
+﻿Aucdtect Wrapper 0.7.5 — third-party component notices
 =======================================================
 
 This portable package contains the Aucdtect Wrapper application and separate components listed below.
