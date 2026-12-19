@@ -1,4 +1,4 @@
-﻿Aucdtect Wrapper 0.7.4 — сборка из полного GitHub-репозитория
+﻿Aucdtect Wrapper 0.7.5 — сборка из полного GitHub-репозитория
 Инструкция через PowerShell · Windows x64 · Python 3.13 x64 · PyInstaller onedir · .NET Framework 4.7.2
 
 БЫСТРАЯ СБОРКА В ОДИН КЛИК (РЕКОМЕНДУЕТСЯ)
@@ -7,10 +7,10 @@
 2. В Visual Studio Installer установите workload «Средства сборки классических приложений .NET» (.NET desktop build tools) и компонент «.NET Framework 4.7.2 Targeting Pack». Компилятор C++ не нужен: используется штатный Bootloader из официального PyInstaller wheel.
 3. Установите Python 3.13 x64.
 4. В старом one-click ZIP файлы `ffmpeg.exe`, `ffprobe.exe` и `auCDtect.exe` уже находятся в `C:\src\Aucdtect-Wrapper\tools`. Добавьте туда оригинальный `Takc.exe` из `Applications\Takc.exe` архива TAK 2.3.3. В чистом GitHub source checkout поместите в `tools\` все четыре EXE. Перед сборкой скрипт проверит SHA-256 каждого файла по `tools\TOOLS_SHA256.txt`; для Takc.exe допускается только оригинал с зафиксированным хешем.
-5. Дважды щёлкните `Build-Release.cmd` в корне проекта. Скрипт создаст `.venv_final`, установит зависимости из бинарных wheel, проверит исходники, соберёт WPF-лаунчер и AW.exe, запустит регрессионные тесты и подготовит папку portable-релиза вместе с `Aucdtect-Wrapper-0.7.4-win-x64-portable.zip` и его SHA-256.
-6. Для запуска откройте `release\Aucdtect-Wrapper-0.7.4\AWLauncher.exe`. SHA-256 основных EXE и внешних инструментов находится в `SHA256SUMS.txt`; журнал сборки — в `build-logs`.
+5. Дважды щёлкните `Build-Release.cmd` в корне проекта. Скрипт создаст `.venv_final`, установит зависимости из бинарных wheel, проверит исходники, соберёт WPF-лаунчер и AW.exe, запустит регрессионные тесты и подготовит папку portable-релиза вместе с `Aucdtect-Wrapper-0.7.5-win-x64-portable.zip` и его SHA-256.
+6. Для запуска откройте `release\Aucdtect-Wrapper-0.7.5\AWLauncher.exe`. SHA-256 основных EXE и внешних инструментов находится в `SHA256SUMS.txt`; журнал сборки — в `build-logs`.
 
-Сценарий запускается из обычного PowerShell, Developer PowerShell не обязателен. При ошибке окно останется открытым; подробности будут в журнале. Скрипт формирует папку `release\Aucdtect-Wrapper-0.7.4` и архив `release\Aucdtect-Wrapper-0.7.4-win-x64-portable.zip` с SHA-256 sidecar. Архив рассчитан на GitHub Release после приёмочной проверки на Windows.
+Сценарий запускается из обычного PowerShell, Developer PowerShell не обязателен. При ошибке окно останется открытым; подробности будут в журнале. Скрипт формирует папку `release\Aucdtect-Wrapper-0.7.5` и архив `release\Aucdtect-Wrapper-0.7.5-win-x64-portable.zip` с SHA-256 sidecar. Архив рассчитан на GitHub Release после приёмочной проверки на Windows.
 
 Ручные команды ниже оставлены для диагностики и выборочной сборки.
 
@@ -123,8 +123,8 @@ Write-Host "Exit code: $LASTEXITCODE"
 $ver = @'
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(0, 7, 4, 0),
-    prodvers=(0, 7, 4, 0),
+    filevers=(0, 7, 5, 0),
+    prodvers=(0, 7, 5, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -138,11 +138,11 @@ VSVersionInfo(
         '040904B0',
         [StringStruct('CompanyName', ''),
          StringStruct('FileDescription', 'Aucdtect Wrapper'),
-         StringStruct('FileVersion', '0.7.4.0'),
+         StringStruct('FileVersion', '0.7.5.0'),
          StringStruct('InternalName', 'AW'),
          StringStruct('OriginalFilename', 'AW.exe'),
          StringStruct('ProductName', 'Aucdtect Wrapper'),
-         StringStruct('ProductVersion', '0.7.4.0')])
+         StringStruct('ProductVersion', '0.7.5.0')])
     ]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
@@ -258,7 +258,7 @@ Write-Host "Exit code: $LASTEXITCODE"
 3. СБОРКА AWLAUNCHER.EXE
 ============================================================
 
-В версии 0.7.4 исходники лаунчера изменены, поэтому `AWLauncher.exe` нужно пересобрать, а его новый SHA-256 проверить перед публикацией. Первичная сборка уже выполняется в разделе 1.3 до упаковки AW.exe. Если после неё вы меняли исходники лаунчера, повторите сборку:
+В версии 0.7.5 исходники лаунчера изменены, поэтому `AWLauncher.exe` нужно пересобрать, а его новый SHA-256 проверить перед публикацией. Первичная сборка уже выполняется в разделе 1.3 до упаковки AW.exe. Если после неё вы меняли исходники лаунчера, повторите сборку:
 
 Set-Location "C:\src\Aucdtect-Wrapper\AWLauncher"
 dotnet build AWLauncher.csproj -c Release
@@ -341,10 +341,10 @@ WarmPoolLog=1
 5. Откройте Frequency Analysis для того же трека и проверьте, что график появился, а параметры FFT и каналов переключаются.
 6. Один раз проверьте необязательную оптимизацию PNG, если используете её.
 7. Убедитесь, что в настройках Launcher нет пункта "Сократить ожидание окон": Warm Pool теперь всегда включён. Через короткое время после запуска в диспетчере задач появляются простаивающие процессы AW.exe (до двух); они освобождаются через 10 минут простоя и при закрытии Launcher.
-8. Проверьте структуру папок: AW.exe, `runtime` (без `_internal`) и `tools` с ffmpeg.exe, ffprobe.exe и auCDtect.exe. После первого запуска Real-Time Preview или экспорта спектрограммы должен появиться файл `%LOCALAPPDATA%\Aucdtect Wrapper\AW_mplcache_<hash>\fontlist-*.json`, а в `%TEMP%` не должно создаваться папок AW_mplcache_*.
+8. Проверьте структуру папок: AW.exe, `runtime` (без `_internal`) и `tools` с ffmpeg.exe, ffprobe.exe, auCDtect.exe и Takc.exe. После первого запуска Real-Time Preview или экспорта спектрограммы должен появиться файл `%LOCALAPPDATA%\Aucdtect Wrapper\AW_mplcache_<hash>\fontlist-*.json`, а в `%TEMP%` не должно создаваться папок AW_mplcache_*.
 9. Убедитесь, что AWLauncher_warm.log не создаётся, если в AWLauncher.ini отсутствует строка WarmPoolLog или установлено `WarmPoolLog=0`.
 10. Пакетная обработка из двух и более папок: в отчёте каждой папки нумерация треков начинается с 1 (а не продолжается из предыдущей папки).
-11. Длинный трек (например, часовой APE): полоска трека начинает заполняться почти сразу (на декодирование ffmpeg отводится от 5% для коротких треков до 25% для длинных, дальше анализ auCDtect) и не откатывается назад при старте auCDtect. Короткие треки (3-6 минут): полоска не прыгает сразу на четверть, а заполняется равномерно.
+11. Проверка прогресса: для быстро декодируемых форматов (FLAC/WAV и других) на декодирование выделяется 3–8%, для APE/DSD/видеоконтейнеров — 5–25%. При переходе к auCDtect, повторной stereo-попытке и декодировании через Takc полоса продолжает обновляться и не откатывается назад.
 12. Режим View spectrogram: и пункт вызова, и окно предпросмотра используют одно название «View spectrogram» на всех языках интерфейса. Пункт More → Info открывает уведомление о лицензии.
 13. Проверьте настройки и встроенный TAK-декодер:
 
@@ -353,7 +353,7 @@ WarmPoolLog=1
 - Убедитесь, что tools\Takc.exe присутствует и его SHA-256 равен оригиналу TAK 2.3.3: a78a96a6fb7c0a83dfa6d2ed9156f11a51a5f1deed97187c18b24def82dbc195.
 - Для TAK, который FFmpeg не декодирует, Takc.exe запускается автоматически при обычном анализе, Real-Time Preview и Frequency Analysis. Если встроенный файл отсутствует, лаунчер сообщает, что его нужно восстановить в tools\; диалог выбора EXE не появляется.
 
-14. Для полной необязательной регрессионной матрицы используйте внешний необязательный документ `Aucdtect_Wrapper_0_7_3_Final_Test_Checklist.txt` (в архив патча 0.7.4 он не входит и в манифест не включён; для новых функций 0.7.4 используйте пункты 1-13 выше и docs\STORE_TEST_CHECKLIST_RU.txt). При проверке отчёта областью проверки должна быть вся нижняя полоса состояния, а не только виджет TIME.
+14. Для полной необязательной регрессионной матрицы используйте внешний документ `Aucdtect_Wrapper_0_7_3_Final_Test_Checklist.txt` (он не включён в текущую поставку; для проверки нововведений 0.7.5 используйте пункты 1–13 выше и docs\\STORE_TEST_CHECKLIST_RU.txt). При проверке отчёта областью проверки должна быть вся нижняя полоса состояния, а не только виджет TIME.
 
 ============================================================
 7. ПРОВЕРКА В VIRUSTOTAL ПЕРЕД ПУБЛИКАЦИЕЙ
