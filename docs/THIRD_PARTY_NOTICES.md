@@ -1,6 +1,6 @@
 ﻿# Third-party components and license boundaries
 
-The accompanying `THIRD_PARTY_NOTICES.txt` is the component notice for the current 0.7.4 portable build. Verify the component versions and hashes against the exact release package before publishing a new build.
+The accompanying `THIRD_PARTY_NOTICES.txt` is the component notice for the current 0.7.5 portable build. Verify the component versions and hashes against the exact release package before publishing a new build.
 
 ## First-party code
 
