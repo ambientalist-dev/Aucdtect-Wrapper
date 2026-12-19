@@ -11,6 +11,7 @@
 - Add a launcher-wide setting to show or hide hover tooltips, including in preview windows.
 - Release the wait cursor as soon as report verification finishes.
 - When changing the interface language, localize the Yes/No buttons in the “Restart now?” prompt to the newly selected language.
+- Align the displayed version across AW.exe, the WPF launcher assembly, the MSIX package and the localized Info-window license notice (0.7.5 / 0.7.5.0).
 - Extend regression coverage for live spectrogram normalization, Takc decode progress, launcher dialogs and build-source checks; build the WPF launcher in Windows CI.
 
 ## 0.7.4
