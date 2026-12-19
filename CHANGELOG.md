@@ -46,7 +46,7 @@
 - Add conservative FLAC trailing-ID3v1 information diagnostics with CRC-verified frame adjacency and a bounded CRC work budget.
 - Add a distinct INFO message type to TXT/HTML reports and extend strict report-integrity validation.
 - Improve logging and add Store/MSIX packaging support.
-- Clarify the public source repository and one-click build bundle, and copy both English and Russian READMEs into the staged portable folder.
+- Clarify the public source repository and portable build process, and copy both English and Russian READMEs into the staged portable folder.
 
 ## 0.7.3
 

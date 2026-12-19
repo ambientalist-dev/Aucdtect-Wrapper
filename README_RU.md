@@ -60,6 +60,7 @@ Portable-версия использует `onedir` и штатный предв
 - [Сборка Microsoft Store / MSIX](docs/STORE_BUILD_RU.txt)
 - [Чек-лист MSIX](docs/STORE_TEST_CHECKLIST_RU.txt)
 - [Сборка FFmpeg](tools/ffmpeg-build/README_RU.txt)
+- [Исходники и материалы статической перелинковки FFmpeg n9.1](docs/FFMPEG_LGPL_MATERIALS_RU.md)
 - [Юридический чек-лист релиза](docs/LEGAL_RELEASE_CHECKLIST_RU.md)
 - [Сторонние компоненты и лицензии](docs/THIRD_PARTY_NOTICES.md)
 
