@@ -25,7 +25,7 @@ GPL разрешает коммерческое использование. Он
 
 ## Внешние программы
 
-Для работы требуются `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` и оригинальный `Takc.exe` из TAK 2.3.3. Исполняемые файлы не хранятся в Git-репозитории. Авторы называют Windows-консольную версию [auCDtect freeware](https://aucdtect.narod.ru/index-en.html); оригинальный `auCDtect.exe` включается без изменений как отдельная сторонняя программа. Оригинальный, неизменённый `Takc.exe` также включается в portable- и MSIX-пакеты как отдельный сторонний компонент и не распространяется под GPL Wrapper. Справочную информацию о формате см. в [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak).
+Для работы требуются `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` и оригинальный `Takc.exe` из TAK 2.3.3. В исходный Git-репозиторий эти EXE не коммитятся: все четыре файла входят в отдельный one-click build bundle, который публикуется как asset GitHub Release, и уже находятся в его папке `tools\\`. Авторы называют Windows-консольную версию [auCDtect freeware](https://aucdtect.narod.ru/index-en.html); оригинальный `auCDtect.exe` включается без изменений как отдельная сторонняя программа. Оригинальный, неизменённый `Takc.exe` также включается в portable- и MSIX-пакеты как отдельный сторонний компонент и не распространяется под GPL Wrapper. Справочную информацию о формате см. в [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak).
 
 ## Установка зависимостей
 
