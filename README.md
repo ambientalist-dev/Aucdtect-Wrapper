@@ -91,7 +91,7 @@ Then run:
 Build-Release.cmd
 ```
 
-The script creates or updates `.venv_final`, installs the build dependencies from official binary wheels; packages with explicit version pins in the requirements files use those versions, checks the helper-tool hashes, validates the launcher sources, runs the regression tests, rebuilds both executables, stages the portable folder under `release/Aucdtect-Wrapper-0.7.5`, and creates `release/Aucdtect-Wrapper-0.7.5-win-x64-portable.zip` with a `.sha256` sidecar for final release review.
+The script creates or updates `.venv_final`, installs the build dependencies from official binary wheels (packages with explicit version pins in the requirements files use those versions), checks the helper-tool hashes, validates the launcher sources, runs the regression tests, rebuilds both executables, stages the portable folder under `release/Aucdtect-Wrapper-0.7.5`, and creates `release/Aucdtect-Wrapper-0.7.5-win-x64-portable.zip` with a `.sha256` sidecar for final release review.
 
 For an already prepared checkout, `Build-Quick-Release.cmd` rebuilds both `AW.exe` and `AWLauncher.exe` using the existing Python environment and restored .NET assets. It skips dependency installation, source validation, runtime probes, and regression tests; use it for iterative development, not as the only verification before publishing a release.
 
