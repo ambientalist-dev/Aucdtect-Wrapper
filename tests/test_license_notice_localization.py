@@ -27,7 +27,7 @@ missing = extract_dictionary("LicenseMissingFileTexts")
 assert set(notices) == SUPPORTED, f"License notice languages mismatch: {set(notices)}"
 assert set(missing) == SUPPORTED, f"Missing-file languages mismatch: {set(missing)}"
 for lang, text in notices.items():
-    assert "Aucdtect Wrapper 0.7.4" in text, f"{lang}: missing product/version heading"
+    assert "Aucdtect Wrapper 0.7.5" in text, f"{lang}: missing product/version heading"
     assert "LICENSE" in text, f"{lang}: missing LICENSE reference"
     assert "THIRD_PARTY_NOTICES" in text, f"{lang}: missing third-party notice reference"
     assert "\n\n" in text, f"{lang}: expected multi-paragraph notice"
@@ -38,7 +38,7 @@ for lang, text in missing.items():
 
 assert "string notice = LicenseNoticeForLanguage(uiLanguage);" in MAIN
 assert "Text = LicenseMissingFileTextForLanguage(uiLanguage)" in MAIN
-assert 'Text = "Aucdtect Wrapper 0.7.4"' in MAIN
+assert 'Text = "Aucdtect Wrapper 0.7.5"' in MAIN
 assert MAIN.count('Foreground = Theme.Brush("Accent")') >= 2, "Info header/icon should use the current theme accent"
 assert "const string notice" not in MAIN
 print("PASS: GPL notice and missing-LICENSE message are localized for all 11 launcher languages.")
