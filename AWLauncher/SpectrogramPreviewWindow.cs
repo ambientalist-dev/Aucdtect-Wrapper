@@ -168,6 +168,15 @@ namespace AWLauncherWpf
         private bool _finalFrameReceived;
         private bool _edgeReceived;
 
+        // Final-frame crossfade (visual only): a frozen copy of the last live image is held on
+        // _finalCrossfadeImage above the image while the final FRAME goes into _bitmap
+        // underneath, and fades out once FRAME_EDGE has been written. The overlay is never
+        // part of _bitmap, so data, normalisation, PNG export and zoom are not affected.
+        private const int FinalCrossfadeMs = 300;
+        private readonly Image _finalCrossfadeImage;
+        private bool _finalCrossfadeHeld;
+        private int _finalCrossfadeToken;
+
         public string SourcePath { get { return _sourcePath; } }
         public event Action AddRequested;
         public event Action ClearRequested;
@@ -358,6 +367,18 @@ namespace AWLauncherWpf
                 VerticalAlignment = VerticalAlignment.Center
             };
             _imageHost.Children.Add(_image);
+            _finalCrossfadeImage = new Image
+            {
+                Stretch = Stretch.None,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                SnapsToDevicePixels = true,
+                IsHitTestVisible = false,
+                Opacity = 0.0,
+                Visibility = Visibility.Collapsed
+            };
+            RenderOptions.SetBitmapScalingMode(_finalCrossfadeImage, BitmapScalingMode.HighQuality);
+            _imageHost.Children.Add(_finalCrossfadeImage);
             _imageHost.Children.Add(_guideOverlay);
 
             _imageScroll = new ScrollViewer
@@ -899,6 +920,7 @@ namespace AWLauncherWpf
                 return;
             }
 
+            StopFinalCrossfade();
             _averageModeEnabled = enabled;
             _averageUpdatePending = true;
             UpdateAverageModeControls();
@@ -1268,6 +1290,78 @@ namespace AWLauncherWpf
             transform.BeginAnimation(ScaleTransform.ScaleYProperty, animationY);
         }
 
+        // ---- Final-frame crossfade ----
+
+        // Frozen copy of the image currently shown, or null when no transition is wanted:
+        // no earlier live frame, a zoomed full-resolution view on screen, or animations off.
+        private BitmapSource CaptureLiveFrameForCrossfade()
+        {
+            if (_closing || _bitmap == null || _lastFrameSequence < 0 ||
+                !SystemParameters.ClientAreaAnimation ||
+                !ReferenceEquals(_image.Source, _bitmap) ||
+                double.IsNaN(_image.Width) || double.IsNaN(_image.Height))
+                return null;
+            try
+            {
+                int width = _bitmap.PixelWidth;
+                int height = _bitmap.PixelHeight;
+                int stride = width * 4;
+                byte[] pixels = new byte[checked(stride * height)];
+                _bitmap.CopyPixels(pixels, stride, 0);
+                BitmapSource copy = BitmapSource.Create(width, height, _bitmap.DpiX, _bitmap.DpiY,
+                    PixelFormats.Bgra32, null, pixels, stride);
+                copy.Freeze();
+                return copy;
+            }
+            catch { return null; }
+        }
+
+        // Show the previous live image above the (already final) _bitmap at full opacity.
+        private void HoldFinalCrossfade(BitmapSource previousLive)
+        {
+            if (previousLive == null) return;
+            _finalCrossfadeToken++;
+            _finalCrossfadeImage.BeginAnimation(UIElement.OpacityProperty, null);
+            _finalCrossfadeImage.Source = previousLive;
+            _finalCrossfadeImage.Width = _image.Width;
+            _finalCrossfadeImage.Height = _image.Height;
+            _finalCrossfadeImage.Opacity = 1.0;
+            _finalCrossfadeImage.Visibility = Visibility.Visible;
+            _finalCrossfadeHeld = true;
+        }
+
+        // Called once FRAME_EDGE is in _bitmap: fade the held image out.
+        private void StartFinalCrossfade()
+        {
+            if (!_finalCrossfadeHeld) return;
+            _finalCrossfadeHeld = false;
+            int token = ++_finalCrossfadeToken;
+            var animation = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(FinalCrossfadeMs))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+                FillBehavior = FillBehavior.Stop
+            };
+            animation.Completed += (s, e) =>
+            {
+                if (token == _finalCrossfadeToken) StopFinalCrossfade();
+            };
+            // Base value after the animation ends: avoids a one-frame flash of the old image.
+            _finalCrossfadeImage.Opacity = 0.0;
+            _finalCrossfadeImage.BeginAnimation(UIElement.OpacityProperty, animation);
+        }
+
+        // Remove the overlay at once. Safe at any time; what remains is the plain final _bitmap.
+        private void StopFinalCrossfade()
+        {
+            _finalCrossfadeHeld = false;
+            _finalCrossfadeToken++;
+            if (_finalCrossfadeImage == null) return;
+            _finalCrossfadeImage.BeginAnimation(UIElement.OpacityProperty, null);
+            _finalCrossfadeImage.Opacity = 0.0;
+            _finalCrossfadeImage.Visibility = Visibility.Collapsed;
+            _finalCrossfadeImage.Source = null;
+        }
+
         private void UpdateZoomButtonStates()
         {
             bool canZoom = CanInteractWithZoom() && _bitmap != null;
@@ -1306,6 +1400,7 @@ namespace AWLauncherWpf
                 _zoomFactor <= NativeZoomFactor + ZoomFactorEpsilon)
                 return;
 
+            StopFinalCrossfade();
             Process process;
             lock (_processLock) process = _process;
             if (process == null) return;
@@ -1667,6 +1762,7 @@ namespace AWLauncherWpf
 
         private void ResetSessionVisuals()
         {
+            StopFinalCrossfade();
             _gotDone = false;
             _gotError = false;
             _pngSaveInProgress = false;
@@ -1741,6 +1837,7 @@ namespace AWLauncherWpf
                 _plotX = _plotY = _plotWidth = _plotHeight = 0;
                 _guidePlotX = _guidePlotY = _guidePlotWidth = _guidePlotHeight = 0;
                 _baseGuidePlotX = _baseGuidePlotY = _baseGuidePlotWidth = _baseGuidePlotHeight = 0;
+                StopFinalCrossfade();
                 _palette = null;
                 _bitmap = null;
                 _lastFrameSequence = -1;
@@ -1823,12 +1920,14 @@ namespace AWLauncherWpf
 
         public void SetFailure(string message)
         {
+            StopFinalCrossfade();
             SetStatus(_failedText + " " + (message ?? ""));
         }
 
         private void PreviewWindow_Closing(object sender, CancelEventArgs e)
         {
             _closing = true;
+            StopFinalCrossfade();
             ReleaseImagePanHandlers();
             Process process;
             lock (_processLock) process = _process;
@@ -2177,11 +2276,14 @@ namespace AWLauncherWpf
             }
 
             int width = (int)filled;
+            bool isFinalFrame = (flags & 1) != 0;
             _lastAnalysisProgress = progress;
             DispatchUi(() =>
             {
+                BitmapSource previousLive = isFinalFrame ? CaptureLiveFrameForCrossfade() : null;
                 _bitmap.WritePixels(new Int32Rect(_plotX, _plotY, width, _plotHeight),
                     bgra, width * 4, 0);
+                HoldFinalCrossfade(previousLive);
                 if (!_fullResolutionViewPending)
                 {
                     ShowPreviewProgress(false, progress);
@@ -2232,6 +2334,7 @@ namespace AWLauncherWpf
 
             DispatchUi(() =>
             {
+                StopFinalCrossfade();
                 _bitmap.WritePixels(new Int32Rect(_plotX, _plotY, _plotWidth, _plotHeight),
                     bgra, _plotWidth * 4, 0);
                 _averageUpdatePending = false;
@@ -2276,6 +2379,7 @@ namespace AWLauncherWpf
                     payload, 4, leftOffset);
                 _bitmap.WritePixels(new Int32Rect(_plotX + _plotWidth, _plotY, 1, _plotHeight),
                     payload, 4, rightOffset);
+                StartFinalCrossfade();
                 if (_averageUpdatePending)
                 {
                     _averageUpdatePending = false;
@@ -2370,6 +2474,7 @@ namespace AWLauncherWpf
             DispatchUi(() =>
             {
                 if (_closing || (int)requestId != _latestViewRequestId) return;
+                StopFinalCrossfade();
                 _fullResolutionViewPending = false;
                 _averageUpdatePending = false;
                 _renderedZoomFactor = renderedScale;
@@ -2411,6 +2516,7 @@ namespace AWLauncherWpf
         {
             DispatchUi(() =>
             {
+                StopFinalCrossfade();
                 ShowPreviewStatus(_failedText + " " + (message ?? ""));
                 UpdatePreviewToolbarStates();
             }, sessionId);
