@@ -51,9 +51,9 @@ python AW.py "D:\Music\Album" --jobs 4
 
 Portable-версия использует `onedir` и штатный предварительно собранный Bootloader PyInstaller. Собственная компиляция Bootloader и C++-компилятор для сборки `AW.exe` не требуются.
 
-Для сборки в один клик распакуйте one-click build archive в `C:\src\Aucdtect-Wrapper`, установите Python 3.13 x64 и .NET desktop build tools с .NET Framework 4.7.2 Targeting Pack. В старом one-click ZIP файлы `ffmpeg.exe`, `ffprobe.exe` и `auCDtect.exe` уже находятся в `tools\`; добавьте туда оригинальный `Takc.exe` из `Applications\Takc.exe` архива TAK 2.3.3. Затем запустите `Build-Release.cmd`: скрипт сверит SHA-256 всех четырёх файлов с `tools\TOOLS_SHA256.txt`, проверит исходники, зависимости и тесты, соберёт оба EXE и сформирует portable-папку и ZIP для GitHub Release.
+Для сборки в один клик распакуйте актуальный one-click build bundle из assets GitHub Release в `C:\src\Aucdtect-Wrapper`, установите Python 3.13 x64 и .NET desktop build tools с .NET Framework 4.7.2 Targeting Pack. Все четыре внешних EXE (`ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` и оригинальный `Takc.exe` из TAK 2.3.3) уже находятся в `tools\`; ничего дополнительно копировать не нужно. Затем запустите `Build-Release.cmd`: скрипт сверит SHA-256 всех четырёх файлов с `tools\TOOLS_SHA256.txt`, проверит исходники, зависимости и тесты, соберёт оба EXE и сформирует portable-папку и ZIP для GitHub Release.
 
-Полная структура исходников находится в репозитории — извлекать вложенный архив и накладывать патч не требуется. Чистый `git clone` не содержит внешних EXE: четыре оригинальных файла для сборки нужно положить в `tools\` самостоятельно. SHA-256 оригинального `Takc.exe` закреплён в манифесте.
+Полная структура исходников находится в репозитории — извлекать вложенный архив и накладывать патч не требуется. Чистый source-only `git clone` не содержит внешних EXE: при сборке из него четыре оригинальных файла нужно получить отдельно и положить в `tools\`. В актуальном one-click build bundle из assets релиза все четыре EXE уже приложены. SHA-256 оригинального `Takc.exe` закреплён в манифесте.
 
 - [Сборка в один клик](Build-Release.cmd)
 - [Инструкция Windows-сборки](docs/BUILD_WINDOWS_RU.txt)
