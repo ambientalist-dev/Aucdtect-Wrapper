@@ -31,7 +31,7 @@ function Report([string]$message, [bool]$relaxed) {
 }
 
 # Stage content
-foreach ($r in 'AW.exe', 'LICENSE', 'runtime', 'tools\ffmpeg.exe', 'tools\ffprobe.exe', 'tools\auCDtect.exe', 'tools\Takc.exe') {
+foreach ($r in 'AW.exe', 'LICENSE', 'runtime', 'tools\ffmpeg.exe', 'tools\ffprobe.exe', 'tools\auCDtect.exe', 'tools\Takc.exe', 'licenses\FFmpeg-COPYING.LGPLv2.1.txt', 'licenses\zlib-LICENSE.txt') {
     if (-not (Test-Path (Join-Path $StageDir $r))) {
         $problems.Add("Stage is incomplete: '$r' is missing in $StageDir. Run Prepare-Stage.ps1 first.")
     }

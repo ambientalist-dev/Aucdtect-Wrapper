@@ -22,7 +22,8 @@ $ErrorActionPreference = 'Stop'
 $stage = Join-Path $PSScriptRoot 'stage'
 
 $required = @('AWLauncher.exe', 'AW.exe', 'LICENSE', 'runtime',
-              'tools\ffmpeg.exe', 'tools\ffprobe.exe', 'tools\auCDtect.exe', 'tools\Takc.exe')
+              'tools\ffmpeg.exe', 'tools\ffprobe.exe', 'tools\auCDtect.exe', 'tools\Takc.exe',
+              'licenses\FFmpeg-COPYING.LGPLv2.1.txt', 'licenses\zlib-LICENSE.txt')
 foreach ($r in $required) {
     if (-not (Test-Path (Join-Path $AppRoot $r))) {
         throw "Missing '$r' in $AppRoot. Build the portable layout first (docs/BUILD_WINDOWS_RU.txt)."
@@ -46,12 +47,13 @@ if (Test-Path $notices) {
 }
 
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
-New-Item -ItemType Directory -Path $stage, (Join-Path $stage 'tools') | Out-Null
+New-Item -ItemType Directory -Path $stage, (Join-Path $stage 'tools'), (Join-Path $stage 'licenses') | Out-Null
 
 Copy-Item (Join-Path $AppRoot 'AWLauncher.exe') $stage
 Copy-Item (Join-Path $AppRoot 'AW.exe') $stage
 Copy-Item (Join-Path $AppRoot 'LICENSE') $stage
 Copy-Item (Join-Path $AppRoot 'runtime') (Join-Path $stage 'runtime') -Recurse
+Copy-Item (Join-Path $AppRoot 'licenses') (Join-Path $stage 'licenses') -Recurse
 
 foreach ($t in 'ffmpeg.exe', 'ffprobe.exe', 'auCDtect.exe', 'Takc.exe') {
     Copy-Item (Join-Path $AppRoot "tools\$t") (Join-Path $stage 'tools')

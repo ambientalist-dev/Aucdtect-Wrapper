@@ -28,14 +28,22 @@ The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does
    License: GNU LGPL version 2.1 or later for this configuration; zlib is also enabled.
    Build configuration: --enable-static --disable-shared (static linking).
    Exact source commit, configure flags, build script, environment and binary hashes are documented in
-   tools/ffmpeg-build/AW_FFmpeg_BUILD_INFO.txt and tools/ffmpeg-build/aw_ffmpeg_9_1.sh in the source repository.
-   These records are build provenance, not a copy of the complete matching FFmpeg source tree.
-   For distribution of this static build, review LGPL-2.1 section 6 and provide the complete corresponding
-   source and, where required for relinking, the object code or other materials that let recipients rebuild
-   the executable with a modified library, or use another method permitted by that section.
-   This requirement applies to the one-click build bundle, the portable ZIP and the MSIX because
-   each distribution includes ffmpeg.exe and ffprobe.exe. This notice and the source/build references
-   alone do not demonstrate that the relinking requirements have been met.
+   tools/ffmpeg-build/AW_FFmpeg_BUILD_INFO.txt and tools/ffmpeg-build/aw_ffmpeg_9_1.sh.
+   Matching source/relink archive (separate GitHub Release asset):
+   Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
+   SHA-256: 51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e
+   The archive contains the exact FFmpeg n9.1 source snapshot, saved FFmpeg object files
+   and static archives, generated configuration, zlib 1.4 source, MSYS2 zlib 1.4-2
+   build materials, static libz.a and checksums. It does not contain the ffmpeg.exe
+   and ffprobe.exe binaries; their SHA-256 values are recorded in its provenance folder.
+   The archive must be attached to the same GitHub Release as every binary distribution
+   containing these FFmpeg executables. Do not distribute the binary package before that
+   source/relink asset is available.
+   The full license texts are shipped with the application under:
+   licenses/FFmpeg-COPYING.LGPLv2.1.txt and licenses/zlib-LICENSE.txt.
+   Review LGPL-2.1 section 6 for the exact static-link relinking requirements. The archive
+   has passed its internal checksum verification; a modified-library relink has not yet
+   been tested end to end.
    Official project: https://ffmpeg.org/ ; licensing: https://ffmpeg.org/legal.html
    LGPL-2.1 text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
    zlib license: https://zlib.net/zlib_license.html

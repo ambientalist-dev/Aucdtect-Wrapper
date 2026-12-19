@@ -200,6 +200,7 @@ try {
     }
     New-Item -ItemType Directory -Force -Path $releaseRoot | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $releaseRoot 'tools') | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $releaseRoot 'licenses') | Out-Null
 
     Copy-Item -LiteralPath $builtAw -Destination (Join-Path $releaseRoot 'AW.exe') -Force
     Copy-Item -LiteralPath $builtRuntime -Destination (Join-Path $releaseRoot 'runtime') -Recurse -Force
@@ -208,6 +209,8 @@ try {
     Copy-Item -LiteralPath (Join-Path $repoRoot 'README.md') -Destination (Join-Path $releaseRoot 'README.md') -Force
     Copy-Item -LiteralPath (Join-Path $repoRoot 'README_RU.md') -Destination (Join-Path $releaseRoot 'README_RU.md') -Force
     Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\THIRD_PARTY_NOTICES.txt') -Destination (Join-Path $releaseRoot 'ThirdPartyNotices.txt') -Force
+    Copy-Item -LiteralPath (Join-Path $toolsDir 'ffmpeg-build\licenses\FFmpeg-COPYING.LGPLv2.1.txt') -Destination (Join-Path $releaseRoot 'licenses\FFmpeg-COPYING.LGPLv2.1.txt') -Force
+    Copy-Item -LiteralPath (Join-Path $toolsDir 'ffmpeg-build\licenses\zlib-LICENSE.txt') -Destination (Join-Path $releaseRoot 'licenses\zlib-LICENSE.txt') -Force
 
     foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe', 'auCDtect.exe', 'Takc.exe')) {
         Copy-Item -LiteralPath (Join-Path $toolsDir $tool) -Destination (Join-Path $releaseRoot "tools\$tool") -Force
@@ -232,7 +235,11 @@ try {
         'Takc.exe (original TAK 2.3.3) is included unchanged under tools\; see ThirdPartyNotices.txt.',
         '',
         'auCDtect.exe is included unchanged as a separate freeware component; see ThirdPartyNotices.txt and the authors'' official page.',
-        'Official auCDtect page: https://aucdtect.narod.ru/index-en.html'
+        'Official auCDtect page: https://aucdtect.narod.ru/index-en.html',
+        'FFmpeg LGPL and zlib license texts are included under licenses\.',
+        'FFmpeg n9.1 source/relink materials are distributed separately as a GitHub Release asset:',
+        'Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst',
+        'Source archive SHA-256: 51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e'
     )
     Set-Content -LiteralPath (Join-Path $releaseRoot 'BUILD-INFO.txt') -Value $buildInfo -Encoding UTF8
 
@@ -243,7 +250,9 @@ try {
         (Join-Path $releaseRoot 'tools\ffmpeg.exe'),
         (Join-Path $releaseRoot 'tools\ffprobe.exe'),
         (Join-Path $releaseRoot 'tools\auCDtect.exe'),
-        (Join-Path $releaseRoot 'tools\Takc.exe')
+        (Join-Path $releaseRoot 'tools\Takc.exe'),
+        (Join-Path $releaseRoot 'licenses\FFmpeg-COPYING.LGPLv2.1.txt'),
+        (Join-Path $releaseRoot 'licenses\zlib-LICENSE.txt')
     )
     foreach ($file in $hashTargets) {
         $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()

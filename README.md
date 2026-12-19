@@ -101,6 +101,7 @@ For an already prepared checkout, `Build-Quick-Release.cmd` rebuilds both `AW.ex
 - Microsoft Store / MSIX instructions: [`docs/STORE_BUILD_RU.txt`](docs/STORE_BUILD_RU.txt)
 - Store acceptance checklist: [`docs/STORE_TEST_CHECKLIST_RU.txt`](docs/STORE_TEST_CHECKLIST_RU.txt)
 - FFmpeg n9.1 build recipe and provenance: [`tools/ffmpeg-build/README_RU.txt`](tools/ffmpeg-build/README_RU.txt)
+- FFmpeg n9.1 static-link source/relink archive and release instructions: [`docs/FFMPEG_LGPL_MATERIALS_RU.md`](docs/FFMPEG_LGPL_MATERIALS_RU.md)
 - Russian legal release checklist: [`docs/LEGAL_RELEASE_CHECKLIST_RU.md`](docs/LEGAL_RELEASE_CHECKLIST_RU.md)
 
 ## Tests
@@ -128,7 +129,7 @@ The suite includes synthetic and FFmpeg-backed tests. The C# report validator is
 
 A binary release is separate from this source repository. `Build-Release.cmd` and `Build-Quick-Release.cmd` create `release/Aucdtect-Wrapper-0.7.5-win-x64-portable.zip` and a `.sha256` sidecar. The archive contains `AWLauncher.exe`, `AW.exe`, `runtime/`, `tools/ffmpeg.exe`, `tools/ffprobe.exe`, the unmodified `tools/auCDtect.exe` and `tools/Takc.exe`, `LICENSE`, both READMEs, `ThirdPartyNotices.txt`, `BUILD-INFO.txt` and `SHA256SUMS.txt`. Attach that generated portable ZIP and its checksum file to the GitHub Release after Windows acceptance testing.
 
-The source repository keeps external executables out of Git. The authors describe the Windows console version of [auCDtect](https://aucdtect.narod.ru/index-en.html) as freeware; the binary is included unmodified as a separate component. The original `Takc.exe` from TAK 2.3.3, developed by Thomas Becker, is also included unchanged as a separate third-party component. For background on TAK, see the [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak). FFmpeg/FFprobe remain separate executables; see [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) and `tools/ffmpeg-build/` for component and build information.
+The source repository keeps external executables and the 65 MiB FFmpeg source/relink archive out of Git. The archive is distributed as a separate GitHub Release asset named `Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst`; its SHA-256 is recorded in [`tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256`](tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256). Attach that asset to the same release as every binary package that contains FFmpeg/FFprobe. The portable and MSIX build scripts include the LGPL-2.1 and zlib license texts under `licenses/`. See [the FFmpeg source/relink instructions](docs/FFMPEG_LGPL_MATERIALS_RU.md) and [third-party notices](docs/THIRD_PARTY_NOTICES.md). The authors describe the Windows console version of [auCDtect](https://aucdtect.narod.ru/index-en.html) as freeware; the binary is included unmodified as a separate component. The original `Takc.exe` from TAK 2.3.3, developed by Thomas Becker, is also included unchanged as a separate third-party component. For background on TAK, see the [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak).
 
 ## Repository contents
 

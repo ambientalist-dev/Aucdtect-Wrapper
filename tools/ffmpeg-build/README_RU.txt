@@ -82,6 +82,22 @@ the detecting vendor directly is the essential step.
 
 Примечание
 ----------
-The build script preserves the component list from the supplied aw_ffmpeg_5.sh.
-It has not been executed on the user's Windows/MSYS2 environment. Run it in the
-separate ~/FFmpeg-9.1 source tree; it does not modify ~/FFmpeg.
+The existing n9.1-AW-minimal ffmpeg.exe and ffprobe.exe were built with this
+script. It preserves the component list from the older aw_ffmpeg_5.sh while
+targeting the newer FFmpeg n9.1 source commit.
+
+The script starts with `make distclean`. Do not run it in the preserved
+~/FFmpeg-9.1 source/build directory: it deletes generated build products,
+object files and static archives before configuring a new build. The current
+executables are retained unchanged; no rebuild is required for the source
+materials archive.
+
+The matching static-link source/relink archive is distributed separately as:
+  Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
+SHA-256:
+  51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e
+
+Attach that archive as a separate asset to the same GitHub Release as the
+binary packages. Do not add the 65-MiB archive to the Git repository or
+duplicate it inside the portable ZIP/MSIX. The application packages include
+the LGPL and zlib license texts in their `licenses/` directory.

@@ -22,7 +22,8 @@ Aucdtect-Wrapper-0.7.5-win-x64-portable.zip и файл контрольной �
 - AW.py и исходники AWLauncher;
 - tools\ffmpeg.exe, tools\ffprobe.exe, tools\auCDtect.exe и оригинальный Takc.exe из TAK 2.3.3;
 - tools\TOOLS_SHA256.txt с контрольными суммами этих четырёх файлов;
-- LICENSE, README.md, README_RU.md и docs\THIRD_PARTY_NOTICES.txt.
+- LICENSE, README.md, README_RU.md и docs\THIRD_PARTY_NOTICES.txt;
+- tools\ffmpeg-build\licenses\FFmpeg-COPYING.LGPLv2.1.txt и tools\ffmpeg-build\licenses\zlib-LICENSE.txt.
 
 Актуальный one-click build bundle из assets GitHub Release уже содержит все четыре
 внешних EXE в папке tools\. При сборке из чистого source-only git clone получите
@@ -38,7 +39,7 @@ Aucdtect-Wrapper-0.7.5-win-x64-portable.zip и файл контрольной �
 - сверяет SHA-256 всех четырёх внешних EXE с tools\TOOLS_SHA256.txt;
 - пересобирает AWLauncher.exe с --no-restore, используя существующие NuGet assets;
 - пересобирает AW.exe установленным PyInstaller из .venv_final;
-- копирует AW.exe, AWLauncher.exe, runtime, четыре внешних EXE и документацию в portable-папку;
+- копирует AW.exe, AWLauncher.exe, runtime, четыре внешних EXE, ThirdPartyNotices.txt и тексты LGPL/zlib в portable-папку (каталог licenses\);
 - создаёт SHA256SUMS.txt, portable ZIP и отдельный файл SHA-256 для ZIP;
 - сохраняет журнал в build-logs.
 
@@ -60,6 +61,11 @@ Aucdtect-Wrapper-0.7.5-win-x64-portable.zip и файл контрольной �
 ZIP: release\Aucdtect-Wrapper-0.7.5-win-x64-portable.zip
 Контрольная сумма ZIP: release\Aucdtect-Wrapper-0.7.5-win-x64-portable.zip.sha256
 Контрольные суммы файлов внутри папки: SHA256SUMS.txt
+
+Отдельный исходный/relink-архив FFmpeg n9.1 не включается в portable ZIP.
+Он публикуется отдельным asset GitHub Release: Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
+SHA-256: 51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e
+См. docs\FFMPEG_LGPL_MATERIALS_RU.md.
 
 Перед запуском учтите, что сценарий удаляет и заново создаёт build_onedir,
 dist_onedir, spec_onedir и release\Aucdtect-Wrapper-0.7.5, а также заменяет
