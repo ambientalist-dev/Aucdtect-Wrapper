@@ -1387,6 +1387,15 @@ HOP = 1024
 
 CLIP_DB_MIN = -120.0
 
+# Live preview frames are normalised to the loudest column seen so far. At the
+# start of a track that maximum is tiny (fade-in, near silence), so the noise
+# floor - especially the wide ultrasonic band of hi-res files - and the first
+# column are drawn at full contrast, then go dark once louder audio arrives.
+# Live frames therefore never use a reference below this level: a full-scale
+# sine gives a Hann-windowed peak of FFT_N / 4, and the floor sits 30 dB under
+# it. The final frame still normalises to the real maximum of the whole track.
+PREVIEW_LIVE_REFERENCE_FLOOR = (FFT_N / 4.0) * (10.0 ** (-30.0 / 20.0))
+
 # Fixed PNG crop margins (px), so image size and plot position don't depend
 # on tick label widths or the title.
 SC_CROP_LEFT_PX = 100     # y-axis labels (up to 4 digits + " kHz")
@@ -4490,8 +4499,12 @@ class SpectrogramAccumulator:
             self.S_vis_accumulator[:, target] = np.maximum(
                 self.S_vis_accumulator[:, target], merged)
 
-    def snapshot_db(self) -> np.ndarray:
-        """Return the currently accumulated spectrogram in dB, without mutating state."""
+    def snapshot_db(self, reference_floor: float = 0.0) -> np.ndarray:
+        """Return the currently accumulated spectrogram in dB, without mutating state.
+
+        reference_floor > 0 keeps the normalisation reference from dropping below
+        that magnitude (used by live preview frames only).
+        """
         actual_cols = min(
             self.visual_columns,
             max(1, self.max_filled_target + 1),
@@ -4507,6 +4520,9 @@ class SpectrogramAccumulator:
                 mean_db[:, ~valid] = self.db_floor
             if self._input_peak <= 0.0 or self.max_magnitude <= 0.0:
                 S_db = np.full(mean_db.shape, self.db_floor, dtype=np.float32)
+            elif reference_floor > 0.0:
+                reference_db = 20.0 * np.log10(max(1e-5, self.max_magnitude, reference_floor))
+                S_db = np.clip(mean_db - reference_db, self.db_floor, 0.0)
             elif self.max_magnitude <= 1e-5:
                 # Non-zero but very quiet track: use the 1e-12-floor sums so it
                 # is not flattened by the regular 1e-5 clamp.
@@ -4534,7 +4550,7 @@ class SpectrogramAccumulator:
             # the 1e-5 clamp does not flatten it to a uniform image.
             S_db = _amplitude_to_db(
                 S_vis_accumulator,
-                ref=np.max,
+                ref=max(acc_max, reference_floor) if reference_floor > 0.0 else np.max,
                 amin=1e-5 if acc_max > 1e-5 else 1e-12,
                 top_db=abs(self.db_floor),
             )
@@ -5731,7 +5747,9 @@ def _preview_make_frame_pixels(
     # Final rendering already needs this exact dB matrix for the antialiased
     # plot edge. Reuse it for the Indexed8 frame instead of aggregating twice.
     if snapshot is None:
-        snapshot = accumulator.snapshot_db()
+        snapshot = accumulator.snapshot_db(
+            reference_floor=0.0 if final else PREVIEW_LIVE_REFERENCE_FLOOR
+        )
     filled_columns = min(snapshot.shape[1], len(col_map))
     if final:
         x_filled = len(col_map)
