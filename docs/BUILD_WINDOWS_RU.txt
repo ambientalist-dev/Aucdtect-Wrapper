@@ -3,7 +3,7 @@
 
 Быстрая сборка в один клик (рекомендуется)
 
-1. Распакуйте полный исходный ZIP непосредственно в `C:\src\Aucdtect-Wrapper`. В этой папке должен лежать `AW.py`, а не ещё одна вложенная папка проекта.
+1. Распакуйте актуальный one-click build bundle из assets GitHub Release непосредственно в `C:\src\Aucdtect-Wrapper`. В этой папке должен лежать `AW.py`, а не ещё одна вложенная папка проекта. Этот комплект содержит исходники и четыре внешних EXE в `tools\`. При сборке из чистого source-only ZIP или `git clone` следуйте отдельной инструкции в разделе «Получение исходников».
 2. В Visual Studio Installer установите workload «Средства сборки классических приложений .NET» (.NET desktop build tools) и компонент «.NET Framework 4.7.2 Targeting Pack». Компилятор C++ не нужен: используется штатный Bootloader из официального PyInstaller wheel.
 3. Установите Python 3.13 x64.
 4. Актуальный one-click build bundle из assets GitHub Release уже содержит все четыре внешних EXE в `C:\src\Aucdtect-Wrapper\tools`: `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` и оригинальный `Takc.exe` из TAK 2.3.3. Ничего дополнительно копировать не нужно. В чистом GitHub source checkout внешних EXE нет: при сборке из него поместите в `tools\` все четыре файла самостоятельно. Перед сборкой скрипт проверит SHA-256 каждого файла по `tools\TOOLS_SHA256.txt`; для Takc.exe допускается только оригинал с зафиксированным хешем.
