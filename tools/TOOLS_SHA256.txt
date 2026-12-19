@@ -1,4 +1,4 @@
-﻿Expected SHA-256 values for the exact external helper binaries used by the Aucdtect Wrapper 0.7.4 Windows portable build.
+﻿Expected SHA-256 values for the exact external helper binaries used by the Aucdtect Wrapper 0.7.5 Windows portable build.
 The source repository does not track these executables; the one-click build bundle includes them under tools\.
 
 f56d0e3c4e4d2e1d139c1f58b1cd31979fd15d12631fa14f8b245842b6efd510  ffmpeg.exe  (FFmpeg n9.1-AW-minimal x64)
