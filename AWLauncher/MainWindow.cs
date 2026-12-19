@@ -1,5 +1,5 @@
 ﻿// SPDX-License-Identifier: GPL-3.0-or-later
-// Aucdtect Wrapper 0.7.4 launcher
+// Aucdtect Wrapper 0.7.5 launcher
 
 using System;
 using System.Collections.Generic;
@@ -606,7 +606,7 @@ namespace AWLauncherWpf
             });
             heading.Children.Add(new TextBlock
             {
-                Text = "Aucdtect Wrapper 0.7.4",
+                Text = "Aucdtect Wrapper 0.7.5",
                 FontSize = uiFontSize + 1.0,
                 FontWeight = FontWeights.Bold,
                 Foreground = Theme.Brush("Accent"),
