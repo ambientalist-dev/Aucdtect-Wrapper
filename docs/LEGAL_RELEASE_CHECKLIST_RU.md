@@ -11,7 +11,7 @@
 
 ## 2. auCDtect
 
-Официальная страница авторов называет Windows-консольную версию auCDtect freeware и предоставляет ссылку на загрузку. Утилита Oleg Berngardt и Alexander Djourik включается в portable- и MSIX-пакеты без изменений как отдельный сторонний компонент; она не становится частью GPL-кода Wrapper. В исходном Git-репозитории хранится ссылка и SHA-256, а сам `auCDtect.exe` находится в one-click build bundle и попадает в собранный portable ZIP. В `ThirdPartyNotices.txt` указываются авторы, происхождение и официальная страница утилиты.
+Официальная страница авторов называет Windows-консольную версию auCDtect freeware и предоставляет ссылку на загрузку. Утилита Oleg Berngardt и Alexander Djourik включается в portable- и MSIX-пакеты без изменений как отдельный сторонний компонент; она не становится частью GPL-кода Wrapper. В исходном Git-репозитории хранятся ссылка и SHA-256, а сам `auCDtect.exe` находится в one-click build bundle и попадает в собранные portable ZIP и MSIX. В `ThirdPartyNotices.txt` указываются авторы, происхождение и официальная страница утилиты.
 
 Официальная страница: https://aucdtect.narod.ru/index-en.html
 
