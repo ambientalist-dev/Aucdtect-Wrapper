@@ -80,8 +80,8 @@ participating vendors and certain premium customers. Only upload the binary if
 you are comfortable with that sharing. For false-positive handling, contacting
 the detecting vendor directly is the essential step.
 
-Important
----------
+Примечание
+----------
 The build script preserves the component list from the supplied aw_ffmpeg_5.sh.
 It has not been executed on the user's Windows/MSYS2 environment. Run it in the
 separate ~/FFmpeg-9.1 source tree; it does not modify ~/FFmpeg.
