@@ -1,4 +1,4 @@
-﻿Aucdtect Wrapper 0.7.5 — сборка из полного GitHub-репозитория
+﻿Aucdtect Wrapper 0.7.5 — сборка из one-click bundle или исходного репозитория
 Инструкция через PowerShell · Windows x64 · Python 3.13 x64 · PyInstaller onedir · .NET Framework 4.7.2
 
 Быстрая сборка в один клик (рекомендуется)
