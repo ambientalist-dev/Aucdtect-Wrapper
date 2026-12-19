@@ -34,7 +34,7 @@ The code authored for Aucdtect Wrapper in this repository is licensed under GNU 
 
 ## Python and native runtime dependencies
 
-The build currently uses the following direct dependencies. Exact wheel versions and all license files must be captured from the environment used for each frozen release:
+The build currently uses the following direct dependencies. Exact wheel versions and all license files must be captured from the environment used for each frozen release. `requirements.txt` pins `wcwidth` but leaves NumPy, SoundFile, Matplotlib and Pillow unpinned, so a later full build can install different versions from those recorded in the accompanying 0.7.5 notice:
 
 | Component | Purpose | License / notice |
 |---|---|---|
