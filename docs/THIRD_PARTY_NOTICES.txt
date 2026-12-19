@@ -55,7 +55,7 @@ The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does
    Matplotlib 3.11.2 — Matplotlib license (BSD-compatible).
    Pillow 13.0.0 — HPND license.
    wcwidth 0.9.5 — MIT license.
-   pyoxipng 9.1.1 — consult the package distribution metadata for exact bundled license notices.
+   pyoxipng 9.1.1 — the Python package is licensed under the MIT License. Author: Nick Frasser. Project: https://github.com/nfrasser/pyoxipng. Check the exact wheel's bundled Rust dependency notices separately when preparing future builds.
    PyInstaller 6.22.3 — GPL-2.0-or-later with the PyInstaller bootloader exception.
 
 5. Microsoft .NET Framework 4.7.2
