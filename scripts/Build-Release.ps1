@@ -13,7 +13,7 @@ $launcherExe = Join-Path $repoRoot 'AWLauncher\bin\Release\net472\AWLauncher.exe
 $distRoot = Join-Path $repoRoot 'dist_onedir'
 $buildRoot = Join-Path $repoRoot 'build_onedir'
 $specRoot = Join-Path $repoRoot 'spec_onedir'
-$releaseRoot = Join-Path $repoRoot 'release\Aucdtect-Wrapper-0.7.4'
+$releaseRoot = Join-Path $repoRoot 'release\Aucdtect-Wrapper-0.7.5'
 $logRoot = Join-Path $repoRoot 'build-logs'
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $logFile = Join-Path $logRoot "Build-Release-$timestamp.log"
@@ -90,7 +90,7 @@ try {
     Push-Location $repoRoot
     $locationPushed = $true
 
-    Write-Host 'Aucdtect Wrapper 0.7.4 — автоматическая сборка portable-релиза' -ForegroundColor Green
+    Write-Host 'Aucdtect Wrapper 0.7.5 — автоматическая сборка portable-релиза' -ForegroundColor Green
     Write-Host "Исходная папка: $repoRoot"
     Write-Host "Папка результата: $releaseRoot"
     Write-Host 'Bootloader: штатный предварительно собранный Bootloader из официального PyInstaller wheel.'
@@ -215,8 +215,8 @@ try {
     $versionInfo = @(
         "VSVersionInfo(",
         "  ffi=FixedFileInfo(",
-        "    filevers=(0, 7, 4, 0),",
-        "    prodvers=(0, 7, 4, 0),",
+        "    filevers=(0, 7, 5, 0),",
+        "    prodvers=(0, 7, 5, 0),",
         "    mask=0x3f,",
         "    flags=0x0,",
         "    OS=0x40004,",
@@ -230,11 +230,11 @@ try {
         "        '040904B0',",
         "        [StringStruct('CompanyName', 'Aucdtect Wrapper'),",
         "         StringStruct('FileDescription', 'Aucdtect Wrapper'),",
-        "         StringStruct('FileVersion', '0.7.4.0'),",
+        "         StringStruct('FileVersion', '0.7.5.0'),",
         "         StringStruct('InternalName', 'AW'),",
         "         StringStruct('OriginalFilename', 'AW.exe'),",
         "         StringStruct('ProductName', 'Aucdtect Wrapper'),",
-        "         StringStruct('ProductVersion', '0.7.4.0')])",
+        "         StringStruct('ProductVersion', '0.7.5.0')])",
         "    ]),",
         "    VarFileInfo([VarStruct('Translation', [1033, 1200])])",
         "  ]",
@@ -297,7 +297,7 @@ try {
     $pyInstallerVersion = (& $pythonExe -c 'import PyInstaller; print(PyInstaller.__version__)').Trim()
     $dotnetSdks = (& $dotnet.Source --list-sdks 2>&1 | Out-String).Trim()
     $buildInfo = @(
-        'Aucdtect Wrapper 0.7.4',
+        'Aucdtect Wrapper 0.7.5',
         "Build date: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')",
         "Python: $version (x64)",
         "PyInstaller: $pyInstallerVersion (official wheel; standard prebuilt bootloader)",
@@ -330,7 +330,7 @@ try {
     }
     Set-Content -LiteralPath (Join-Path $releaseRoot 'SHA256SUMS.txt') -Value $hashLines -Encoding ASCII
 
-    $portableZip = Join-Path (Split-Path -Parent $releaseRoot) 'Aucdtect-Wrapper-0.7.4-win-x64-portable.zip'
+    $portableZip = Join-Path (Split-Path -Parent $releaseRoot) 'Aucdtect-Wrapper-0.7.5-win-x64-portable.zip'
     $portableZipHash = "${portableZip}.sha256"
     if (Test-Path -LiteralPath $portableZip) { Remove-Item -LiteralPath $portableZip -Force }
     if (Test-Path -LiteralPath $portableZipHash) { Remove-Item -LiteralPath $portableZipHash -Force }
