@@ -1,4 +1,4 @@
-﻿Aucdtect Wrapper 0.7.4 — сборка для Microsoft Store (MSIX)
+﻿Aucdtect Wrapper 0.7.5 — сборка для Microsoft Store (MSIX)
 
 Документ описывает локальную сборку и проверку MSIX.
 Собственный код Wrapper распространяется под GPL-3.0-or-later; полный текст LICENSE должен попасть в пакет.
@@ -29,7 +29,7 @@ FFmpeg/FFprobe также сохраняют собственные услови
 3. Подготовьте реальный ThirdPartyNotices.txt для точных файлов, которые будут включены в тестовый пакет.
    docs/THIRD_PARTY_NOTICES.md — руководство по сбору сведений, не готовый шаблон уведомления.
 4. В `Package.appxmanifest` уже указаны значения для локального тестового пакета: `AucdtectWrapper`, `CN=Aucdtect Wrapper`, `Aucdtect Wrapper`. Для отправки в Microsoft Store замените все три значения точными данными Product identity из Partner Center. Проверка Store Release блокирует локальные значения; `-TestSign` использует их для самостоятельной тестовой подписи.
-   Версия пакета сейчас 0.7.4.0.
+   Версия пакета сейчас 0.7.5.0.
 5. Для локального sideload-теста используйте PowerShell:
 
 ```powershell
