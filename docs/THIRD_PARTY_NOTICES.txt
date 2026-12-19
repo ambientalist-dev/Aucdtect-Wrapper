@@ -1,7 +1,7 @@
 ﻿Aucdtect Wrapper 0.7.5 — third-party component notices
 =======================================================
 
-This binary package (portable ZIP or MSIX) contains the Aucdtect Wrapper application and the separate components listed below.
+This notice accompanies the 0.7.5 one-click build bundle and the resulting binary packages (portable ZIP and MSIX), which contain the Aucdtect Wrapper application and the separate components listed below.
 The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does not relicense independent tools.
 
 1. auCDtect Windows console utility (x86)
