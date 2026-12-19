@@ -43,7 +43,7 @@ The source-only Git repository does not contain or track the four helper executa
 |---|---|---|
 | `ffmpeg.exe` | Decode and convert audio | The project records the custom FFmpeg build recipe and provenance under `tools/ffmpeg-build/`. |
 | `ffprobe.exe` | Read stream metadata and duration | Use the matching build corresponding to the `tools/TOOLS_SHA256.txt` manifest. |
-| `auCDtect.exe` | Analyze prepared PCM audio | The authors describe the Windows console version as freeware; the portable build includes the original executable unchanged. See the [official page](https://aucdtect.narod.ru/index-en.html). |
+| `auCDtect.exe` | Analyze prepared PCM audio | The authors describe the Windows console version as freeware; the portable and MSIX packages include the original executable unchanged. See the [official page](https://aucdtect.narod.ru/index-en.html). |
 | `Takc.exe` | Decoder for TAK variants not supported by FFmpeg | Original, unmodified TAK 2.3.3 executable; included unchanged as a separate third-party component. |
 
 The full build script checks the SHA-256 values of all four external helpers — `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe`, and `Takc.exe` — against [`tools/TOOLS_SHA256.txt`](tools/TOOLS_SHA256.txt). The manifest contains hashes, not the executables themselves. A clean source-only `git clone` therefore requires the user to obtain and place all four original helper executables in `tools/` before running the build. The separate one-click build bundle distributed as a GitHub Release asset already includes all four EXEs in its `tools/` folder, so no additional copying is needed when building from that bundle. The Takc.exe hash is pinned to the original TAK 2.3.3 binary.
