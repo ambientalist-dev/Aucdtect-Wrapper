@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Aucdtect Wrapper 0.7.4 (CD-Quality Verifier).
+"""Aucdtect Wrapper 0.7.5 (CD-Quality Verifier).
 
 Batch front end for auCDtect: converts audio files to 16-bit/44.1 kHz PCM with
 FFmpeg, runs auCDtect on each track, renders spectrograms and writes an HTML or
@@ -3023,7 +3023,7 @@ def _run_ffmpeg_with_takc_input(cmd, src: Path, timeout: int = 600,
     exactly like _run_ffmpeg_with_progress() does for the plain FFmpeg decode.
     """
     if src.suffix.lower() != ".tak" or not Path(TAKC_CMD).is_file():
-        return -1, "", "Takc.exe not found (choose it in the launcher settings, or put it in the tools folder or next to AW.exe)"
+        return -1, "", "Takc.exe not found (restore the bundled tools\\Takc.exe; older portable layouts may keep it next to AW.exe)"
 
     takc_proc = None
     ffmpeg_proc = None
@@ -7326,7 +7326,7 @@ def write_final_log(
     # auCDtect-only runs, or inside Spectrograms when all tracks get PNG exports.
     spectro_all = bool(CFG.spectrogram_for_all) and not aucdtect_only
 
-    WRAPPER_TITLE = "Aucdtect Wrapper 0.7.4 (CD-Quality Verifier)"
+    WRAPPER_TITLE = "Aucdtect Wrapper 0.7.5 (CD-Quality Verifier)"
     SEP_LONG = "————————————————————————————————————————————————————————————————————————"
     SEP_SHORT = "——————————————————————————"
     FIELD_LABEL_WIDTH = 17
