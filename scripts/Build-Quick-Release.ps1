@@ -236,7 +236,7 @@ try {
         '',
         'auCDtect.exe is included unchanged as a separate freeware component; see ThirdPartyNotices.txt and the authors'' official page.',
         'Official auCDtect page: https://aucdtect.narod.ru/index-en.html',
-        'FFmpeg LGPL and zlib license texts are included under licenses\.',
+        'FFmpeg LGPL and zlib license texts are included in the licenses directory.',
         'FFmpeg n9.1 source/relink materials are distributed separately as a GitHub Release asset:',
         'Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst',
         'Source archive SHA-256: 51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e'
