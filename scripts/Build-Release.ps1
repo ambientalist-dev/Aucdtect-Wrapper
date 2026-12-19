@@ -192,6 +192,7 @@ try {
         'tests\test_flac_id3v1_info.py',
         'tests\test_report_info_contract.py',
         'tests\test_takc_resolution.py',
+        'tests\test_preview_live_reference.py',
         'tests\test_takc_progress.py',
         'tests\test_license_notice_localization.py',
         'tests\test_decode_progress_share.py',
