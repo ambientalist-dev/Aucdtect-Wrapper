@@ -31,9 +31,9 @@ The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does
    tools/ffmpeg-build/AW_FFmpeg_BUILD_INFO.txt and tools/ffmpeg-build/aw_ffmpeg_9_1.sh in the source repository.
    For distribution of this static build, review LGPL-2.1 section 6 and provide the corresponding source
    plus the required relinkable object/build materials, or another method permitted by that section.
-   This requirement applies to both the one-click build bundle and the resulting portable ZIP because
-   both include ffmpeg.exe and ffprobe.exe. This notice and the source/build references alone do not
-   demonstrate that the relinking requirements have been met.
+   This requirement applies to the one-click build bundle, the portable ZIP and the MSIX because
+   each distribution includes ffmpeg.exe and ffprobe.exe. This notice and the source/build references
+   alone do not demonstrate that the relinking requirements have been met.
    Official project: https://ffmpeg.org/ ; licensing: https://ffmpeg.org/legal.html
    LGPL-2.1 text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
    zlib license: https://zlib.net/zlib_license.html
