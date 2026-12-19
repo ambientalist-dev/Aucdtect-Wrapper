@@ -33,7 +33,7 @@ LGPL-2.1: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
 
 ## 5. Python и системные компоненты
 
-Перед каждой сборкой frozen EXE снимите список точных версий из виртуального окружения и сохраните лицензии из поставленных wheel-пакетов и `_internal`. Особенно проверьте NumPy, SoundFile/libsndfile, Matplotlib и шрифты, Pillow, wcwidth, pyoxipng/oxipng и PyInstaller Bootloader Exception.
+Перед каждой сборкой frozen EXE снимите список точных версий из виртуального окружения и сохраните лицензии из поставленных wheel-пакетов и `_internal`. Особенно проверьте NumPy, SoundFile/libsndfile, Matplotlib и шрифты, Pillow, wcwidth, pyoxipng/oxipng и PyInstaller Bootloader Exception. `requirements.txt` не фиксирует версии NumPy, SoundFile, Matplotlib и Pillow, поэтому сверяйте их с фактическим содержимым собранного EXE и обновляйте `ThirdPartyNotices.txt` для каждой новой сборки.
 
 ## 6. Пакеты ZIP и MSIX
 
