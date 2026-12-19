@@ -20,7 +20,7 @@ The code authored for Aucdtect Wrapper in this repository is licensed under GNU 
 ### auCDtect
 
 - `auCDtect.exe` is the Windows x86 console utility by Oleg Berngardt and Alexander Djourik; the authors describe this console version as freeware on their official page.
-- The portable build includes the supplied executable unchanged as a separate third-party component. It is not part of the Wrapper's own code and is not relicensed under the Wrapper's GPL license. Copyright remains with the auCDtect authors.
+- The portable and MSIX packages include the supplied executable unchanged as a separate third-party component. It is not part of the Wrapper's own code and is not relicensed under the Wrapper's GPL license. Copyright remains with the auCDtect authors.
 - Official author/download page: https://aucdtect.narod.ru/index-en.html
 - The source repository keeps the download link and SHA-256 only; the executable is supplied in the one-click build bundle and copied into the generated portable package.
 
