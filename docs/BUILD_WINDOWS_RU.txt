@@ -6,7 +6,7 @@
 1. Скачайте ZIP исходников через GitHub → Code → Download ZIP или клонируйте репозиторий в `C:\src\Aucdtect-Wrapper`. В корне проекта должен лежать `AW.py`, а не ещё одна вложенная папка проекта.
 2. В Visual Studio Installer установите workload «Средства сборки классических приложений .NET» (.NET desktop build tools) и компонент «.NET Framework 4.7.2 Targeting Pack». Компилятор C++ не нужен: используется штатный Bootloader из официального PyInstaller wheel.
 3. Установите Python 3.13 x64.
-4. Скачайте Portable ZIP нужной версии из GitHub Releases и скопируйте из него только каталог `tools\\` в корень исходников. В нём находятся `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` и оригинальный `Takc.exe` из TAK 2.3.3. Не распаковывайте остальные файлы Portable ZIP поверх исходного проекта. Перед сборкой скрипт проверит SHA-256 каждого файла по `tools\\TOOLS_SHA256.txt`; для Takc.exe допускается только оригинал с зафиксированным хешем.
+4. Скачайте Portable ZIP нужной версии из GitHub Releases и скопируйте из него только каталог `tools\` в корень исходников. В нём находятся `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` и оригинальный `Takc.exe` из TAK 2.3.3. Не распаковывайте остальные файлы Portable ZIP поверх исходного проекта. Перед сборкой скрипт проверит SHA-256 каждого файла по `tools\TOOLS_SHA256.txt`; для Takc.exe допускается только оригинал с зафиксированным хешем.
 5. Дважды щёлкните `Build-Release.cmd` в корне проекта. Скрипт создаст `.venv_final`, установит зависимости из бинарных wheel, проверит исходники, соберёт WPF-лаунчер и AW.exe, запустит регрессионные тесты и подготовит папку portable-релиза вместе с `Aucdtect-Wrapper-0.7.5-win-x64-portable.zip` и его SHA-256.
 6. Для запуска откройте `release\Aucdtect-Wrapper-0.7.5\AWLauncher.exe`. SHA-256 основных EXE и внешних инструментов находится в `SHA256SUMS.txt`; журнал сборки — в `build-logs`.
 
@@ -30,7 +30,7 @@ Set-Location "C:\src\Aucdtect-Wrapper"
 из описанной сборки FFmpeg, скачайте `auCDtect.exe` с официальной страницы авторов
 (https://aucdtect.narod.ru/index-en.html), а `Takc.exe` извлеките из оригинального TAK 2.3.3
 (`Applications\Takc.exe`). Все четыре файла положите в `tools` рядом с `AW.py`.
-Для получения бинарных инструментов используйте каталог `tools\\` из Portable ZIP соответствующей версии, опубликованного в GitHub Releases. Эти EXE не коммитятся в исходный репозиторий; сборка сверяет их SHA-256 по `tools\\TOOLS_SHA256.txt`.
+Для получения бинарных инструментов используйте каталог `tools\` из Portable ZIP соответствующей версии, опубликованного в GitHub Releases. Эти EXE не коммитятся в исходный репозиторий; сборка сверяет их SHA-256 по `tools\TOOLS_SHA256.txt`.
 
 Публичное распространение и лицензии
 
