@@ -14,7 +14,7 @@ SHA-256:
 
 Контрольная сумма хранится в [`tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256`](../tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256).
 
-**Архив не добавляется в Git и не помещается внутрь Portable ZIP или MSIX.** Его нужно прикрепить отдельным asset к тому же GitHub Release, где опубликованы бинарные пакеты Aucdtect Wrapper 0.7.5. В описании релиза нужно дать ссылку на этот asset. Публикация бинарных пакетов с FFmpeg остаётся заблокированной, пока asset фактически не доступен.
+**Архив не добавляется в Git и не помещается внутрь Portable ZIP или MSIX.** Он уже опубликован отдельным asset релиза [Aucdtect Wrapper 0.7.5](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/tag/v0.7.5): [скачать архив исходников и relink-материалов](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst). Его SHA-256 зафиксирован в репозитории. Для будущих бинарных релизов, использующих эту же статическую сборку FFmpeg, следует сохранять доступность соответствующего набора материалов рядом с бинарными пакетами.
 
 ## Что входит в архив
 

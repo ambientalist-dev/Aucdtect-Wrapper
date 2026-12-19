@@ -16,7 +16,7 @@
 
 Официальная страница auCDtect называет Windows-консольную версию freeware. Portable- и MSIX-пакеты включают оригинальный `auCDtect.exe` без изменений как отдельную утилиту авторов; Wrapper не заявляет авторство и не распространяет на неё GPL. Официальная страница: https://aucdtect.narod.ru/index-en.html.
 
-FFmpeg/FFprobe также сохраняют собственные условия LGPL/zlib. Для конфигурации n9.1 используется статическая сборка (`--enable-static --disable-shared`). Подготовлен отдельный архив исходных/relink-материалов `Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst` (SHA-256: `51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e`); он должен быть прикреплён отдельным asset к тому же GitHub Release, что и MSIX. Не помещайте 65-MiB архив внутрь MSIX. Сам MSIX должен содержать `licenses/FFmpeg-COPYING.LGPLv2.1.txt`, `licenses/zlib-LICENSE.txt` и `ThirdPartyNotices.txt`. Сценарий Prepare-Stage копирует каталог `licenses\`, а Store readiness gate требует оба текста лицензий. Наличие архива и checksum не заменяет проверку точной процедуры relink по LGPL 2.1 §6; end-to-end перелинковка пока не проверялась.
+FFmpeg/FFprobe также сохраняют собственные условия LGPL/zlib. Для конфигурации n9.1 используется статическая сборка (`--enable-static --disable-shared`). Архив исходных/relink-материалов `Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst` уже опубликован отдельным asset релиза `v0.7.5` (SHA-256: `51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e`). Не помещайте 65-MiB архив внутрь MSIX. Сам MSIX должен содержать `licenses/FFmpeg-COPYING.LGPLv2.1.txt`, `licenses/zlib-LICENSE.txt` и `ThirdPartyNotices.txt`. Сценарий Prepare-Stage копирует каталог `licenses\\`, а Store readiness gate требует оба текста лицензий. Наличие архива и checksum не заменяет проверку точной процедуры relink по LGPL 2.1 §6; end-to-end перелинковка пока не проверялась.
 
 Оригинальный, неизменённый `Takc.exe` из TAK 2.3.3 включается в MSIX как отдельный компонент на основании письменного разрешения Thomas Becker от 12 декабря 2026 года. Файл лежит в `tools\Takc.exe`, сверяется по SHA-256 и не распространяется под GPL Wrapper.
 
@@ -45,7 +45,7 @@ Release | x64. Release запускает Check-StoreReadiness.ps1; Debug про
 ## Перед настоящей публикацией
 
 - Включать `auCDtect.exe` без изменений как отдельный freeware-компонент авторов, с указанием авторов и официальной страницы в `ThirdPartyNotices.txt`. Утилита не объединяется с кодом Wrapper и не переводится под GPL проекта.
-- Сохранить точные ThirdPartyNotices.txt, версии и SHA-256 компонентов. Прикрепить `Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst` отдельным asset к тому же GitHub Release; проверить совпадение SHA-256 с `51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e`.
+- Сохранить точные ThirdPartyNotices.txt, версии и SHA-256 компонентов. Архив `Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst` уже приложен к релизу `v0.7.5`; перед отдельной публикацией MSIX проверьте, что этот asset остаётся доступен вместе с пакетом и что SHA-256 совпадает с `51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e`.
 - Убедиться, что MSIX содержит `licenses/FFmpeg-COPYING.LGPLv2.1.txt` и `licenses/zlib-LICENSE.txt`, а также ThirdPartyNotices.txt.
 - До публикации подтвердить достаточность материалов для LGPL 2.1 §6 и проверить процедуру перелинковки с изменённой библиотекой.
 - Включить LICENSE и ThirdPartyNotices.txt рядом с исполняемыми файлами.

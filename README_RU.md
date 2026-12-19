@@ -25,7 +25,7 @@ GPL разрешает коммерческое использование. Он
 
 ## Внешние программы
 
-Для работы требуются `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` и оригинальный `Takc.exe` из TAK 2.3.3. В исходный Git-репозиторий эти EXE не коммитятся: все четыре файла входят в отдельный one-click build bundle, который публикуется как asset GitHub Release, и уже находятся в его папке `tools\\`. Авторы называют Windows-консольную версию [auCDtect freeware](https://aucdtect.narod.ru/index-en.html); оригинальный `auCDtect.exe` включается без изменений как отдельная сторонняя программа. Оригинальный, неизменённый `Takc.exe` также включается в portable- и MSIX-пакеты как отдельный сторонний компонент и не распространяется под GPL Wrapper. Справочную информацию о формате см. в [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak).
+Для работы требуются `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` и оригинальный `Takc.exe` из TAK 2.3.3. В исходный Git-репозиторий эти EXE не коммитятся. Для сборки скачайте Portable ZIP нужной версии из GitHub Releases и скопируйте из него каталог `tools\\` в корень исходников. В самом Portable ZIP уже находятся все четыре исполняемых файла. Это готовый пакет приложения, а не архив исходников. Авторы называют Windows-консольную версию [auCDtect freeware](https://aucdtect.narod.ru/index-en.html); оригинальный `auCDtect.exe` включается без изменений как отдельная сторонняя программа. Оригинальный, неизменённый `Takc.exe` также включается в portable- и MSIX-пакеты как отдельный сторонний компонент и не распространяется под GPL Wrapper. Справочную информацию о формате см. в [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak).
 
 ## Установка зависимостей
 
@@ -51,9 +51,9 @@ python AW.py "D:\Music\Album" --jobs 4
 
 Portable-версия использует `onedir` и штатный предварительно собранный Bootloader PyInstaller. Собственная компиляция Bootloader и C++-компилятор для сборки `AW.exe` не требуются.
 
-Для сборки в один клик распакуйте актуальный one-click build bundle из assets GitHub Release в `C:\src\Aucdtect-Wrapper`, установите Python 3.13 x64 и .NET desktop build tools с .NET Framework 4.7.2 Targeting Pack. Все четыре внешних EXE (`ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe` и оригинальный `Takc.exe` из TAK 2.3.3) уже находятся в `tools\`; ничего дополнительно копировать не нужно. Затем запустите `Build-Release.cmd`: скрипт сверит SHA-256 всех четырёх файлов с `tools\TOOLS_SHA256.txt`, проверит исходники, зависимости и тесты, соберёт оба EXE и сформирует portable-папку и ZIP для GitHub Release.
+Для сборки в один клик скачайте ZIP исходников через GitHub → Code → Download ZIP или выполните `git clone` и распакуйте проект в `C:\src\Aucdtect-Wrapper`. Установите Python 3.13 x64 и .NET desktop build tools с .NET Framework 4.7.2 Targeting Pack. Затем скачайте Portable ZIP соответствующей версии из GitHub Releases и скопируйте из него только каталог `tools\\` в корень исходников. Не распаковывайте остальные файлы Portable ZIP поверх исходников. Запустите `Build-Release.cmd`: скрипт сверит SHA-256 всех четырёх файлов с `tools\\TOOLS_SHA256.txt`, проверит исходники, зависимости и тесты, соберёт оба EXE и сформирует portable-папку и ZIP для GitHub Release.
 
-Полная структура исходников находится в репозитории — извлекать вложенный архив и накладывать патч не требуется. Чистый source-only `git clone` не содержит внешних EXE: при сборке из него четыре оригинальных файла нужно получить отдельно и положить в `tools\`. В актуальном one-click build bundle из assets релиза все четыре EXE уже приложены. SHA-256 оригинального `Takc.exe` закреплён в манифесте.
+Полная структура исходников находится в репозитории — извлекать вложенный архив и накладывать патч не требуется. Чистый source-only `git clone` не содержит внешних EXE: при сборке из него скопируйте каталог `tools\\` из Portable ZIP нужной версии либо получите все четыре оригинальных файла отдельно. SHA-256 оригинального `Takc.exe` закреплён в манифесте.
 
 - [Сборка в один клик](Build-Release.cmd)
 - [Инструкция Windows-сборки](docs/BUILD_WINDOWS_RU.txt)

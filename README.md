@@ -37,7 +37,7 @@ The Wrapper's GPL license applies to the first-party code in this repository. It
 
 ## External tools
 
-The source-only Git repository does not contain or track the four helper executables listed below. For a build from a clean `git clone`, obtain them separately and place them in `tools/`. The one-click build bundle published as a separate GitHub Release asset already includes all four files in its `tools/` directory:
+The source-only Git repository does not contain or track the four helper executables listed below. For a build from a clean `git clone`, place matching copies of all four files in `tools/`. The published Windows x64 Portable ZIP contains these executables in its own `tools/` directory; you can extract that directory into a source checkout. The Portable ZIP is an application package, not a source/build bundle:
 
 | Tool | Purpose | Notes |
 |---|---|---|
@@ -46,7 +46,7 @@ The source-only Git repository does not contain or track the four helper executa
 | `auCDtect.exe` | Analyze prepared PCM audio | The authors describe the Windows console version as freeware; the portable and MSIX packages include the original executable unchanged. See the [official page](https://aucdtect.narod.ru/index-en.html). |
 | `Takc.exe` | Decoder for TAK variants not supported by FFmpeg | Original, unmodified TAK 2.3.3 executable; included unchanged as a separate third-party component. |
 
-The full build script checks the SHA-256 values of all four external helpers — `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe`, and `Takc.exe` — against [`tools/TOOLS_SHA256.txt`](tools/TOOLS_SHA256.txt). The manifest contains hashes, not the executables themselves. A clean source-only `git clone` therefore requires the user to obtain and place all four original helper executables in `tools/` before running the build. The separate one-click build bundle distributed as a GitHub Release asset already includes all four EXEs in its `tools/` folder, so no additional copying is needed when building from that bundle. The Takc.exe hash is pinned to the original TAK 2.3.3 binary.
+The full build script checks the SHA-256 values of all four external helpers — `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe`, and `Takc.exe` — against [`tools/TOOLS_SHA256.txt`](tools/TOOLS_SHA256.txt). The manifest contains hashes, not the executables themselves. To prepare a clean source-only checkout, download the Portable ZIP from the project Releases and extract its `tools/` directory into the checkout's root. Alternatively, obtain matching original tools separately. The Takc.exe hash is pinned to the original TAK 2.3.3 binary.
 
 `auCDtect.exe` and `Takc.exe` are not committed to the source repository; both are included unchanged as separate third-party components in the generated portable Release ZIP and MSIX. The original, unmodified `Takc.exe` from TAK 2.3.3 remains a separate component and is not relicensed under the Wrapper's GPL-3.0-or-later license.
 
@@ -83,7 +83,7 @@ For the full one-click build, use Windows x64 with:
 - Python 3.13 x64 and the Python Launcher (`py.exe`)
 - .NET SDK / Visual Studio Build Tools
 - .NET Framework 4.7.2 Developer Pack or Targeting Pack
-- The four external executables listed above, placed in `tools/` and matching `tools/TOOLS_SHA256.txt`. The one-click build bundle distributed as a separate GitHub Release asset already contains all four original EXEs in `tools/`. A clean source-only `git clone` does not include them, so they must be obtained separately for that build route.
+- The four external executables listed above, placed in `tools/` and matching `tools/TOOLS_SHA256.txt`. For convenience, extract the `tools/` directory from the matching Windows x64 Portable ZIP published under Releases; a clean source-only `git clone` does not contain these files.
 
 Then run:
 
