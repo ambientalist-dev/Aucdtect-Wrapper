@@ -2281,6 +2281,9 @@ namespace AWLauncherWpf
             int width = (int)filled;
             bool isFinalFrame = (flags & 1) != 0;
             _lastAnalysisProgress = progress;
+            // DispatchUi uses synchronous Dispatcher.Invoke. Keep the sequence update below
+            // the call so CaptureLiveFrameForCrossfade() sees the previous frame number and
+            // can skip the transition when the final FRAME is also the first frame.
             DispatchUi(() =>
             {
                 BitmapSource previousLive = isFinalFrame ? CaptureLiveFrameForCrossfade() : null;

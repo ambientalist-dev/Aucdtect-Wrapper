@@ -6126,9 +6126,13 @@ def _run_spectro_preview(
         last_frame_time = 0.0
         sequence = 0
 
-        # A long/high-rate source has a much larger raw STFT cache. Avoid
-        # repeatedly rescanning gigabytes while the user keeps the preview
-        # zoomed during decoding; direct zoom requests still render immediately.
+        # This protocol can render full-resolution VIEW requests during the decode loop,
+        # but the WPF launcher intentionally gates CanInteractWithZoom() until the
+        # initial analysis completes. Keep that gate: live frames below use
+        # PREVIEW_LIVE_REFERENCE_FLOOR, while preview_store.db_view() normalizes a
+        # full-resolution VIEW against the currently decoded maximum. If live zoom
+        # is ever enabled, pass the same live reference floor into that render path
+        # before relaxing the WPF gate, or the two views can differ in brightness.
         if preview_store is not None:
             estimated_store_bytes = max(1, total_columns) * (FFT_N // 2 + 1) * 4
             live_view_refresh_interval = min(

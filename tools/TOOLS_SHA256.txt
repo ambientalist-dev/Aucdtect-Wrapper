@@ -1,5 +1,5 @@
 ﻿Expected SHA-256 values for the exact external helper binaries used by the Aucdtect Wrapper 0.7.5 Windows portable build.
-The source repository does not track these executables. The published Windows x64 Portable ZIP contains all four under tools\; extract that folder into a source checkout when preparing a local build.
+The source repository does not track these executables. The Windows x64 Portable ZIP for a release contains all four under tools\; extract that folder into a source checkout when available. Before v0.7.5 is republished, the v0.7.4 Portable ZIP supplies ffmpeg.exe, ffprobe.exe and auCDtect.exe with the exact hashes below; add the original Takc.exe from TAK 2.3.3 separately.
 
 f56d0e3c4e4d2e1d139c1f58b1cd31979fd15d12631fa14f8b245842b6efd510  ffmpeg.exe  (FFmpeg n9.1-AW-minimal x64)
 c36a2f0ea9d907698ebd5ff3debc6e150431cd8234ae7dcb3c99bbace28cffcf  ffprobe.exe  (Matching FFprobe build x64)

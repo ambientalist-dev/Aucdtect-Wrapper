@@ -7,7 +7,7 @@
 - Stabilize live spectrogram brightness with a −4 dB reference floor during analysis. The final spectrogram and PNG export retain the existing track-maximum normalization.
 - Add a smooth 180 ms transition from the last live spectrogram frame to the completed image.
 - Add a “Remember” option for Frequency guides and Average mode. It is available while either option is enabled and turns itself off when both are disabled. Persist the choice between sessions and apply Average from the first preview frame.
-- Show a clear pressed appearance for active Frequency guides, Average and Remember toggles, without leaving keyboard-focus outlines on the buttons.
+- Show a clear pressed appearance for active Frequency guides, Average and Remember toggles; remove the theme-coloured focus border from shared toolbar buttons in Spectrogram Preview and Frequency Analysis.
 - Add a launcher-wide setting to show or hide hover tooltips, including in preview windows.
 - Release the wait cursor as soon as report verification finishes.
 - When changing the interface language, localize the Yes/No buttons in the “Restart now?” prompt to the newly selected language.
