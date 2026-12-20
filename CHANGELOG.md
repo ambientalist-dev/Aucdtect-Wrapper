@@ -6,7 +6,7 @@
 - Improve per-track progress reporting: quickly decoded formats such as FLAC and WAV use a 3–8% decode share, while APE, DSD and video containers retain 5–25%. Keep progress moving through auCDtect stereo retries and the Takc fallback, without moving the bar backwards.
 - Stabilize live spectrogram brightness with a −4 dB reference floor during analysis. The final spectrogram and PNG export retain the existing track-maximum normalization.
 - Add a smooth 180 ms transition from the last live spectrogram frame to the completed image.
-- Add a “Remember” option for Frequency guides and Average mode. Persist the choice between sessions and apply Average from the first preview frame.
+- Add a “Remember” option for Frequency guides and Average mode. It is available while either option is enabled and turns itself off when both are disabled. Persist the choice between sessions and apply Average from the first preview frame.
 - Show a clear pressed appearance for active Frequency guides, Average and Remember toggles, without leaving keyboard-focus outlines on the buttons.
 - Add a launcher-wide setting to show or hide hover tooltips, including in preview windows.
 - Release the wait cursor as soon as report verification finishes.
