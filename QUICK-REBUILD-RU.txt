@@ -64,7 +64,7 @@ ZIP: release\Aucdtect-Wrapper-0.7.5-win-x64-portable.zip
 
 Отдельный исходный/relink-архив FFmpeg n9.1 не включается в portable ZIP.
 Он публикуется отдельным asset GitHub Release: Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
-SHA-256: 51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e
+SHA-256: a82e126b135ead7ca6691e98fa499b39564012f3c53e6363fb95b2b11361882d
 См. docs\FFMPEG_LGPL_MATERIALS_RU.md.
 
 Перед запуском учтите, что сценарий удаляет и заново создаёт build_onedir,

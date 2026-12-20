@@ -108,10 +108,10 @@ aw_ffmpeg_5.sh, но используется более новая версия
 распространяется отдельно:
   Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
 SHA-256:
-  51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e
+  a82e126b135ead7ca6691e98fa499b39564012f3c53e6363fb95b2b11361882d
 
 Архив уже опубликован отдельным asset релиза v0.7.5:
   https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
-Не добавляйте архив размером около 65 MiB в Git и не помещайте его внутрь
+Не добавляйте архив размером около 44 MiB в Git и не помещайте его внутрь
 Portable ZIP или MSIX. Пакеты приложения содержат тексты лицензий LGPL
 и zlib в каталоге licenses/.

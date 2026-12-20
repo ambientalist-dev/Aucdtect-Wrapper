@@ -239,7 +239,7 @@ try {
         'FFmpeg LGPL and zlib license texts are included in the licenses directory.',
         'FFmpeg n9.1 source/relink materials are distributed separately as a GitHub Release asset:',
         'Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst',
-        'Source archive SHA-256: 51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e'
+        'Source archive SHA-256: a82e126b135ead7ca6691e98fa499b39564012f3c53e6363fb95b2b11361882d'
     )
     Set-Content -LiteralPath (Join-Path $releaseRoot 'BUILD-INFO.txt') -Value $buildInfo -Encoding UTF8
 

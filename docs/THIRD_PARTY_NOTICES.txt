@@ -31,7 +31,7 @@ The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does
    tools/ffmpeg-build/AW_FFmpeg_BUILD_INFO.txt and tools/ffmpeg-build/aw_ffmpeg_9_1.sh.
    Matching source/relink archive (separate GitHub Release asset):
    Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
-   SHA-256: 51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e
+   SHA-256: a82e126b135ead7ca6691e98fa499b39564012f3c53e6363fb95b2b11361882d
    The archive contains the exact FFmpeg n9.1 source snapshot, saved FFmpeg object files
    and static archives, generated configuration, zlib 1.4 source, MSYS2 zlib 1.4-2
    build materials, static libz.a and checksums. It does not contain the ffmpeg.exe

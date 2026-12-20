@@ -8,9 +8,9 @@
 
 SHA-256:
 
-`51d112458f9099a69670cd34bbf1c7bcc08fcbcf0b5414fad385a6676a04608e`
+`a82e126b135ead7ca6691e98fa499b39564012f3c53e6363fb95b2b11361882d`
 
-Размер загруженного архива: 67 762 637 байт (около 65 MiB). Распакованный комплект занимает около 223 MiB.
+Размер загруженного архива: 45 831 552 байт (около 44 MiB). Распакованный комплект занимает около 137 MiB.
 
 Контрольная сумма хранится в [`tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256`](../tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256).
 
