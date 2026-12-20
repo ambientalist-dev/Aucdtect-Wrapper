@@ -25,9 +25,11 @@ Aucdtect-Wrapper-0.7.5-win-x64-portable.zip и файл контрольной �
 - LICENSE, README.md, README_RU.md и docs\THIRD_PARTY_NOTICES.txt;
 - tools\ffmpeg-build\licenses\FFmpeg-COPYING.LGPLv2.1.txt и tools\ffmpeg-build\licenses\zlib-LICENSE.txt.
 
-Актуальный one-click build bundle из assets GitHub Release уже содержит все четыре
-внешних EXE в папке tools\. При сборке из чистого source-only git clone получите
-эти файлы отдельно и поместите их в tools\.
+Если сборка выполняется из чистого source-only git clone, скачайте Portable ZIP
+соответствующей версии из GitHub Releases и скопируйте из него каталог tools\
+в корень проекта. Не распаковывайте остальные файлы Portable ZIP поверх исходников.
+Можно также получить четыре оригинальных EXE отдельно; их SHA-256 должны совпадать
+с tools\TOOLS_SHA256.txt.
 
 Запуск
 ------

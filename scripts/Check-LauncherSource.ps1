@@ -167,6 +167,25 @@ if ($uiText -match 'L\("View spectrograms"\)' -or $previewText -match 'windowTit
 if ($uiText -notmatch 'L\("View spectrogram"\)' -or $previewText -notmatch 'windowTitle \?\? "View spectrogram"') {
     throw 'The singular View spectrogram key is not used by both command and window.'
 }
+
+# The final-frame overlay must begin fading immediately after FRAME, not after FRAME_EDGE.
+if ($previewText -notmatch 'private const int FinalCrossfadeMs = 180;' -or
+    $previewText -notmatch 'new QuadraticEase\s*\{\s*EasingMode = EasingMode\.EaseOut\s*\}') {
+    throw 'The final-frame crossfade duration or easing is not configured as expected.'
+}
+$holdFinalIndex = $previewText.IndexOf('HoldFinalCrossfade(previousLive);', [StringComparison]::Ordinal)
+$startFinalIndex = $previewText.IndexOf('StartFinalCrossfade();', [StringComparison]::Ordinal)
+$frameEdgeIndex = $previewText.IndexOf('private void ReadFrameEdge(', [StringComparison]::Ordinal)
+if ($holdFinalIndex -lt 0 -or $startFinalIndex -le $holdFinalIndex -or
+    $frameEdgeIndex -le $startFinalIndex) {
+    throw 'The final-frame crossfade is not started immediately after the final FRAME.'
+}
+$nextMethodIndex = $previewText.IndexOf('private void ', $frameEdgeIndex + 1, [StringComparison]::Ordinal)
+if ($nextMethodIndex -lt 0) { $nextMethodIndex = $previewText.Length }
+$frameEdgeMethod = $previewText.Substring($frameEdgeIndex, $nextMethodIndex - $frameEdgeIndex)
+if ($frameEdgeMethod -match 'StartFinalCrossfade\(\);') {
+    throw 'FRAME_EDGE must not be responsible for starting the final-frame crossfade.'
+}
 if ($localizationText -notmatch '(?m)^\s*"Info"\s*,' -or $uiText -match 'L\("Open-source license"\)' -or $mainWindowText -match 'L\("Open-source license"\)') {
     throw 'The More-menu Info label is missing or the obsolete Open-source license label is still referenced.'
 }

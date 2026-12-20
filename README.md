@@ -37,7 +37,7 @@ The Wrapper's GPL license applies to the first-party code in this repository. It
 
 ## External tools
 
-The source-only Git repository does not contain or track the four helper executables listed below. For a build from a clean `git clone`, place matching copies of all four files in `tools/`. The published Windows x64 Portable ZIP contains these executables in its own `tools/` directory; you can extract that directory into a source checkout. The Portable ZIP is an application package, not a source/build bundle:
+The source-only Git repository does not contain or track the four helper executables listed below. For a build from a clean `git clone`, place matching copies of all four files in `tools/`. The published Windows x64 Portable ZIP contains these executables in its own `tools/` directory; you can extract that directory into a source checkout. The Portable ZIP is an application package, not a source-code archive:
 
 | Tool | Purpose | Notes |
 |---|---|---|

@@ -168,11 +168,13 @@ namespace AWLauncherWpf
         private bool _finalFrameReceived;
         private bool _edgeReceived;
 
-        // Final-frame crossfade (visual only): a frozen copy of the last live image is held on
+        // Final-frame crossfade (visual only): a frozen copy of the last live image is put on
         // _finalCrossfadeImage above the image while the final FRAME goes into _bitmap
-        // underneath, and fades out once FRAME_EDGE has been written. The overlay is never
-        // part of _bitmap, so data, normalisation, PNG export and zoom are not affected.
-        private const int FinalCrossfadeMs = 300;
+        // underneath, and starts fading out at once. It does NOT wait for FRAME_EDGE (a
+        // separate Matplotlib render of the 1-px rim): the final image is already complete.
+        // The overlay is never part of _bitmap, so data, normalisation, PNG export and zoom
+        // are not affected.
+        private const int FinalCrossfadeMs = 180;
         private readonly Image _finalCrossfadeImage;
         private bool _finalCrossfadeHeld;
         private int _finalCrossfadeToken;
@@ -1330,7 +1332,7 @@ namespace AWLauncherWpf
             _finalCrossfadeHeld = true;
         }
 
-        // Called once FRAME_EDGE is in _bitmap: fade the held image out.
+        // Fade the held image out (called right after the final FRAME is in _bitmap).
         private void StartFinalCrossfade()
         {
             if (!_finalCrossfadeHeld) return;
@@ -1338,7 +1340,8 @@ namespace AWLauncherWpf
             int token = ++_finalCrossfadeToken;
             var animation = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(FinalCrossfadeMs))
             {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+                // Ease-out: the change starts at once and only the tail is slow.
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
                 FillBehavior = FillBehavior.Stop
             };
             animation.Completed += (s, e) =>
@@ -2284,6 +2287,8 @@ namespace AWLauncherWpf
                 _bitmap.WritePixels(new Int32Rect(_plotX, _plotY, width, _plotHeight),
                     bgra, width * 4, 0);
                 HoldFinalCrossfade(previousLive);
+                // Fade immediately: waiting for FRAME_EDGE would keep the old live image on screen.
+                StartFinalCrossfade();
                 if (!_fullResolutionViewPending)
                 {
                     ShowPreviewProgress(false, progress);
@@ -2379,7 +2384,6 @@ namespace AWLauncherWpf
                     payload, 4, leftOffset);
                 _bitmap.WritePixels(new Int32Rect(_plotX + _plotWidth, _plotY, 1, _plotHeight),
                     payload, 4, rightOffset);
-                StartFinalCrossfade();
                 if (_averageUpdatePending)
                 {
                     _averageUpdatePending = false;
