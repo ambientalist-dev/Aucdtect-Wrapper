@@ -396,8 +396,9 @@ _TAKC_MISSING_TASKS = set()
 # Non-fatal decode warnings for successfully converted source FLAC files.
 # The warning never changes the auCDtect verdict; it only qualifies its reliability.
 _DECODE_WARNINGS = {}
-# Information (not a warning) for a FLAC whose only FFmpeg diagnostics are the known
-# trailing-ID3v1 ones; see _flac_decode_diagnosis(). task_id -> report text.
+# Information (not a warning) for a FLAC with one of the narrowly validated benign
+# FFmpeg diagnostics (trailing ID3v1 or an empty-MIME PICTURE block); see
+# _flac_decode_diagnosis(). task_id -> report text.
 _DECODE_INFO = {}
 _SOURCE_INFO_WARNINGS = set()
 _HASH_WARNINGS = set()
@@ -489,20 +490,27 @@ def _normalized_ffmpeg_lines(stderr_text: str) -> list:
 def _flac_decode_diagnosis(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tuple[list, bool, str]:
     """Return (decode warning reasons, source metadata problem, information text).
 
-    This deliberately runs only for FLAC. FFmpeg is invoked with -loglevel error,
-    so any stderr line on an otherwise successful conversion is worth surfacing.
-    Independently, the decoded WAV frame count is checked against FLAC STREAMINFO
-    as exposed by libsndfile. An unreadable/incomplete STREAMINFO is reported as a
-    separate source-info warning, not mislabeled as a decode warning.
+    This check runs only for FLAC. FFmpeg is invoked with -loglevel error, so
+    stderr from an otherwise successful conversion is normally worth surfacing.
+    The decoded WAV frame count is also checked against FLAC STREAMINFO as
+    exposed by libsndfile. Unreadable or incomplete source metadata is reported
+    separately from a decode warning.
 
-    Three outcomes for FFmpeg's stderr: empty (nothing to report), exactly the known
-    trailing-ID3v1 diagnostics (information, no warning) or anything else (warning, as
-    before). The information case needs ALL of: an ID3v1 tag at the very end of the file that directly
-    follows a complete CRC-verified FLAC frame (foreign bytes in between rule it out; the CRC work is capped, see _FLAC_CRC_BUDGET), exactly the
-    known stderr lines, a readable STREAMINFO with a known sample count, and a
-    decoded frame count within _DECODE_FRAME_TOLERANCE of it. Any other combination, an
-    unknown line or a CRC-style message included, keeps the warning.
-    """
+    There are three outcomes for FFmpeg's stderr: empty (nothing to report), one
+    of the two narrowly validated benign cases (information, no decode warning),
+    or anything else (warning, as before).
+
+    The trailing-ID3v1 case requires the tag at the very end of the file, directly
+    after a complete CRC-verified FLAC frame, the exact known stderr lines, and
+    a readable STREAMINFO with a known sample count. The missing-MIME PICTURE
+    case requires exactly the known picture diagnostic and a structurally
+    complete PICTURE block with an empty MIME field and non-empty image data.
+    Both cases also require the converted frame count to match the expected
+    STREAMINFO count within _DECODE_FRAME_TOLERANCE, with no source metadata
+    problem. Foreign trailing bytes, unknown or additional diagnostics, a CRC
+    error, malformed picture metadata, or a frame-count mismatch keep the
+    warning. The trailing-ID3v1 CRC inspection is bounded by _FLAC_CRC_BUDGET.
+    """"""
     reasons = []
     source_info_problem = False
     stderr_lines = _normalized_ffmpeg_lines(ffmpeg_stderr)
