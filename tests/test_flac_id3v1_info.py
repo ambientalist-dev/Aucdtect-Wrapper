@@ -221,14 +221,15 @@ def part1(aw, root: pathlib.Path) -> None:
     # --- bounded CRC work for trailing-tag diagnostics ---
     import time
     rng = np.random.default_rng(7)
-    original_crc16 = aw._crc16_flac
+    flac_helpers = sys.modules["aw_flac"]
+    original_crc16 = flac_helpers._crc16_flac
     counter = {"bytes": 0, "calls": 0}
 
     def counting_crc16(data):
         counter["bytes"] += len(data); counter["calls"] += 1
         return original_crc16(data)
 
-    aw._crc16_flac = counting_crc16
+    flac_helpers._crc16_flac = counting_crc16
     try:
         for seconds in (5, 15, 30):
             frames = seconds * RATE
@@ -244,7 +245,7 @@ def part1(aw, root: pathlib.Path) -> None:
                 elapsed = time.perf_counter() - started
                 check(f"17 {seconds}s random-PCM FLAC + {label}: CRC-16 work capped ({counter['bytes']} bytes, "
                       f"{counter['calls']} calls, {elapsed:.2f}s)",
-                      counter["bytes"] <= aw._FLAC_CRC_BUDGET and elapsed < 1.0, f"{counter}")
+                      counter["bytes"] <= flac_helpers._FLAC_CRC_BUDGET and elapsed < 1.0, f"{counter}")
                 if expect is False:
                     check(f"17b {seconds}s random-PCM FLAC + junk160: not recognised", result is False)
                 else:
@@ -258,9 +259,9 @@ def part1(aw, root: pathlib.Path) -> None:
         result = aw._id3v1_follows_last_flac_frame(adversarial)
         elapsed = time.perf_counter() - started
         check(f"17d adversarial header-like junk: WARNING within the cap ({counter['bytes']} bytes, {elapsed:.2f}s)",
-              result is False and counter["bytes"] <= aw._FLAC_CRC_BUDGET and elapsed < 1.0, f"{counter}")
+              result is False and counter["bytes"] <= flac_helpers._FLAC_CRC_BUDGET and elapsed < 1.0, f"{counter}")
     finally:
-        aw._crc16_flac = original_crc16
+        flac_helpers._crc16_flac = original_crc16
 
     info_body = info or aw._FLAC_TRAILING_ID3V1_INFO
     rows = aw._wrap_track_message(info_body, aw.MSG_INFO)

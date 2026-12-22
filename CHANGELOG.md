@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Treat FFmpeg's missing-MIME diagnostic for a structurally valid FLAC PICTURE block as informational when the decoded audio frame count matches STREAMINFO. Keep it as a warning if other diagnostics are present or the frame count does not match.
+- Split FLAC checks, text layout and auCDtect output parsing into sibling Python modules; extend regression coverage and release-build syntax checks for the extracted modules.
+
 ## 0.7.5
 
 - Bundle the original, unmodified TAK 2.3.3 `Takc.exe` as a separate third-party component in portable and MSIX packages, under the author's written permission. Verify its SHA-256 during the build; use it automatically only when FFmpeg cannot decode a TAK variant. Remove the user-selectable decoder path from launcher settings.

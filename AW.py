@@ -229,8 +229,6 @@ def _setup_matplotlib_config_dir() -> None:
 # Sibling modules are found even when AW.py is loaded by file path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from aw_flac import (
-    _FLAC_CRC_BUDGET,
-    _crc16_flac,
     _has_flac_picture_without_mime,
     _id3v1_follows_last_flac_frame,
 )

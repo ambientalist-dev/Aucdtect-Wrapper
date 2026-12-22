@@ -109,9 +109,10 @@ For an already prepared checkout, `Build-Quick-Release.cmd` rebuilds both `AW.ex
 Install the base Python dependencies and make FFmpeg/FFprobe available on `PATH` or in `tools/`. Then run:
 
 ```powershell
-python -c "import pathlib, py_compile; py_compile.compile('AW.py', doraise=True); [py_compile.compile(str(p), doraise=True) for p in pathlib.Path('tests').glob('*.py')]"
+python -c "import pathlib, py_compile; [py_compile.compile(str(p), doraise=True) for p in [pathlib.Path('AW.py'), *pathlib.Path('.').glob('aw_*.py'), *pathlib.Path('tests').glob('*.py')]]"
 python tests/test_fa_abandoned_replan.py
 python tests/test_flac_id3v1_info.py
+python tests/test_flac_picture_mime_info.py
 python tests/test_report_info_contract.py
 python tests/test_mapping_fallback.py
 python tests/test_takc_resolution.py
@@ -134,6 +135,7 @@ The source repository keeps external executables and the 44 MiB FFmpeg source/re
 ## Repository contents
 
 - `AW.py` — analyzer and command-line interface
+- `aw_flac.py`, `aw_textlayout.py`, `aw_aucdtect_output.py` — extracted Python helper modules
 - `AWLauncher/` — WPF launcher source
 - `AWLauncher.Package/` — MSIX packaging project and readiness checks
 - `tests/` — regression tests

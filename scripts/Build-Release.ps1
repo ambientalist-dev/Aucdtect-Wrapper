@@ -185,11 +185,13 @@ try {
     Assert-File -Path $launcherExe -Description 'собранный AWLauncher.exe'
 
     Write-Step '5/8 — Регрессионные тесты Python'
-    Invoke-Checked -FilePath $pythonExe -Arguments @('-m', 'py_compile', 'AW.py') -Step 'Синтаксическая проверка AW.py'
+    $compilePython = "import pathlib, py_compile; [py_compile.compile(str(p), doraise=True) for p in [pathlib.Path('AW.py'), *pathlib.Path('.').glob('aw_*.py'), *pathlib.Path('tests').glob('*.py')]]"
+    Invoke-Checked -FilePath $pythonExe -Arguments @('-c', $compilePython) -Step 'Синтаксическая проверка Python-модулей и тестов'
     $tests = @(
         'tests\test_fa_abandoned_replan.py',
         'tests\test_mapping_fallback.py',
         'tests\test_flac_id3v1_info.py',
+        'tests\test_flac_picture_mime_info.py',
         'tests\test_report_info_contract.py',
         'tests\test_takc_resolution.py',
         'tests\test_preview_live_reference.py',

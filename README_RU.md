@@ -53,7 +53,7 @@ Portable-версия использует `onedir` и штатный предв
 
 Для сборки в один клик скачайте ZIP исходников через GitHub → Code → Download ZIP или выполните `git clone` и распакуйте проект в `C:\src\Aucdtect-Wrapper`. Установите Python 3.13 x64 и .NET desktop build tools с .NET Framework 4.7.2 Targeting Pack. Подготовьте каталог `tools\` по инструкции из раздела «Внешние программы» и `tools/README.md`. Не распаковывайте остальные файлы Portable ZIP поверх исходников. Запустите `Build-Release.cmd`: скрипт сверит SHA-256 всех четырёх файлов с `tools\TOOLS_SHA256.txt`, проверит исходники, зависимости и тесты, соберёт оба EXE и сформирует portable-папку и ZIP для GitHub Release.
 
-Полная структура исходников находится в репозитории — извлекать вложенный архив и накладывать патч не требуется. Чистый source-only `git clone` не содержит внешних EXE: при сборке из него скопируйте каталог `tools\` из Portable ZIP нужной версии либо получите все четыре оригинальных файла отдельно. SHA-256 оригинального `Takc.exe` закреплён в манифесте.
+Полная структура исходников находится в репозитории — извлекать вложенный архив и накладывать патч не требуется. Вспомогательные модули `aw_flac.py`, `aw_textlayout.py` и `aw_aucdtect_output.py` находятся рядом с `AW.py` и нужны для запуска и сборки из исходников. Чистый source-only `git clone` не содержит внешних EXE: при сборке из него скопируйте каталог `tools\` из Portable ZIP нужной версии либо получите все четыре оригинальных файла отдельно. SHA-256 оригинального `Takc.exe` закреплён в манифесте.
 
 - [Сборка в один клик](Build-Release.cmd)
 - [Инструкция Windows-сборки](docs/BUILD_WINDOWS_RU.txt)
@@ -70,9 +70,10 @@ Portable-версия использует `onedir` и штатный предв
 Установите зависимости и обеспечьте доступность FFmpeg/FFprobe через `PATH` либо `tools\`. Затем выполните:
 
 ```powershell
-python -c "import pathlib, py_compile; py_compile.compile('AW.py', doraise=True); [py_compile.compile(str(p), doraise=True) for p in pathlib.Path('tests').glob('*.py')]"
+python -c "import pathlib, py_compile; [py_compile.compile(str(p), doraise=True) for p in [pathlib.Path('AW.py'), *pathlib.Path('.').glob('aw_*.py'), *pathlib.Path('tests').glob('*.py')]]"
 python tests/test_fa_abandoned_replan.py
 python tests/test_flac_id3v1_info.py
+python tests/test_flac_picture_mime_info.py
 python tests/test_report_info_contract.py
 python tests/test_mapping_fallback.py
 python tests/test_takc_resolution.py
