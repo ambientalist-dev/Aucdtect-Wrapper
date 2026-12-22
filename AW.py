@@ -510,7 +510,7 @@ def _flac_decode_diagnosis(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tup
     problem. Foreign trailing bytes, unknown or additional diagnostics, a CRC
     error, malformed picture metadata, or a frame-count mismatch keep the
     warning. The trailing-ID3v1 CRC inspection is bounded by _FLAC_CRC_BUDGET.
-    """"""
+    """
     reasons = []
     source_info_problem = False
     stderr_lines = _normalized_ffmpeg_lines(ffmpeg_stderr)
