@@ -286,6 +286,10 @@ def part2(root: pathlib.Path) -> None:
     pkg = root / "pkg"
     pkg.mkdir(parents=True)
     shutil.copy2(PACKAGE_ROOT / "AW.py", pkg / "AW.py")
+    for module in PACKAGE_ROOT.glob("aw_*.py"):
+        shutil.copy2(module, pkg / module.name)
+    for module in PACKAGE_ROOT.glob("aw_*.py"):
+        shutil.copy2(module, pkg / module.name)
     aw = load_aw(pkg / "AW.py")
     # Keep Chocolatey shims at their original paths.
     # Copying or symlinking them breaks their companion metadata.

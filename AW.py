@@ -226,6 +226,28 @@ def _setup_matplotlib_config_dir() -> None:
         pass
 
 
+# Sibling modules are found even when AW.py is loaded by file path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from aw_flac import (
+    _FLAC_CRC_BUDGET,
+    _crc16_flac,
+    _has_flac_picture_without_mime,
+    _id3v1_follows_last_flac_frame,
+)
+from aw_textlayout import (
+    _truncate_visible,
+    pad_unicode,
+    split_folder_name,
+    visible_width,
+    wrap_delimited,
+    _WCWIDTH_AVAILABLE,
+    wcswidth,
+)
+from aw_aucdtect_output import (
+    _clean_aucdtect_output,
+    _parse_aucdtect_output,
+)
+
 import numpy as np
 import soundfile as sf
 
@@ -441,6 +463,18 @@ _FLAC_TRAILING_ID3V1_INFO = (
     "statement about the integrity of the audio."
 )
 
+# FFmpeg emits this diagnostic when a FLAC PICTURE block has an empty MIME field.
+# Treat it as informational only when the source metadata confirms that exact defect
+# and the converted audio frame count matches STREAMINFO.
+_FLAC_PICTURE_MISSING_MIME_RE = re.compile(
+    r"^\[(?:in#\d+(?::\d+)?|flac)\]\s+Could not read mimetype from an attached picture[.;]?$",
+    re.IGNORECASE,
+)
+_FLAC_PICTURE_MISSING_MIME_INFO = (
+    "FLAC contains an attached picture with an empty MIME type. "
+    "FFmpeg skipped the picture; audio decoding completed successfully."
+)
+
 
 def _normalized_ffmpeg_lines(stderr_text: str) -> list:
     """All non-empty stderr lines, stripped, with unstable object addresses removed."""
@@ -452,118 +486,6 @@ def _normalized_ffmpeg_lines(stderr_text: str) -> list:
     return lines
 
 
-# CRC work is capped: only the last _FLAC_CRC_BUDGET bytes before the tag are examined, and the total
-# number of bytes fed to CRC-16 over all candidate frame starts may not exceed that either. A frame
-# larger than this (extreme multichannel hi-res) or too many false candidates give "unproven" = WARNING.
-_FLAC_CRC_BUDGET = 256 * 1024
-
-
-def _crc8_flac(data: bytes) -> int:
-    crc = 0
-    for byte in data:
-        crc ^= byte
-        for _ in range(8):
-            crc = ((crc << 1) ^ 0x07) & 0xFF if crc & 0x80 else (crc << 1) & 0xFF
-    return crc
-
-
-_CRC16_FLAC_TABLE = []
-for _i in range(256):
-    _c = _i << 8
-    for _ in range(8):
-        _c = ((_c << 1) ^ 0x8005) & 0xFFFF if _c & 0x8000 else (_c << 1) & 0xFFFF
-    _CRC16_FLAC_TABLE.append(_c)
-
-
-def _crc16_flac(data: bytes) -> int:
-    crc = 0
-    table = _CRC16_FLAC_TABLE
-    for byte in data:
-        crc = ((crc << 8) & 0xFFFF) ^ table[(crc >> 8) ^ byte]
-    return crc
-
-
-def _flac_frame_header_length(buf: bytes, pos: int) -> int:
-    """Length in bytes of a CRC-8-valid FLAC frame header starting at buf[pos], else 0."""
-    try:
-        if buf[pos] != 0xFF or (buf[pos + 1] & 0xFE) != 0xF8:
-            return 0
-        block_code = buf[pos + 2] >> 4
-        rate_code = buf[pos + 2] & 0x0F
-        if block_code == 0 or rate_code == 15 or (buf[pos + 3] & 0x01):
-            return 0
-        lead = buf[pos + 4]
-        if lead < 0x80:
-            number_len = 1
-        elif 0xC0 <= lead < 0xFE:
-            number_len = 2 + (lead >= 0xE0) + (lead >= 0xF0) + (lead >= 0xF8) + (lead >= 0xFC)
-        elif lead == 0xFE:
-            number_len = 7
-        else:
-            return 0
-        length = 4 + number_len
-        length += 1 if block_code == 6 else 2 if block_code == 7 else 0
-        length += 1 if rate_code == 12 else 2 if rate_code in (13, 14) else 0
-        if _crc8_flac(buf[pos:pos + length]) != buf[pos + length]:
-            return 0
-        return length + 1
-    except IndexError:
-        return 0
-
-
-def _id3v1_follows_last_flac_frame(path: Path) -> bool:
-    """True only when the file ends with a 128-byte ID3v1 tag ("TAG") and the bytes right before
-    it end with a complete FLAC frame.
-
-    "Complete frame" means: some earlier position holds a frame header with a valid CRC-8 and the
-    CRC-16 over everything from that header up to the last two bytes before the tag equals those two
-    bytes. Garbage between the last audio frame and the tag fails this (a random block cannot carry
-    both CRCs; zero padding is rejected separately, see below), so FFmpeg's sync error is then not attributable to the tag alone. Only this one
-    confirmed layout is recognised; ID3v2 and other trailers are not.
-    """
-    try:
-        with open(path, "rb") as handle:
-            handle.seek(0, os.SEEK_END)
-            size = handle.tell()
-            if size < 128 + 12:
-                return False
-            tag_start = size - 128
-            handle.seek(tag_start)
-            if handle.read(3) != b"TAG":
-                return False
-            start = max(0, tag_start - _FLAC_CRC_BUDGET)
-            handle.seek(start)
-            buf = handle.read(tag_start - start)
-    except OSError:
-        return False
-    end = len(buf)
-    if end < 12:
-        return False
-    if buf[end - 1] == 0:
-        # FLAC's CRC-16 starts at 0 and has no final XOR, so zero bytes appended after a complete
-        # frame still verify (a frame plus zero padding looks like a frame). A last byte of 0x00 is
-        # therefore ambiguous: it is either zero padding or a frame whose CRC ends in 0x00 (1 in
-        # 256). Treat it as unproven; the result is the conservative warning.
-        return False
-    stored_crc = (buf[end - 2] << 8) | buf[end - 1]
-    budget = _FLAC_CRC_BUDGET
-    pos = buf.rfind(b"\xff", 0, end - 8)
-    while pos != -1:
-        header_len = _flac_frame_header_length(buf, pos)
-        if header_len and pos + header_len + 2 <= end:
-            cost = end - 2 - pos
-            if cost > budget:
-                return False  # would exceed the CRC work cap: unproven, keep the warning
-            budget -= cost
-            if _crc16_flac(buf[pos:end - 2]) == stored_crc:
-                return True
-        pos = buf.rfind(b"\xff", 0, pos)
-    return False
-
-
-def _has_trailing_id3v1(path: Path) -> bool:
-    """Kept for compatibility: see _id3v1_follows_last_flac_frame()."""
-    return _id3v1_follows_last_flac_frame(path)
 
 
 def _flac_decode_diagnosis(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tuple[list, bool, str]:
@@ -626,7 +548,14 @@ def _flac_decode_diagnosis(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tup
 
     info = ""
     if stderr_lines:
-        if (tuple(stderr_lines) == _FFMPEG_TRAILING_ID3V1_STDERR
+        picture_mime_only = (
+            len(stderr_lines) == 1
+            and _FLAC_PICTURE_MISSING_MIME_RE.fullmatch(stderr_lines[0]) is not None
+        )
+        if (picture_mime_only and frames_match and not source_info_problem
+                and _has_flac_picture_without_mime(src)):
+            info = _FLAC_PICTURE_MISSING_MIME_INFO
+        elif (tuple(stderr_lines) == _FFMPEG_TRAILING_ID3V1_STDERR
                 and frames_match and not source_info_problem
                 and _id3v1_follows_last_flac_frame(src)):
             info = _FLAC_TRAILING_ID3V1_INFO
@@ -1733,103 +1662,6 @@ def sort_source_types(detected: dict) -> list:
 # Text formatting utilities
 # ------------------------------------------------------------------
 
-try:
-    from wcwidth import wcswidth
-    _WCWIDTH_AVAILABLE = True
-except Exception:
-    _WCWIDTH_AVAILABLE = False
-    logger.warning(
-        "wcwidth is not available; using the approximate Unicode-width "
-        "fallback. Report alignment and the canonical SHA-256 may differ "
-        "from a pinned wcwidth==0.9.5 build."
-    )
-
-_ANSI_RE = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
-
-def _strip_ansi(s: str) -> str:
-    return _ANSI_RE.sub('', s or '')
-
-def visible_width(s: str) -> int:
-    if not s:
-        return 0
-    s = unicodedata.normalize("NFC", _strip_ansi(s))
-
-    if _WCWIDTH_AVAILABLE:
-        w = wcswidth(s)
-        return w if w >= 0 else len(s)
-
-    # Approximation of wcwidth, not a replacement; emergency path only.
-    # The pinned wcwidth build performs contextual grapheme-width handling
-    # that cannot be reproduced by this per-codepoint fallback.
-    total = 0
-    for ch in s:
-        if unicodedata.category(ch) in ("Mn", "Me", "Cf"):
-            continue
-        total += 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
-    return total
-
-def pad_unicode(s: str, width: int) -> str:
-    if s is None:
-        s = ""
-    s = unicodedata.normalize("NFC", s)
-    cur = visible_width(s)
-    if cur >= width:
-        return s
-    return s + (" " * (width - cur))
-
-
-def _truncate_visible(s: str, width: int, suffix: str = "...") -> str:
-    """Truncate a string to a terminal display width without overrunning it."""
-    s = unicodedata.normalize("NFC", s or "")
-    if width <= 0:
-        return ""
-    if visible_width(s) <= width:
-        return s
-
-    suffix_width = visible_width(suffix)
-    if suffix_width > width:
-        suffix = ""
-        suffix_width = 0
-
-    limit = width - suffix_width
-    pieces = []
-    used = 0
-    for char in s:
-        char_width = visible_width(char)
-        if char_width < 0:
-            char_width = len(char)
-        if used + char_width > limit:
-            break
-        pieces.append(char)
-        used += char_width
-    return "".join(pieces) + suffix
-
-def wrap_delimited(text: str, delimiter: str = " | ", max_len: int = 110) -> list:
-    """Greedily pack delimiter-separated parts into lines <= max_len.
-
-    Used to wrap the "Source" field in the report header across
-    multiple lines when it's too long for one.
-    """
-    if not text:
-        return []
-
-    parts = text.split(delimiter)
-    lines = []
-    current = ""
-    for part in parts:
-        candidate = part if not current else current + delimiter + part
-        if len(candidate) <= max_len:
-            current = candidate
-        else:
-            # Flush `current` only if it has content.
-            if current:
-                lines.append(current)
-            current = part
-    if current:
-        lines.append(current)
-    return lines
-
-
 # ------------------------------------------------------------------
 # Subprocess helpers and Windows path fallbacks
 # ------------------------------------------------------------------
@@ -2670,9 +2502,6 @@ def get_audio_format_for_resample_check(path: Path):
 # auCDtect runner and output parser
 # ------------------------------------------------------------------
 
-def _extract_nums(s: str):
-    return re.findall(r'(\d+(?:\.\d+)?)', s)
-
 
 _AUCDTECT_PROGRESS_RE = re.compile(r'data\s+analysis\s*:\s*\[\s*(\d{1,3})\s*%\s*\]', re.IGNORECASE)
 
@@ -2692,71 +2521,7 @@ def _resolve_aucdtect_cmd_variants(cmd_list):
             pass
 
 
-def _parse_aucdtect_output(text: str):
-    """Parse auCDtect text using the wrapper's existing verdict rules.
-
-    Returns ("CDDA"|"MPEG"|"UNKNOWN", confidence). The last line containing
-    either verdict token wins, and its last numeric value is the confidence.
-    """
-    txt = (text or "").lower()
-    label = None
-    confidence = 0.0
-    confidence_found = False
-    for line in txt.splitlines():
-        line_text = line.strip()
-        hit = None
-        if "cdda" in line_text:
-            hit = "CDDA"
-        if "mpeg" in line_text:
-            hit = "MPEG"
-        if hit is None:
-            continue
-        numbers = _extract_nums(line_text)
-        label = hit
-        if numbers:
-            confidence = float(numbers[-1])
-            confidence_found = True
-        else:
-            confidence, confidence_found = 0.0, False
-
-    if label is None or not confidence_found:
-        return "UNKNOWN", 0.0
-    return label, min(100.0, max(0.0, confidence))
-
-
 _AUCDTECT_RAW_LOG_MAX_CHARS = 4000
-_AUCDTECT_LOG_PROGRESS_RE = re.compile(
-    r"data\s+analysis\s*:\s*\[\s*\d{1,3}\s*%\s*\]?", re.IGNORECASE
-)
-_AUCDTECT_LOG_STANDALONE_PROGRESS_RE = re.compile(
-    r"^\s*\[\s*\d{1,3}\s*%\s*\]\s*$"
-)
-
-
-def _clean_aucdtect_output(raw_text: str) -> str:
-    """Remove repetitive auCDtect progress counters from diagnostic output.
-
-    Some auCDtect builds write progress with carriage returns rather than
-    newlines. Normalize those first so progress updates cannot crowd out the
-    useful final diagnostic when the log is capped.
-    """
-    text = (raw_text or "").replace("\r\n", "\n").replace("\r", "\n")
-    text = _AUCDTECT_LOG_PROGRESS_RE.sub("", text)
-
-    cleaned = []
-    for line in text.splitlines():
-        if _AUCDTECT_LOG_STANDALONE_PROGRESS_RE.match(line):
-            continue
-        if line.strip() == "]":
-            continue
-        line = line.rstrip()
-        if not line.strip():
-            if cleaned and cleaned[-1] != "":
-                cleaned.append("")
-            continue
-        cleaned.append(line)
-
-    return "\n".join(cleaned).strip()
 
 
 def _log_aucdtect_raw(reason: str, source_path: Path, rc, raw_text: str) -> None:
@@ -7078,233 +6843,6 @@ def export_sc_spectrogram(
 # Folder name wrapping (shared by the TXT and HTML headers)
 # ------------------------------------------------------------------
 
-FOLDER_MAX_LINE = 80
-
-
-def _split_folder_name_primary(folder_name: str):
-    """Primary two-line split (spaces only). Returns [part1, part2] or None."""
-    MAX_FOLDER_LINE = FOLDER_MAX_LINE
-    MIN_SECOND_PART = 15
-    MIN_AMPERSAND_FIRST_PART = 35
-    MIN_DASH_FIRST_PART = 20
-    AMPERSAND_BONUS = 12
-    COMMA_BONUS = 6
-    SECOND_LINE_IMBALANCE_PENALTY = 8
-    MAX_UNUSUAL_UNICODE_RATIO = 0.20
-
-    unusual_unicode_count = sum(
-        1
-        for char in folder_name
-        if not (
-            char.isalnum()
-            or char.isspace()
-            or char in ".,&'’()-+_!?"
-        )
-    )
-
-    unusual_unicode_ratio = (
-        unusual_unicode_count / len(folder_name)
-        if folder_name
-        else 0
-    )
-
-    if not (
-        len(folder_name) > MAX_FOLDER_LINE
-        and unusual_unicode_ratio <= MAX_UNUSUAL_UNICODE_RATIO
-    ):
-        return None
-
-    candidates = []
-
-    for split_pos, char in enumerate(folder_name):
-        if char != " ":
-            continue
-
-        part1 = folder_name[:split_pos].rstrip()
-        part2 = folder_name[split_pos + 1:].lstrip()
-
-        if not part1 or not part2:
-            continue
-
-        if len(part1) > MAX_FOLDER_LINE or len(part2) > MAX_FOLDER_LINE:
-            continue
-
-        if len(part2) < MIN_SECOND_PART:
-            continue
-
-        ends_with_dash = part1.endswith("-")
-        if ends_with_dash and len(part1) < MIN_DASH_FIRST_PART:
-            continue
-
-        starts_with_amp = part2.startswith("&")
-        if starts_with_amp and len(part1) < MIN_AMPERSAND_FIRST_PART:
-            continue
-
-        score = abs(len(part1) - len(part2))
-
-        if len(part2) > len(part1):
-            score += SECOND_LINE_IMBALANCE_PENALTY
-
-        if starts_with_amp:
-            score -= AMPERSAND_BONUS
-
-        if part1.endswith(","):
-            score -= COMMA_BONUS
-
-        candidates.append((score, split_pos, part1, part2))
-
-    if not candidates:
-        return None
-    _, _, part1, part2 = min(candidates)
-    return [part1, part2]
-
-
-# Extra break points used only when the primary split found nothing: a space (dropped at the
-# break) or the position right after one of these characters (the character stays on line 1).
-_FOLDER_SOFT_BREAK_AFTER = "_,)]"
-_FOLDER_HYPHEN_BREAK_AFTER = "-"
-
-
-def _folder_break_points(text: str, allow_hyphen: bool):
-    """Yield (cut, resume): text[:cut] ends line 1, text[resume:] starts line 2."""
-    after = _FOLDER_SOFT_BREAK_AFTER + (_FOLDER_HYPHEN_BREAK_AFTER if allow_hyphen else "")
-    for i, ch in enumerate(text):
-        if ch == " ":
-            yield i, i + 1
-        elif ch in after and i + 1 < len(text) and text[i + 1] != " ":
-            yield i + 1, i + 1
-
-
-def _split_folder_name_extended(folder_name: str):
-    """Fallback two-line split with more break points and no unusual-symbol limit."""
-    MIN_PART_WIDTH = 8
-    for allow_hyphen in (False, True):
-        candidates = []
-        for cut, resume in _folder_break_points(folder_name, allow_hyphen):
-            part1 = folder_name[:cut].rstrip()
-            part2 = folder_name[resume:].lstrip()
-            if not part1 or not part2:
-                continue
-            w1, w2 = visible_width(part1), visible_width(part2)
-            if w1 > FOLDER_MAX_LINE or w2 > FOLDER_MAX_LINE:
-                continue
-            if w1 < MIN_PART_WIDTH or w2 < MIN_PART_WIDTH:
-                continue
-            score = abs(w1 - w2)
-            if w2 > w1:
-                score += 8
-            if part1.endswith(","):
-                score -= 6
-            # Avoid breaking inside an open bracket group such as "[FLAC 24bit | 96kHz]".
-            if sum(part1.count(c) for c in "[({") > sum(part1.count(c) for c in "])}"):
-                score += 30
-            candidates.append((score, cut, part1, part2))
-        if candidates:
-            _, _, part1, part2 = min(candidates)
-            return [part1, part2]
-    return None
-
-
-def _wrap_folder_name_by_width(text: str, width: int = FOLDER_MAX_LINE):
-    """Last resort: any number of lines, each at most `width` display columns.
-
-    Breaks at a space or after _ , ) ] - when one lies in the second half of the line;
-    otherwise cuts at a character boundary (never between a base character and its combining
-    marks). Nothing is dropped except the space at a break."""
-    lines = []
-    rest = text.strip()
-    while rest and visible_width(rest) > width:
-        used = 0
-        cut = 0
-        for k, ch in enumerate(rest):
-            cw = visible_width(ch)
-            if used + cw > width:
-                break
-            used += cw
-            cut = k + 1
-        if cut <= 0:
-            cut = 1
-        while cut < len(rest) and unicodedata.combining(rest[cut]):
-            cut += 1
-        best = None
-        for k in range(cut + 1):
-            if k >= len(rest):
-                break
-            ch = rest[k]
-            if ch == " " and k > 0:
-                best = (k, k + 1)
-            elif ch in "_,)]-" and k + 1 <= cut and k + 1 < len(rest) and rest[k + 1] != " ":
-                best = (k + 1, k + 1)
-        if best is not None and best[0] >= cut // 2:
-            line_end, resume = best
-        else:
-            line_end, resume = cut, cut
-        line = rest[:line_end].rstrip()
-        if not line:
-            line, resume = rest[:cut], cut
-        lines.append(line)
-        rest = rest[resume:].lstrip()
-    if rest:
-        lines.append(rest)
-    return lines
-
-
-_FOLDER_DASH_TOKENS = ("-", "\u2013", "\u2014")
-
-
-def _keep_dash_at_line_end_once(lines):
-    """A standalone dash ("Artist - Album") never starts a continuation line: it stays at the end
-    of the previous line, so the break falls after the dash, whichever level found it.
-    If the dash does not fit there, it goes down together with the last word of the previous line."""
-    out = list(lines)
-    for i in range(1, len(out)):
-        for dash in _FOLDER_DASH_TOKENS:
-            if not (out[i].startswith(dash + " ") and len(out[i]) > len(dash) + 1):
-                continue
-            rest = out[i][len(dash) + 1:].lstrip()
-            if not rest:
-                break
-            moved_prev = out[i - 1] + " " + dash
-            if visible_width(moved_prev) <= FOLDER_MAX_LINE:
-                out[i - 1], out[i] = moved_prev, rest
-            elif " " in out[i - 1].strip():
-                head, _, word = out[i - 1].rstrip().rpartition(" ")
-                pulled = word + " " + out[i]
-                if head.strip() and visible_width(pulled) <= FOLDER_MAX_LINE:
-                    out[i - 1], out[i] = head.rstrip(), pulled
-            break
-    return out
-
-
-def _keep_dash_at_line_end(lines):
-    # Repeated so that several dash tokens in a row ("A - - B") all end up on the upper line.
-    current = list(lines)
-    for _ in range(4):
-        updated = _keep_dash_at_line_end_once(current)
-        if updated == current:
-            break
-        current = updated
-    return current
-
-
-def split_folder_name(folder_name: str):
-    """Display lines for the Folder field of the log header (TXT and HTML share the result).
-
-    1. a space-only two-line split;
-    2. a two-line split with extra break points (_ , ) ] and, last, -);
-    3. width-based wrapping into as many lines as needed.
-    Afterwards a standalone dash is moved from the start of a line to the end of the previous one.
-    A name that fits FOLDER_MAX_LINE both in characters and in display columns stays on one line."""
-    if len(folder_name) <= FOLDER_MAX_LINE and visible_width(folder_name) <= FOLDER_MAX_LINE:
-        return [folder_name]
-    lines = (
-        _split_folder_name_primary(folder_name)
-        or _split_folder_name_extended(folder_name)
-        or _wrap_folder_name_by_width(folder_name)
-        or [folder_name]
-    )
-    return _keep_dash_at_line_end(lines)
-
 
 # ------------------------------------------------------------------
 # Report writer (HTML / TXT)
@@ -8753,27 +8291,36 @@ def _read_paths_file(path: str) -> list:
     return out
 
 
+def _build_arg_parser():
+    """Command line of a normal analysis run. Unknown options and bad values
+    are errors, so that a typo never silently changes what gets analyzed."""
+    import argparse
+
+    def count(value: str) -> int:
+        return max(0, int(value))
+
+    parser = argparse.ArgumentParser(prog="AW", allow_abbrev=False)
+    parser.add_argument("inputs", nargs="*", help="folders or audio files")
+    parser.add_argument("-a", "--spectro-all", action="store_true")
+    parser.add_argument("-s", "--spectro-only", action="store_true")
+    parser.add_argument("-c", "--aucdtect-only", action="store_true")
+    parser.add_argument("-p", "--protocol", action="store_true")
+    parser.add_argument("-n", "--no-files", action="store_true")
+    parser.add_argument("-v", "--verbose", "--debug", action="store_true")
+    parser.add_argument("--optimize-png", action="store_true")
+    parser.add_argument("-j", "--jobs", type=count, default=1, help="0 = all tracks at once")
+    parser.add_argument("--spectro-jobs", type=count, default=0)
+    parser.add_argument("--paths-file", action="append", default=[])
+    parser.add_argument("--report-theme", type=str.lower, choices=("dark", "light"), default="dark")
+    parser.add_argument("--log-format", type=str.lower, choices=("html", "txt"), default="html")
+    return parser
+
+
 # ------------------------------------------------------------------
 # Command-line entry point
 # ------------------------------------------------------------------
 
 if __name__ == "__main__":
-    # Every non-flag argument is an input: a folder or an individual audio
-    # file. Dropping several files on AW.exe makes Windows pass them all as
-    # separate arguments, so this has to be a list, not "last one wins".
-    input_args = []
-    spectro_all = False
-    spectro_only = False
-    aucdtect_only = False
-    no_files = False
-    protocol_on = False
-    jobs = 1
-    spectro_jobs = 0
-    verbose = False
-    optimize_png = False
-    report_theme = "dark"
-    log_format = "html"
-
     raw_args = sys.argv[1:]
 
     # Standalone binary preview mode is dispatched before all normal CLI parsing.
@@ -8793,68 +8340,22 @@ if __name__ == "__main__":
     if raw_args and raw_args[0] == "--encode-png":
         sys.exit(run_encode_png(raw_args[1:]))
 
-    i = 0
-    while i < len(raw_args):
-        arg = raw_args[i]
-        if arg == "--spectro-all" or arg == "-a":
-            spectro_all = True
-        elif arg == "--spectro-only" or arg == "-s":
-            spectro_only = True
-        elif arg == "--aucdtect-only" or arg == "-c":
-            aucdtect_only = True
-        elif arg == "--protocol" or arg == "-p":
-            protocol_on = True
-        elif arg == "--no-files" or arg == "-n":
-            no_files = True
-        elif arg in ("--verbose", "--debug", "-v"):
-            verbose = True
-        elif arg == "--optimize-png":
-            optimize_png = True
-        elif arg == "--log-format":
-            if i + 1 < len(raw_args):
-                log_format = "txt" if raw_args[i + 1].strip().lower() == "txt" else "html"
-                i += 1
-        elif arg.startswith("--log-format="):
-            log_format = "txt" if arg.split("=", 1)[1].strip().lower() == "txt" else "html"
-        elif arg == "--report-theme":
-            if i + 1 < len(raw_args):
-                report_theme = "light" if raw_args[i + 1].strip().lower() == "light" else "dark"
-                i += 1
-        elif arg.startswith("--report-theme="):
-            report_theme = "light" if arg.split("=", 1)[1].strip().lower() == "light" else "dark"
-        elif arg == "--paths-file":
-            if i + 1 < len(raw_args):
-                input_args.extend(_read_paths_file(raw_args[i + 1]))
-                i += 1
-        elif arg.startswith("--paths-file="):
-            input_args.extend(_read_paths_file(arg.split("=", 1)[1]))
-        elif arg in ("--jobs", "-j"):
-            if i + 1 < len(raw_args):
-                try:
-                    jobs = max(0, int(raw_args[i + 1]))
-                except ValueError:
-                    jobs = 1
-                i += 1
-        elif arg == "--spectro-jobs":
-            if i + 1 < len(raw_args):
-                try:
-                    spectro_jobs = max(0, int(raw_args[i + 1]))
-                except ValueError:
-                    spectro_jobs = 0
-                i += 1
-        elif arg.startswith("--spectro-jobs="):
-            try:
-                spectro_jobs = max(0, int(arg.split("=", 1)[1]))
-            except ValueError:
-                spectro_jobs = 0
-        elif arg.startswith("--jobs="):
-            try:
-                jobs = max(0, int(arg.split("=", 1)[1]))
-            except ValueError:
-                jobs = 1
-        elif not arg.startswith("-"):
-            input_args.append(arg)
-        i += 1
+    args = _build_arg_parser().parse_intermixed_args(raw_args)
+    input_args = []
+    for path_file in args.paths_file:
+        input_args.extend(_read_paths_file(path_file))
+    input_args.extend(args.inputs)
+    spectro_all = args.spectro_all
+    spectro_only = args.spectro_only
+    aucdtect_only = args.aucdtect_only
+    no_files = args.no_files
+    protocol_on = args.protocol
+    jobs = args.jobs
+    spectro_jobs = args.spectro_jobs
+    verbose = args.verbose
+    optimize_png = args.optimize_png
+    report_theme = args.report_theme
+    log_format = args.log_format
 
     if aucdtect_only and spectro_all:
         print("[warning] --aucdtect-only and --spectro-all are both set. "

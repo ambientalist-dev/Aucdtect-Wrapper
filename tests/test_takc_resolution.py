@@ -53,6 +53,8 @@ def make_package(root: pathlib.Path, name: str) -> pathlib.Path:
     pkg = root / name
     (pkg / "tools").mkdir(parents=True)
     shutil.copy2(AW_SOURCE, pkg / "AW.py")
+    for module in PACKAGE_ROOT.glob("aw_*.py"):
+        shutil.copy2(module, pkg / module.name)
     return pkg
 
 
