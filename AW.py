@@ -217,16 +217,18 @@ def _setup_matplotlib_config_dir() -> None:
 
 # Sibling modules are found even when AW.py is loaded by file path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import aw_spectrum as _aw_spectrum
 from aw_spectrum import (
     CLIP_DB_MIN,
     FFT_N,
     HOP,
-    PREVIEW_LIVE_REFERENCE_FLOOR,
-    PREVIEW_LIVE_REFERENCE_FLOOR_DB,
     SpectrogramAccumulator,
     _preview_db_to_indices,
     _preview_make_frame_pixels,
 )
+# Preserve these module-level aliases for callers importing AW.py in tests.
+PREVIEW_LIVE_REFERENCE_FLOOR = _aw_spectrum.PREVIEW_LIVE_REFERENCE_FLOOR
+PREVIEW_LIVE_REFERENCE_FLOOR_DB = _aw_spectrum.PREVIEW_LIVE_REFERENCE_FLOOR_DB
 from aw_preview_store import (
     SpectrogramPreviewStore,
 )
@@ -4384,18 +4386,17 @@ def _preview_render_full_resolution(
 
     fig = None
     db_matrix = None
-    db_owners = ()
     try:
         fig, canvas, ax, cax, _ = _create_spectrogram_canvas(scale=scale)
         canvas.draw()
         renderer = canvas.get_renderer()
         target_columns = max(1, int(round(ax.get_window_extent(renderer).width)))
-        db_matrix, db_owners = store.db_view(
+        db_matrix, _ = store.db_view(
             output_columns=target_columns,
             expected_total_columns=expected_total_columns,
             reduction=reduction,
         )
-        img, _cbar = _configure_spectrogram_plot(
+        _ = _configure_spectrogram_plot(
             fig, canvas, ax, cax, audio_path, view_info, db_matrix, CLIP_DB_MIN
         )
         crop = _spectrogram_crop_bbox(fig, canvas, ax, cax, audio_path, margin_scale=scale)
@@ -4412,7 +4413,8 @@ def _preview_render_full_resolution(
         except Exception:
             logger.debug("Ignored error in _preview_render_full_resolution", exc_info=True)
         fig = None
-        canvas = ax = cax = img = _cbar = crop = None
+        _ = None
+        canvas = ax = cax = crop = None
 
         bgra = np.ascontiguousarray(rgba[:, :, [2, 1, 0, 3]])
         rgba = None
@@ -4429,14 +4431,14 @@ def _preview_render_full_resolution(
         return prefix, bgra
     finally:
         db_matrix = None
-        db_owners = ()
         if fig is not None:
             try:
                 fig.clear()
             except Exception:
                 logger.debug("Ignored error in _preview_render_full_resolution", exc_info=True)
         # Drop every Matplotlib reference to the temporary view before returning.
-        img = _cbar = canvas = ax = cax = crop = None
+        _ = None
+        canvas = ax = cax = crop = None
         # The rendered view is an in-memory array; only the raw STFT cache remains
         # on disk and is removed when the preview closes.
         try:
@@ -5771,7 +5773,8 @@ def _warm_prime(light: bool) -> None:
     lazily. (Drawing a throw-away figure here was measured and gave nothing: the
     first request cost the same with and without it, so it is not done.)"""
     try:
-        from PIL import Image  # noqa: F401  (used by encode_png_bytes)
+        import importlib
+        importlib.import_module("PIL.Image")
     except Exception:
         logger.debug("Ignored error in _warm_prime", exc_info=True)
     try:
