@@ -4,6 +4,7 @@
 
 - Treat FFmpeg's missing-MIME diagnostic for a structurally valid FLAC PICTURE block as informational when the decoded audio frame count matches STREAMINFO. Keep it as a warning if other diagnostics are present or the frame count does not match.
 - Split FLAC checks, text layout and auCDtect output parsing into sibling Python modules; extend regression coverage and release-build syntax checks for the extracted modules.
+- Move spectrogram DSP, preview storage, report dates, Windows argument handling and stale-file cleanup into modules; log previously silent exceptions at debug level.
 
 ## 0.7.5
 

@@ -135,7 +135,7 @@ The source repository keeps external executables and the 44 MiB FFmpeg source/re
 ## Repository contents
 
 - `AW.py` — analyzer and command-line interface
-- `aw_flac.py`, `aw_textlayout.py`, `aw_aucdtect_output.py` — extracted Python helper modules
+- `aw_*.py` — helper modules extracted from the analyzer
 - `AWLauncher/` — WPF launcher source
 - `AWLauncher.Package/` — MSIX packaging project and readiness checks
 - `tests/` — regression tests

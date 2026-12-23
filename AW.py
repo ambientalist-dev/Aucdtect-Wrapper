@@ -71,17 +71,6 @@ from pathlib import Path
 # Matplotlib font cache and conditional import
 # ------------------------------------------------------------------
 
-def _aw_system_temp_dir() -> str:
-    """The real system temp folder. When the launcher redirects TEMP/TMP to a custom
-    folder it passes the original one in AW_SYSTEM_TEMP."""
-    base = os.environ.get("AW_SYSTEM_TEMP") or ""
-    try:
-        if base and os.path.isdir(base):
-            return base
-    except Exception:
-        pass
-    return tempfile.gettempdir()
-
 
 def _drop_matplotlib_hook_tmp_dir(previous: str) -> None:
     """Remove the empty tmpXXXXXXXX folder the PyInstaller matplotlib hook has
@@ -228,6 +217,33 @@ def _setup_matplotlib_config_dir() -> None:
 
 # Sibling modules are found even when AW.py is loaded by file path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from aw_spectrum import (
+    CLIP_DB_MIN,
+    FFT_N,
+    HOP,
+    PREVIEW_LIVE_REFERENCE_FLOOR,
+    PREVIEW_LIVE_REFERENCE_FLOOR_DB,
+    SpectrogramAccumulator,
+    _preview_db_to_indices,
+    _preview_make_frame_pixels,
+)
+from aw_preview_store import (
+    SpectrogramPreviewStore,
+)
+from aw_dates import (
+    _format_report_date,
+)
+from aw_winargs import (
+    _rewrite_path_args,
+    _split_windows_command_line,
+    _to_extended_windows_path,
+)
+from aw_cleanup import (
+    _aw_system_temp_dir,
+    cleanup_stale_mpl_dirs,
+    cleanup_stale_preview_stores,
+    cleanup_stale_temp_wavs,
+)
 from aw_flac import (
     _has_flac_picture_without_mime,
     _id3v1_follows_last_flac_frame,
@@ -289,41 +305,6 @@ else:
 # STFT helpers (NumPy replacement for librosa)
 # ------------------------------------------------------------------
 
-def _stft(y: np.ndarray, n_fft: int, hop_length: int, window: str = "hann", center: bool = False) -> np.ndarray:
-    y = np.asarray(y, dtype=np.float32)
-
-    if center:
-        pad = n_fft // 2
-        y = np.pad(y, (pad, pad), mode="reflect")
-
-    if window == "hann":
-
-        win = (0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(n_fft) / n_fft)).astype(np.float32)
-    else:
-        win = np.ones(n_fft, dtype=np.float32)
-
-    n_frames = 1 + (len(y) - n_fft) // hop_length
-    if n_frames < 1:
-        y = np.pad(y, (0, n_fft - len(y)))
-        n_frames = 1
-
-    shape = (n_fft, n_frames)
-    strides = (y.strides[0], y.strides[0] * hop_length)
-    frames = np.lib.stride_tricks.as_strided(y, shape=shape, strides=strides, writeable=False)
-
-    return np.fft.rfft(frames * win[:, None], axis=0)
-
-def _amplitude_to_db(S: np.ndarray, ref=1.0, amin: float = 1e-5, top_db: float = 80.0) -> np.ndarray:
-    magnitude = np.abs(S)
-    ref_value = np.abs(ref(magnitude)) if callable(ref) else np.abs(ref)
-
-    log_spec = 20.0 * np.log10(np.maximum(amin, magnitude))
-    log_spec -= 20.0 * np.log10(np.maximum(amin, ref_value))
-
-    if top_db is not None:
-        log_spec = np.maximum(log_spec, log_spec.max() - top_db)
-
-    return log_spec
 
 import sys, io
 try:
@@ -483,8 +464,6 @@ def _normalized_ffmpeg_lines(stderr_text: str) -> list:
         if line:
             lines.append(re.sub(r"\s@\s(?:0x)?[0-9a-fA-F]{6,}", "", line))
     return lines
-
-
 
 
 def _flac_decode_diagnosis(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tuple[list, bool, str]:
@@ -837,108 +816,6 @@ def _estimate_temp_wav_bytes(src: Path, duration_s: float) -> int:
         return 0
 
 
-def _pid_alive(pid: int) -> bool:
-    """True if a process with this PID is running (or cannot be told apart)."""
-    if pid == os.getpid():
-        return True
-    try:
-        if sys.platform == "win32":
-            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-            k32.OpenProcess.restype = ctypes.c_void_p
-            k32.OpenProcess.argtypes = [ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
-            k32.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
-            k32.CloseHandle.argtypes = [ctypes.c_void_p]
-            handle = k32.OpenProcess(0x1000, 0, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
-            if not handle:
-                # ERROR_ACCESS_DENIED: the process exists, we just may not open it.
-                return ctypes.get_last_error() == 5
-            code = ctypes.c_ulong(0)
-            ok = k32.GetExitCodeProcess(handle, ctypes.byref(code))
-            k32.CloseHandle(handle)
-            return (not ok) or code.value == 259        # STILL_ACTIVE
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except Exception:
-        return True   # unsure: treat as alive so nothing is deleted by mistake
-
-
-_STALE_TEMP_WAV_RE = re.compile(r"^__aucdtect_(\d+)(?:_\d+)?_tmp(?:_ascii)?\.wav$")
-
-
-def cleanup_stale_temp_wavs() -> int:
-    """Delete temp WAVs left in the temp folder by runs that were killed
-    (launcher Stop, closed window, crash, power loss) and so never reached
-    their own cleanup. Only files whose owning PID is no longer running are
-    removed, so a concurrently running instance is never touched."""
-    removed = 0
-    try:
-        candidates = list(Path(tempfile.gettempdir()).glob("__aucdtect_*.wav"))
-    except Exception:
-        return 0
-    for f in candidates:
-        m = _STALE_TEMP_WAV_RE.match(f.name)
-        if not m:
-            continue
-        try:
-            pid = int(m.group(1))
-        except ValueError:
-            continue
-        if _pid_alive(pid):
-            continue
-        try:
-            f.unlink()
-            removed += 1
-        except Exception:
-            pass
-    return removed
-
-
-_STALE_PREVIEW_DIR_RE = re.compile(r"^AW_spectro_preview_(\d+)_")
-
-
-def cleanup_stale_preview_stores() -> int:
-    """Remove raw-STFT cache folders left by preview processes that were killed
-    (the launcher hard-kills the process tree when the preview window closes, so
-    the process never reaches its own cleanup). Only folders whose owning PID is
-    no longer running are removed."""
-    removed = 0
-    try:
-        candidates = [d for d in Path(tempfile.gettempdir()).glob("AW_spectro_preview_*") if d.is_dir()]
-    except Exception:
-        return 0
-    for d in candidates:
-        m = _STALE_PREVIEW_DIR_RE.match(d.name)
-        if not m or _pid_alive(int(m.group(1))):
-            continue
-        shutil.rmtree(d, ignore_errors=True)
-        if not d.exists():
-            removed += 1
-    return removed
-
-
-_STALE_MPL_DIR_RE = re.compile(r"^AW_mpl_(\d+)$")
-
-
-def cleanup_stale_mpl_dirs() -> int:
-    """Remove matplotlib cache folders left in the system temp folder by runs that
-    were killed. Only folders whose owning PID is no longer running are removed."""
-    removed = 0
-    try:
-        candidates = [d for d in Path(_aw_system_temp_dir()).glob("AW_mpl_*") if d.is_dir()]
-    except Exception:
-        return 0
-    for d in candidates:
-        m = _STALE_MPL_DIR_RE.match(d.name)
-        if not m or _pid_alive(int(m.group(1))):
-            continue
-        shutil.rmtree(d, ignore_errors=True)
-        if not d.exists():
-            removed += 1
-    return removed
-
-
 # ------------------------------------------------------------------
 # Application base path
 # ------------------------------------------------------------------
@@ -1250,7 +1127,7 @@ def _notify_takc_required(src: Path) -> None:
             sys.stderr.write(f"AW_TAK_REQUIRED|{source_path}\n")
             sys.stderr.flush()
         except Exception:
-            pass
+            logger.debug("Ignored error in _notify_takc_required", exc_info=True)
     logger.warning(
         "FFmpeg does not implement this TAK codec type and Takc.exe is missing: %s",
         src,
@@ -1316,23 +1193,6 @@ SUPPORTED_EXT = (".flac", ".wav", ".wave", ".m4a", ".mp3", ".aac", ".ogg", ".opu
                  ".shn", ".mpc", ".mp1", ".mp2", ".w64", ".caf", ".avi", ".latm", ".loas",
                  ".vob", ".m2ts", ".mts", ".ts")
 
-# STFT: 4096/1024 at 44.1 kHz = ~10.75 Hz/bin, ~23 ms/frame.
-FFT_N = 4096
-HOP = 1024
-
-CLIP_DB_MIN = -120.0
-
-# Live preview frames are normalised to the loudest column seen so far. Early in a
-# track that maximum is far below the final one (measured on a hi-res album: 0-31 dB,
-# median 17 dB), so the first column and the noise floor - above all the wide
-# ultrasonic band of hi-res files - are drawn too bright and darken as louder audio
-# arrives. Live frames therefore never use a reference below this level, in dB
-# relative to a full-scale sine (peak magnitude FFT_N / 4 with the Hann window).
-# The final loudest bin of those tracks sat between -6.6 and +2.2 dB (median -2.0),
-# so -4 dB keeps the live picture within ~6 dB of the final one from the first frame.
-# The final frame still normalises to the real maximum of the whole track.
-PREVIEW_LIVE_REFERENCE_FLOOR_DB = -4.0
-PREVIEW_LIVE_REFERENCE_FLOOR = (FFT_N / 4.0) * (10.0 ** (PREVIEW_LIVE_REFERENCE_FLOOR_DB / 20.0))
 
 # Fixed PNG crop margins (px), so image size and plot position don't depend
 # on tick label widths or the title.
@@ -1700,7 +1560,7 @@ def _run_ffmpeg_with_progress(cmd, timeout, duration_s, on_progress):
         try:
             p.kill()
         except Exception:
-            pass
+            logger.debug("Ignored error in _kill", exc_info=True)
 
     timer = threading.Timer(timeout, _kill)
     timer.daemon = True
@@ -1712,7 +1572,7 @@ def _run_ffmpeg_with_progress(cmd, timeout, duration_s, on_progress):
         try:
             err_chunks.append(p.stderr.read())
         except Exception:
-            pass
+            logger.debug("Ignored error in _run_ffmpeg_with_progress", exc_info=True)
 
     err_thread = threading.Thread(target=_drain_stderr, daemon=True)
     err_thread.start()
@@ -1741,7 +1601,7 @@ def _run_ffmpeg_with_progress(cmd, timeout, duration_s, on_progress):
         try:
             p.wait()
         except Exception:
-            pass
+            logger.debug("Ignored error in _run_ffmpeg_with_progress", exc_info=True)
         timer.cancel()
         err_thread.join(5)
 
@@ -1787,16 +1647,6 @@ def run_cmd(cmd, timeout=300, progress=None):
         logger.debug("run_cmd failed: %s (%s)", cmd, e)
         return -1, "", str(e)
 
-def _to_extended_windows_path(s: str) -> str:
-    if not s:
-        return s
-    if not isinstance(s, str):
-        s = str(s)
-    if s.startswith('\\\\?\\'):
-        return s
-    if s.startswith('\\\\'):
-        return '\\\\?\\UNC\\' + s.lstrip('\\')
-    return '\\\\?\\' + s
 
 def _get_short_path(s: str) -> str:
     """8.3 short path (Windows only). The buffer is sized with a first call, so
@@ -1822,7 +1672,7 @@ def _get_short_path(s: str) -> str:
                     out = out[4:]
             return out
     except Exception:
-        pass
+        logger.debug("Ignored error in _get_short_path", exc_info=True)
     return s
 
 
@@ -1830,40 +1680,6 @@ def _get_short_path(s: str) -> str:
 # when it failed quickly (path problems fail at open time). A decode error
 # deep inside a big file takes minutes and would just be repeated 3x.
 _PATH_RETRY_MAX_SECONDS = 5.0
-
-
-def _looks_like_path(s: str) -> bool:
-    return ("\\" in s) or ("/" in s) or (len(s) > 1 and s[1] == ":")
-
-
-def _arg_exists(s: str) -> bool:
-    try:
-        if os.path.exists(s):
-            return True
-        ab = os.path.abspath(s)
-        # Without LongPathsEnabled os.path.exists() is False for >259 chars
-        # even though the file is there, so test the extended form too.
-        return len(ab) >= 248 and os.path.exists(_to_extended_windows_path(ab))
-    except Exception:
-        return False
-
-
-def _rewrite_path_args(cmd_list, build):
-    """Rewrite existing file arguments (never argv[0], never plain options)
-    with `build(abs_path)`. Returns (new_cmd, changed)."""
-    new_cmd = list(cmd_list)
-    changed = False
-    for i, a in enumerate(cmd_list):
-        if i == 0 or not isinstance(a, (str, Path)):
-            continue
-        s = str(a)
-        if not _looks_like_path(s) or not _arg_exists(s):
-            continue
-        conv = build(os.path.abspath(s))
-        if conv and conv != s:
-            new_cmd[i] = conv
-            changed = True
-    return new_cmd, changed
 
 
 def run_cmd_try_extended(cmd_list, timeout=300, progress=None):
@@ -2033,51 +1849,6 @@ def _system_uses_12h_clock() -> bool:
     except Exception:
         return False
 
-
-_MONTHS_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
-              "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-
-
-def _system_date_order() -> str:
-    """Field order of the OS short date: "MDY", "DMY" or "YMD".
-
-    Follows the user's regional settings; any failure means "YMD"."""
-    try:
-        if sys.platform == "win32":
-            LOCALE_IDATE = 0x00000021   # 0 = M-D-Y, 1 = D-M-Y, 2 = Y-M-D
-            buf = ctypes.create_unicode_buffer(8)
-            if ctypes.windll.kernel32.GetLocaleInfoEx(None, LOCALE_IDATE, buf, len(buf)):
-                return {"0": "MDY", "1": "DMY", "2": "YMD"}.get(buf.value.strip(), "YMD")
-            return "YMD"
-        import locale
-        previous = locale.setlocale(locale.LC_TIME)
-        try:
-            locale.setlocale(locale.LC_TIME, "")
-            fmt = locale.nl_langinfo(locale.D_FMT)
-        finally:
-            locale.setlocale(locale.LC_TIME, previous)
-        pos = {}
-        for key, codes in (("D", ("%d", "%e")), ("M", ("%m", "%b", "%B")), ("Y", ("%Y", "%y"))):
-            hits = [fmt.find(c) for c in codes if fmt.find(c) >= 0]
-            if not hits:
-                return "YMD"
-            pos[key] = min(hits)
-        return "".join(sorted(pos, key=pos.get))
-    except Exception:
-        return "YMD"
-
-
-def _format_report_date(d) -> str:
-    """Date in the user's regional field order. Numeric month-first/day-first
-    dates are ambiguous across regions (03/04/2026), so the month is written
-    as an English abbreviation unless the order is year-first (ISO, unambiguous)."""
-    order = _system_date_order()
-    mon = _MONTHS_EN[d.month - 1]
-    if order == "DMY":
-        return f"{d.day:02d} {mon} {d.year}"
-    if order == "MDY":
-        return f"{mon} {d.day:02d}, {d.year}"
-    return f"{d:%Y-%m-%d}"
 
 def sha256_file(path: Path, task_id=None) -> str:
     h = hashlib.sha256()
@@ -2524,7 +2295,7 @@ def _resolve_aucdtect_cmd_variants(cmd_list):
             if changed:
                 yield new_cmd
         except Exception:
-            pass
+            logger.debug("Ignored error in _resolve_aucdtect_cmd_variants", exc_info=True)
 
 
 _AUCDTECT_RAW_LOG_MAX_CHARS = 4000
@@ -2710,7 +2481,7 @@ def run_aucdtect_on_wav(
             try:
                 p.kill()
             except Exception:
-                pass
+                logger.debug("Ignored error in _kill_on_timeout", exc_info=True)
 
         watchdog = threading.Timer(timeout, _kill_on_timeout)
         watchdog.daemon = True
@@ -2725,7 +2496,7 @@ def run_aucdtect_on_wav(
                         try:
                             on_progress(min(100, max(0, int(m.group(1)))))
                         except Exception:
-                            pass
+                            logger.debug("Ignored error in run_aucdtect_on_wav", exc_info=True)
             finally:
                 proc.wait()
                 last_rc = proc.returncode
@@ -2862,7 +2633,7 @@ def _run_ffmpeg_with_takc_input(cmd, src: Path, timeout: int = 600,
                     try:
                         err_chunks.append(ffmpeg_proc.stderr.read())
                     except Exception:
-                        pass
+                        logger.debug("Ignored error in _run_ffmpeg_with_takc_input", exc_info=True)
 
                 def _read_ffmpeg_progress():
                     last_us = 0
@@ -2959,7 +2730,7 @@ def _run_ffmpeg_with_takc_input(cmd, src: Path, timeout: int = 600,
                     proc.kill()
                     proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
                 except Exception:
-                    pass
+                    logger.debug("Ignored error in _run_ffmpeg_with_takc_input", exc_info=True)
         if stderr_thread is not None:
             stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
         detail = " | ".join(takc_stderr_tail)
@@ -3165,12 +2936,12 @@ def create_temp_wav(src: Path, dst: Path, task_id=None, duration_s: float = 0.0,
         if dst_ascii.exists():
             dst_ascii.unlink()
     except Exception:
-        pass
+        logger.debug("Ignored error in create_temp_wav", exc_info=True)
     try:
         if dst.exists() and dst.stat().st_size <= 1024:
             dst.unlink()
     except Exception:
-        pass
+        logger.debug("Ignored error in create_temp_wav", exc_info=True)
     return False
 
 
@@ -3326,7 +3097,7 @@ def _ffmpeg_stream_pcm_f32_impl(
                     takc_proc.kill()
                     takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
                 except Exception:
-                    pass
+                    logger.debug("Ignored error in _ffmpeg_stream_pcm_f32_impl", exc_info=True)
         if takc_stderr_thread is not None:
             takc_stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
         try:
@@ -3341,7 +3112,7 @@ def _ffmpeg_stream_pcm_f32_impl(
         try:
             proc_sink(proc)
         except Exception:
-            pass
+            logger.debug("Ignored error in _ffmpeg_stream_pcm_f32_impl", exc_info=True)
     last_progress = time.monotonic()
     stderr_tail = deque(maxlen=FFMPEG_STDERR_MAX_LINES)
     finished = threading.Event()
@@ -3572,7 +3343,7 @@ class _EarlyPcmStream:
             if proc.poll() is None:
                 proc.kill() if hard else proc.terminate()
         except Exception:
-            pass
+            logger.debug("Ignored error in _signal", exc_info=True)
 
     def _on_proc(self, proc) -> None:
         with self._lock:
@@ -3846,7 +3617,7 @@ def _probe_audio_info(src: Path, *, measure_packet_bitrate: bool = False) -> _Sp
             try:
                 sf_file.close()
             except Exception:
-                pass
+                logger.debug("Ignored error in _probe_audio_info", exc_info=True)
             sf_file = None
 
     if sf_file is not None:
@@ -4089,571 +3860,6 @@ def _probe_audio_info(src: Path, *, measure_packet_bitrate: bool = False) -> _Sp
 # ------------------------------------------------------------------
 # Spectrogram accumulation and zoom cache
 # ------------------------------------------------------------------
-
-class SpectrogramAccumulator:
-    """Incremental STFT magnitude accumulator shared by PNG and preview paths."""
-
-    def __init__(
-        self,
-        total_columns: int,
-        visual_columns: int,
-        *,
-        db_floor: float = CLIP_DB_MIN,
-        full_resolution_store=None,
-        reduction: str = "max",
-    ):
-        self.n_fft = FFT_N
-        self.hop = HOP
-        self.total_columns = int(total_columns)
-        self.visual_columns = max(1, int(visual_columns))
-        self.db_floor = float(db_floor)
-        self.full_resolution_store = full_resolution_store
-        self.reduction = "mean" if str(reduction).lower() in ("mean", "average") else "max"
-        self.S_vis_accumulator = np.zeros(
-            (self.n_fft // 2 + 1, self.visual_columns),
-            dtype=np.float32,
-        )
-        # Average mode stores a sum of per-frame dB values for each display
-        # column (Spek-style temporal log-domain averaging). Counts are separate.
-        self._visual_counts = np.zeros(self.visual_columns, dtype=np.int32)
-        # Second Average-mode sum with a near-zero amplitude floor (1e-12). It is
-        # used only when the whole track is so quiet (max magnitude <= 1e-5)
-        # that the regular 1e-5 clamp would flatten it. Normal files never read it.
-        self._visual_db_sum_lo = (
-            np.zeros((self.n_fft // 2 + 1, self.visual_columns), dtype=np.float32)
-            if self.reduction == "mean" else None
-        )
-        self.max_magnitude = 0.0
-        self.columns_processed = 0
-        self.max_filled_target = 0
-        self.prev_tail = np.empty(0, dtype=np.float32)
-        # Edge handling: the periodic Hann window is 0 at its first sample, and
-        # the ordinary frame grid never covers the EOF remainder. Two extra
-        # "edge frames" (head/tail) are peak-merged into the first/last column
-        # so an impulse at sample 0 or at the final sample stays visible
-        # without shifting any regular frame.
-        self._head_done = False
-        self._last_samples = np.empty(0, dtype=np.float32)
-        self._last_frame_mag = None
-        self._finished = False
-        # Peak of the raw decoded samples, before any window. Used to tell a
-        # genuinely silent file from a very quiet one whose windowed STFT
-        # magnitudes happen to be tiny.
-        self._input_peak = 0.0
-
-    @staticmethod
-    def _edge_window() -> np.ndarray:
-        n = FFT_N
-        return (0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(n) / n)).astype(np.float32)
-
-    def feed(self, y_chunk: np.ndarray) -> int:
-        """Consume one decoded mono float32 chunk; return total STFT frames consumed."""
-        y_chunk = np.asarray(y_chunk, dtype=np.float32)
-        half = self.n_fft // 2
-        if y_chunk.size:
-            self._last_samples = np.concatenate([self._last_samples, y_chunk])[-half:]
-            chunk_peak = float(np.max(np.abs(y_chunk)))
-            if chunk_peak > self._input_peak:
-                self._input_peak = chunk_peak
-        head_src = None
-        if not self._head_done and y_chunk.size:
-            head_src = y_chunk[:half].copy()
-            self._head_done = True
-        if self.prev_tail.size > 0:
-            y_chunk = np.concatenate([self.prev_tail, y_chunk])
-
-        # Pad a short final fragment to a full FFT window.
-        if len(y_chunk) < self.n_fft:
-            y_chunk = np.pad(y_chunk, (0, self.n_fft - len(y_chunk)))
-
-        n_frames_chunk = 1 + (len(y_chunk) - self.n_fft) // self.hop
-        S_chunk = np.abs(
-            _stft(
-                y_chunk,
-                n_fft=self.n_fft,
-                hop_length=self.hop,
-                window="hann",
-                center=False,
-            )
-        )
-
-        if head_src is not None and S_chunk.shape[1] > 0:
-            # Head frame: window starts half a window BEFORE sample 0, so
-            # sample 0 sits at the window centre (weight 1.0). Merged into
-            # frame 0 by peak; the frame grid is not changed.
-            head = np.zeros(self.n_fft, dtype=np.float32)
-            head[half:half + head_src.size] = head_src
-            head_mag = np.abs(np.fft.rfft(head * self._edge_window()))
-            S_chunk = np.array(S_chunk, copy=True)
-            S_chunk[:, 0] = np.maximum(S_chunk[:, 0], head_mag.astype(S_chunk.dtype))
-
-        if S_chunk.size:
-            self.max_magnitude = max(self.max_magnitude, float(np.max(S_chunk)))
-
-        # The ordinary accumulator still performs its own Peak Hold time
-        # reduction. Preview may additionally persist every uncollapsed STFT
-        # frame so a zoom request can re-render from source resolution.
-        if self.full_resolution_store is not None:
-            self.full_resolution_store.append(S_chunk)
-
-        self.prev_tail = y_chunk[n_frames_chunk * self.hop:].copy()
-
-        for i in range(S_chunk.shape[1]):
-            if self.total_columns > self.visual_columns:
-                target = min(
-                    (self.columns_processed * self.visual_columns) // self.total_columns,
-                    self.visual_columns - 1,
-                )
-            else:
-                target = min(self.columns_processed, self.visual_columns - 1)
-
-            if self.reduction == "mean":
-                frame_db = _amplitude_to_db(S_chunk[:, i], ref=1.0, top_db=None)
-                self.S_vis_accumulator[:, target] += frame_db
-                self._visual_db_sum_lo[:, target] += _amplitude_to_db(
-                    S_chunk[:, i], ref=1.0, amin=1e-12, top_db=None)
-                self._visual_counts[target] += 1
-            else:
-                self.S_vis_accumulator[:, target] = np.maximum(
-                    self.S_vis_accumulator[:, target],
-                    S_chunk[:, i],
-                )
-
-            if target > self.max_filled_target:
-                self.max_filled_target = target
-
-            self.columns_processed += 1
-
-        if S_chunk.shape[1] > 0:
-            self._last_frame_mag = np.array(S_chunk[:, -1], dtype=np.float32, copy=True)
-
-        return self.columns_processed
-
-    def finish(self) -> None:
-        """Merge the EOF remainder into the last column. Call once after the last feed()."""
-        if self._finished or self.columns_processed < 1 or self._last_samples.size == 0:
-            return
-        self._finished = True
-        tail = np.zeros(self.n_fft, dtype=np.float32)
-        tail[:self._last_samples.size] = self._last_samples
-        # Last real sample sits at window centre; zeros follow.
-        tail_mag = np.abs(np.fft.rfft(tail * self._edge_window())).astype(np.float32)
-        last_mag = self._last_frame_mag
-        if last_mag is None:
-            return
-        merged = np.maximum(last_mag, tail_mag)
-        if self.full_resolution_store is not None:
-            patch = getattr(self.full_resolution_store, "max_into_last", None)
-            if patch is not None and not patch(tail_mag):
-                # The zoom cache could not take the last frame. Mark it
-                # unavailable so callers fall back to the main accumulator
-                # instead of rendering a zoom that silently lacks the last edge.
-                if getattr(self.full_resolution_store, "available", False):
-                    self.full_resolution_store.available = False
-                    self.full_resolution_store.failure_reason = (
-                        self.full_resolution_store.failure_reason
-                        or "could not update the final preview cache frame")
-        self.max_magnitude = max(self.max_magnitude, float(np.max(merged)))
-        idx = self.columns_processed - 1
-        if self.total_columns > self.visual_columns:
-            target = min((idx * self.visual_columns) // self.total_columns,
-                         self.visual_columns - 1)
-        else:
-            target = min(idx, self.visual_columns - 1)
-        if self.reduction == "mean":
-            self.S_vis_accumulator[:, target] += (
-                _amplitude_to_db(merged, ref=1.0, top_db=None)
-                - _amplitude_to_db(last_mag, ref=1.0, top_db=None)
-            )
-            self._visual_db_sum_lo[:, target] += (
-                _amplitude_to_db(merged, ref=1.0, amin=1e-12, top_db=None)
-                - _amplitude_to_db(last_mag, ref=1.0, amin=1e-12, top_db=None)
-            )
-        else:
-            self.S_vis_accumulator[:, target] = np.maximum(
-                self.S_vis_accumulator[:, target], merged)
-
-    def snapshot_db(self, reference_floor: float = 0.0) -> np.ndarray:
-        """Return the currently accumulated spectrogram in dB, without mutating state.
-
-        reference_floor > 0 keeps the normalisation reference from dropping below
-        that magnitude (used by live preview frames only).
-        """
-        actual_cols = min(
-            self.visual_columns,
-            max(1, self.max_filled_target + 1),
-        )
-        S_vis_accumulator = self.S_vis_accumulator[:, :actual_cols]
-        if self.reduction == "mean":
-            counts = self._visual_counts[:actual_cols]
-            mean_db = S_vis_accumulator.copy()
-            valid = counts > 0
-            if np.any(valid):
-                mean_db[:, valid] /= counts[valid][None, :]
-            if np.any(~valid):
-                mean_db[:, ~valid] = self.db_floor
-            if self._input_peak <= 0.0 or self.max_magnitude <= 0.0:
-                S_db = np.full(mean_db.shape, self.db_floor, dtype=np.float32)
-            elif reference_floor > 0.0:
-                reference_db = 20.0 * np.log10(max(1e-5, self.max_magnitude, reference_floor))
-                S_db = np.clip(mean_db - reference_db, self.db_floor, 0.0)
-            elif self.max_magnitude <= 1e-5:
-                # Non-zero but very quiet track: use the 1e-12-floor sums so it
-                # is not flattened by the regular 1e-5 clamp.
-                lo = self._visual_db_sum_lo[:, :actual_cols].copy()
-                if np.any(valid):
-                    lo[:, valid] /= counts[valid][None, :]
-                reference_db = 20.0 * np.log10(max(1e-12, self.max_magnitude))
-                S_db = np.clip(lo - reference_db, self.db_floor, 0.0)
-                if np.any(~valid):
-                    S_db[:, ~valid] = self.db_floor
-            else:
-                reference_db = 20.0 * np.log10(max(1e-5, self.max_magnitude))
-                S_db = np.clip(mean_db - reference_db, self.db_floor, 0.0)
-            return S_db.astype(np.float32, copy=False)
-
-        acc_max = float(S_vis_accumulator.max())
-        if self._input_peak <= 0.0 or acc_max <= 0.0:
-            # Digital silence (the decoded PCM itself is all zero): normalising
-            # to the (zero) maximum would paint the whole image at 0 dB.
-            S_db = np.full(S_vis_accumulator.shape, self.db_floor, dtype=np.float32)
-        else:
-            # Non-silent input, normally with acc_max > 1e-5. For a non-zero but
-            # very quiet file (acc_max <= 1e-5, e.g. a lone low-level impulse, or
-            # one the Hann window attenuated) the amplitude floor is lowered so
-            # the 1e-5 clamp does not flatten it to a uniform image.
-            S_db = _amplitude_to_db(
-                S_vis_accumulator,
-                ref=max(acc_max, reference_floor) if reference_floor > 0.0 else np.max,
-                amin=1e-5 if acc_max > 1e-5 else 1e-12,
-                top_db=abs(self.db_floor),
-            )
-            S_db = np.clip(S_db, self.db_floor, 0.0)
-
-        return S_db
-
-
-class SpectrogramPreviewStore:
-    """Temporary file-backed raw STFT history for interactive zoom.
-
-    The store is deliberately written with ordinary file I/O rather than a writable
-    np.memmap.  A writable mapping can raise an uncatchable SIGBUS on POSIX when the
-    backing volume runs out of space.  Normal file writes report ENOSPC as OSError,
-    allowing preview to continue without full-resolution zoom.
-    """
-
-    MIN_FREE_RESERVE = 32 * 1024 * 1024
-    FREE_SPACE_MARGIN = 0.10
-    VIEW_CHUNK_COLUMNS = 64
-    MAX_VIEW_READ_BYTES = 16 * 1024 * 1024
-
-    def __init__(self, expected_frames: int, n_bins: int):
-        self.n_bins = int(n_bins)
-        self.capacity = max(1, int(expected_frames) + 4)
-        self.frame_count = 0
-        self.max_magnitude = 0.0
-        self.available = True
-        self.failure_reason = ""
-        self._row_bytes = self.n_bins * np.dtype(np.float32).itemsize
-        self._temp_dir = tempfile.TemporaryDirectory(prefix=f"AW_spectro_preview_{os.getpid()}_")
-        self.path = os.path.join(self._temp_dir.name, "stft_f32.bin")
-        self._handle = None
-
-        try:
-            # This is a conservative preflight, not a reservation.  Space can be
-            # consumed by another process after this check, so every subsequent
-            # write is still guarded and can disable zoom cleanly.
-            expected_bytes = self.capacity * self._row_bytes
-            try:
-                free_bytes = shutil.disk_usage(self._temp_dir.name).free
-            except OSError:
-                free_bytes = None
-            if free_bytes is not None:
-                reserve = max(
-                    self.MIN_FREE_RESERVE,
-                    int(math.ceil(expected_bytes * self.FREE_SPACE_MARGIN)),
-                )
-                if expected_bytes + reserve > free_bytes:
-                    raise OSError(
-                        errno.ENOSPC,
-                        "not enough free space for full-resolution spectrogram cache "
-                        f"(need about {expected_bytes / (1024 ** 2):.0f} MiB plus reserve; "
-                        f"available {free_bytes / (1024 ** 2):.0f} MiB)",
-                    )
-
-            # Unbuffered writes make each successful write visible to later reads
-            # through this handle and prevent a buffered close/flush from hiding
-            # an ENOSPC condition until much later.
-            self._handle = open(self.path, "w+b", buffering=0)
-        except Exception:
-            self._temp_dir.cleanup()
-            raise
-
-    def _grow(self, required: int):
-        if required <= self.capacity:
-            return
-        # The regular file grows only as bytes are actually written.  Capacity is
-        # bookkeeping, not a sparse pre-allocation, so this operation cannot
-        # silently reserve an arbitrarily large temporary file.
-        self.capacity = max(required, self.capacity * 2)
-
-    def append(self, spectrum: np.ndarray):
-        # Input is [frequency, time]; storage is row-major [time, frequency]
-        # so a contiguous time window is cheap to read for viewport rendering.
-        if not self.available:
-            return False
-        block = np.ascontiguousarray(np.asarray(spectrum, dtype=np.float32).T)
-        if block.ndim != 2 or block.shape[1] != self.n_bins:
-            raise ValueError("unexpected STFT block shape for preview history")
-        start = self.frame_count
-        end = start + block.shape[0]
-        self._grow(end)
-
-        # Write the full chunk before advancing frame_count.  If the disk fills
-        # part-way through, the partial tail is ignored and the current preview
-        # keeps its already accumulated low-resolution frames.
-        try:
-            self._handle.seek(start * self._row_bytes, os.SEEK_SET)
-            payload = memoryview(block).cast("B")
-            offset = 0
-            while offset < payload.nbytes:
-                written = self._handle.write(payload[offset:])
-                if written is None or written <= 0:
-                    raise OSError(errno.EIO, "short write while storing preview FFT data")
-                offset += written
-        except OSError as exc:
-            self.available = False
-            self.failure_reason = str(exc) or "temporary preview cache write failed"
-            return False
-
-        if block.size:
-            self.max_magnitude = max(self.max_magnitude, float(np.max(block)))
-        self.frame_count = end
-        return True
-
-    def max_into_last(self, spectrum_col: np.ndarray) -> bool:
-        """Peak-merge one [frequency] magnitude vector into the last stored frame.
-
-        On an I/O failure the cache is marked unavailable (like append()), because
-        the last row may be half-written; returns False.
-        """
-        if not self.available or self._handle is None or self.frame_count < 1:
-            return False
-        col = np.asarray(spectrum_col, dtype=np.float32).reshape(-1)
-        if col.size != self.n_bins:
-            return False
-        pos = (self.frame_count - 1) * self._row_bytes
-        try:
-            self._handle.seek(pos, os.SEEK_SET)
-            raw = self._handle.read(self._row_bytes)
-            if len(raw) != self._row_bytes:
-                raise OSError(errno.EIO, "short read while updating last preview frame")
-            merged = np.ascontiguousarray(
-                np.maximum(np.frombuffer(raw, dtype=np.float32), col), dtype=np.float32)
-            self._handle.seek(pos, os.SEEK_SET)
-            payload = memoryview(merged).cast("B")
-            offset = 0
-            while offset < payload.nbytes:
-                written = self._handle.write(payload[offset:])
-                if written is None or written <= 0:
-                    raise OSError(errno.EIO, "short write while updating last preview frame")
-                offset += written
-        except OSError as exc:
-            self.available = False
-            self.failure_reason = str(exc) or "temporary preview cache update failed"
-            return False
-        self.max_magnitude = max(self.max_magnitude, float(np.max(merged)))
-        return True
-
-    def flush(self):
-        if self._handle is not None:
-            self._handle.flush()
-
-    def db_view(
-        self,
-        output_columns: int,
-        expected_total_columns: int,
-        reduction: str = "max",
-    ):
-        """Build a full-FFT view with bounded reads and selectable time reduction.
-
-        ``mean`` averages per-frame spectral levels in dB within each output
-        column, following Spek's temporal log-domain aggregation principle.
-        ``max`` is Peak Hold.
-        """
-        reduction = "mean" if str(reduction).lower() in ("mean", "average") else "max"
-        if not self.available or self._handle is None:
-            raise OSError(errno.ENOSPC, self.failure_reason or "preview cache is unavailable")
-        # Very quiet but non-zero track (store peak > 0 means some real sample was
-        # non-zero, since edge frames are merged in): lower the amplitude floor so
-        # the 1e-5 clamp does not erase it. For every other track amin stays 1e-5.
-        quiet_amin = 1e-12 if 0.0 < self.max_magnitude <= 1e-5 else 1e-5
-        output_columns = max(1, int(output_columns))
-        rows = self.n_bins
-        expected = max(1, int(expected_total_columns), self.frame_count)
-        out_store = np.empty((output_columns, rows), dtype=np.float32)
-        valid_output = np.zeros(output_columns, dtype=bool)
-        max_read_frames = max(1, self.MAX_VIEW_READ_BYTES // self._row_bytes)
-        max_columns_by_bytes = max(
-            1,
-            int(max_read_frames * output_columns / expected),
-        )
-        batch_columns = max(1, min(self.VIEW_CHUNK_COLUMNS, max_columns_by_bytes))
-
-        def read_bin_reduce(first_frame: int, last_frame: int) -> np.ndarray:
-            """Read one time interval in bounded pieces and reduce per frequency bin."""
-            reduced = None
-            for read_first in range(first_frame, last_frame, max_read_frames):
-                read_last = min(last_frame, read_first + max_read_frames)
-                byte_count = (read_last - read_first) * self._row_bytes
-                self._handle.seek(read_first * self._row_bytes, os.SEEK_SET)
-                raw = bytearray(byte_count)
-                raw_view = memoryview(raw)
-                read_offset = 0
-                while read_offset < byte_count:
-                    chunk = self._handle.read(byte_count - read_offset)
-                    if not chunk:
-                        raise OSError(errno.EIO, "short read while rendering full-resolution preview")
-                    raw_view[read_offset:read_offset + len(chunk)] = chunk
-                    read_offset += len(chunk)
-                source_frames = np.frombuffer(raw, dtype=np.float32).reshape(-1, rows)
-                if reduction == "mean":
-                    # Spek accumulates the FFT's log-power values and divides
-                    # by the number of time windows; AW expresses the same
-                    # level as 20*log10(magnitude) relative to its track peak.
-                    frame_db = _amplitude_to_db(source_frames, ref=1.0, amin=quiet_amin, top_db=None)
-                    part_reduced = np.sum(frame_db, axis=0, dtype=np.float64)
-                else:
-                    part_reduced = np.max(source_frames, axis=0)
-                if reduced is None:
-                    reduced = part_reduced
-                elif reduction == "mean":
-                    reduced += part_reduced
-                else:
-                    np.maximum(reduced, part_reduced, out=reduced)
-            if reduced is None:
-                return np.zeros(rows, dtype=np.float32)
-            if reduction == "mean":
-                reduced = (reduced / max(1, last_frame - first_frame)).astype(np.float32)
-            return reduced
-
-        chunk_start = 0
-        while chunk_start < output_columns:
-            chunk_end = min(output_columns, chunk_start + batch_columns)
-            intervals = []
-            valid_intervals = []
-            for pixel_x in range(chunk_start, chunk_end):
-                if expected > output_columns:
-                    # Downsampling: mirror SpectrogramAccumulator.feed(). Frame i
-                    # belongs to column floor(i*C/E), so column x owns the frame
-                    # interval [ceil(x*E/C), ceil((x+1)*E/C)).
-                    first = -((-pixel_x * expected) // output_columns)
-                    last = -((-(pixel_x + 1) * expected) // output_columns)
-                else:
-                    # Upsampling (short tracks): the accumulator keeps one source
-                    # frame per column and imshow expands those columns. Sample the
-                    # same source column that nearest-neighbour rendering selects.
-                    first = (pixel_x * expected) // output_columns
-                    last = ((pixel_x + 1) * expected) // output_columns
-                if last <= first:
-                    last = first + 1
-                first = min(first, max(0, expected - 1))
-                last = min(max(first + 1, last), expected)
-                available_first = min(first, self.frame_count)
-                available_last = min(last, self.frame_count)
-                intervals.append((available_first, available_last))
-                if available_last > available_first:
-                    valid_intervals.append((available_first, available_last))
-
-            if not valid_intervals:
-                out_store[chunk_start:chunk_end, :] = 0.0
-                chunk_start = chunk_end
-                continue
-
-            read_first = min(item[0] for item in valid_intervals)
-            read_last = max(item[1] for item in valid_intervals)
-            read_frames = read_last - read_first
-
-            # Adjacent output intervals share one contiguous source span. If it
-            # fits the byte budget, read it once and reduce each output column.
-            # Otherwise process this batch one pixel at a time, with read_bin_max
-            # splitting even a single very long interval into <=16 MiB pieces.
-            if read_frames <= max_read_frames:
-                byte_count = read_frames * self._row_bytes
-                self._handle.seek(read_first * self._row_bytes, os.SEEK_SET)
-                raw = bytearray(byte_count)
-                raw_view = memoryview(raw)
-                read_offset = 0
-                while read_offset < byte_count:
-                    chunk = self._handle.read(byte_count - read_offset)
-                    if not chunk:
-                        raise OSError(errno.EIO, "short read while rendering full-resolution preview")
-                    raw_view[read_offset:read_offset + len(chunk)] = chunk
-                    read_offset += len(chunk)
-                source_frames = np.frombuffer(raw, dtype=np.float32).reshape(-1, rows)
-                for offset, (available_first, available_last) in enumerate(intervals):
-                    pixel_x = chunk_start + offset
-                    if available_last <= available_first:
-                        # Store zero magnitude here; the shared dB conversion below
-                        # turns it into the configured floor without special-casing
-                        # a column after normalization.
-                        out_store[pixel_x, :] = 0.0
-                        continue
-                    source_block = source_frames[
-                        available_first - read_first:available_last - read_first, :
-                    ]
-                    if reduction == "mean":
-                        source_db = _amplitude_to_db(source_block, ref=1.0, amin=quiet_amin, top_db=None)
-                        out_store[pixel_x, :] = np.mean(source_db, axis=0, dtype=np.float32)
-                    else:
-                        out_store[pixel_x, :] = np.max(source_block, axis=0)
-                    valid_output[pixel_x] = True
-            else:
-                for offset, (available_first, available_last) in enumerate(intervals):
-                    pixel_x = chunk_start + offset
-                    if available_last <= available_first:
-                        # Store zero magnitude here; the shared dB conversion below
-                        # turns it into the configured floor without special-casing
-                        # a column after normalization.
-                        out_store[pixel_x, :] = 0.0
-                        continue
-                    out_store[pixel_x, :] = read_bin_reduce(available_first, available_last)
-                    valid_output[pixel_x] = True
-
-            chunk_start = chunk_end
-
-        normalization_reference = self.max_magnitude
-        if normalization_reference <= 0.0:
-            out_store[:, :] = CLIP_DB_MIN
-        elif reduction == "mean":
-            # out_store already contains the mean of each frame's dB values.
-            # Subtract the track-wide peak reference only after temporal averaging.
-            reference_db = 20.0 * np.log10(max(quiet_amin, normalization_reference))
-            out_store -= reference_db
-            np.clip(out_store, CLIP_DB_MIN, 0.0, out=out_store)
-            out_store[~valid_output, :] = CLIP_DB_MIN
-        else:
-            out_store = _amplitude_to_db(
-                out_store.T, ref=normalization_reference, amin=quiet_amin, top_db=None
-            ).T
-            np.clip(out_store, CLIP_DB_MIN, 0.0, out=out_store)
-            # When duration probing overestimates the decoded length, output
-            # columns beyond frame_count must stay at the explicit display floor.
-            out_store[~valid_output, :] = CLIP_DB_MIN
-
-        return out_store.T, ()
-
-    def close(self):
-        handle, self._handle = self._handle, None
-        if handle is not None:
-            try:
-                handle.close()
-            except Exception:
-                pass
-        try:
-            self._temp_dir.cleanup()
-        except Exception:
-            pass
 
 
 # ------------------------------------------------------------------
@@ -5204,7 +4410,7 @@ def _preview_render_full_resolution(
         try:
             fig.clear()
         except Exception:
-            pass
+            logger.debug("Ignored error in _preview_render_full_resolution", exc_info=True)
         fig = None
         canvas = ax = cax = img = _cbar = crop = None
 
@@ -5228,7 +4434,7 @@ def _preview_render_full_resolution(
             try:
                 fig.clear()
             except Exception:
-                pass
+                logger.debug("Ignored error in _preview_render_full_resolution", exc_info=True)
         # Drop every Matplotlib reference to the temporary view before returning.
         img = _cbar = canvas = ax = cax = crop = None
         # The rendered view is an in-memory array; only the raw STFT cache remains
@@ -5237,7 +4443,7 @@ def _preview_render_full_resolution(
             import gc
             gc.collect()
         except Exception:
-            pass
+            logger.debug("Ignored error in _preview_render_full_resolution", exc_info=True)
 
 
 def _preview_sentinel_cmap(count: int):
@@ -5488,14 +4694,6 @@ def _preview_build_palette():
     return cmap, rgba, palette_bgra
 
 
-def _preview_db_to_indices(S_db: np.ndarray, db_floor: float) -> np.ndarray:
-    """Match Matplotlib Normalize + 256-entry cmap LUT indexing (floor, clamp 255)."""
-    norm = Normalize(vmin=db_floor, vmax=0.0, clip=False)
-    normalized = np.asarray(norm(S_db))
-    indices = np.floor(normalized * 256.0).astype(np.int64)
-    return np.clip(indices, 0, 255).astype(np.uint8)
-
-
 def _preview_verify_lut_mapping(cmap, palette_rgba, db_floor: float) -> None:
     rng = np.random.default_rng(0xA57EC)
     probes = np.concatenate((
@@ -5507,39 +4705,6 @@ def _preview_verify_lut_mapping(cmap, palette_rgba, db_floor: float) -> None:
     if not np.array_equal(actual, expected):
         mismatch = int(np.count_nonzero(np.any(actual != expected, axis=1)))
         raise RuntimeError(f"dB-to-LUT mapping does not match Matplotlib ({mismatch} probe values differ)")
-
-
-def _preview_make_frame_pixels(
-    accumulator: SpectrogramAccumulator,
-    row_map: np.ndarray,
-    col_map: np.ndarray,
-    db_floor: float,
-    *,
-    final: bool,
-    snapshot: np.ndarray | None = None,
-):
-    # Final rendering already needs this exact dB matrix for the antialiased
-    # plot edge. Reuse it for the Indexed8 frame instead of aggregating twice.
-    if snapshot is None:
-        snapshot = accumulator.snapshot_db(
-            reference_floor=0.0 if final else PREVIEW_LIVE_REFERENCE_FLOOR
-        )
-    filled_columns = min(snapshot.shape[1], len(col_map))
-    if final:
-        x_filled = len(col_map)
-    else:
-        x_filled = int(np.searchsorted(col_map, filled_columns, side="left"))
-    if x_filled <= 0:
-        return 0, b""
-
-    mapped_columns = col_map[:x_filled]
-    if mapped_columns.size and int(mapped_columns.max()) >= snapshot.shape[1]:
-        raise RuntimeError("live frame mapping references an unfilled source column")
-    indices = _preview_db_to_indices(
-        snapshot[row_map[:, None], mapped_columns[None, :]],
-        db_floor,
-    )
-    return x_filled, np.ascontiguousarray(indices).tobytes()
 
 
 def _preview_read_control_commands(control_queue, closed_event, input_fd=0):
@@ -5655,7 +4820,7 @@ def _run_spectro_preview(
             try:
                 preview_store.close()
             except Exception:
-                pass
+                logger.debug("Ignored error in disable_preview_zoom", exc_info=True)
             preview_store = None
         active_view_request = None
         # Average mode and native zoom both depend on the same raw STFT cache.
@@ -5793,7 +4958,7 @@ def _run_spectro_preview(
                         cleanup_stale_mpl_dirs()
                         reclaimed = True
                     except Exception:
-                        pass
+                        logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
                 if reclaimed:
                     try:
                         preview_store = _make_preview_store()
@@ -6022,7 +5187,7 @@ def _run_spectro_preview(
                     cleanup_stale_preview_stores()
                     cleanup_stale_mpl_dirs()
                 except Exception:
-                    pass
+                    logger.debug("Ignored error in _cleanup_stale_preview_dirs", exc_info=True)
 
             threading.Thread(
                 target=_cleanup_stale_preview_dirs,
@@ -6037,7 +5202,7 @@ def _run_spectro_preview(
             if fig is not None:
                 fig.clear()
         except Exception:
-            pass
+            logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
         fig = canvas = ax = cax = img = cbar = crop = None
         background_rgba = background_bgra = background_payload = None
         initial_db = final_db = edge_payload = pixels = None
@@ -6122,17 +5287,17 @@ def _run_spectro_preview(
             try:
                 audio_stream.close()
             except Exception:
-                pass
+                logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
         if fig is not None:
             try:
                 fig.clear()
             except Exception:
-                pass
+                logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
         if preview_store is not None:
             try:
                 preview_store.close()
             except Exception:
-                pass
+                logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
 
 
 # ------------------------------------------------------------------
@@ -6370,7 +5535,7 @@ def _frequency_analysis_pass(
                 if close is not None:
                     close()
             except Exception:
-                pass
+                logger.debug("Ignored error in _frequency_analysis_pass", exc_info=True)
 
     if abandoned:
         return power_sum, processed_windows, decoded_frames, True
@@ -6469,7 +5634,7 @@ def run_frequency_analysis(args) -> int:
         try:
             sys.stdout.flush()
         except Exception:
-            pass
+            logger.debug("Ignored error in run_frequency_analysis", exc_info=True)
         out_fd = os.dup(1)
         if os.name == "nt":
             import msvcrt
@@ -6511,13 +5676,13 @@ def run_frequency_analysis(args) -> int:
         try:
             print(str(exc), file=sys.stderr, flush=True)
         except Exception:
-            pass
+            logger.debug("Ignored error in run_frequency_analysis", exc_info=True)
         return 2
     finally:
         try:
             out_stream.close()
         except Exception:
-            pass
+            logger.debug("Ignored error in run_frequency_analysis", exc_info=True)
 
 
 def run_spectro_preview(args, reduction: str = "max") -> int:
@@ -6527,7 +5692,7 @@ def run_spectro_preview(args, reduction: str = "max") -> int:
         try:
             sys.stdout.flush()
         except Exception:
-            pass
+            logger.debug("Ignored error in run_spectro_preview", exc_info=True)
         out_fd = os.dup(1)
         if os.name == "nt":
             import msvcrt
@@ -6538,7 +5703,7 @@ def run_spectro_preview(args, reduction: str = "max") -> int:
         try:
             print(f"Unable to initialise binary preview stdout: {exc}", file=sys.stderr)
         except Exception:
-            pass
+            logger.debug("Ignored error in run_spectro_preview", exc_info=True)
         return 2
 
     try:
@@ -6562,7 +5727,7 @@ def run_spectro_preview(args, reduction: str = "max") -> int:
         try:
             out_stream.close()
         except Exception:
-            pass
+            logger.debug("Ignored error in run_spectro_preview", exc_info=True)
 
 
 # ------------------------------------------------------------------
@@ -6583,58 +5748,6 @@ WARM_COMMAND_PREFIX = "AWWARM1 "
 WARM_COMMAND_MAX_BYTES = 65536
 _WARM_LIGHT_COMMANDS = ("--frequency-analysis", "--encode-png")
 _WARM_FULL_COMMANDS = _WARM_LIGHT_COMMANDS + ("--spectro-preview", "--spectro-preview-average")
-
-
-def _split_windows_command_line(text: str) -> list:
-    """Split a Windows command-line string with the CommandLineToArgvW / MSVC CRT
-    rules (2n backslashes + quote -> n backslashes and a quote delimiter;
-    2n+1 -> n backslashes and a literal quote; a doubled quote inside quotes is a
-    literal quote), i.e. exactly how a cold launch of AW.exe would see its argv."""
-    args = []
-    cur = []
-    in_quotes = False
-    has_arg = False
-    i = 0
-    n = len(text)
-    while i < n:
-        ch = text[i]
-        if ch == "\\":
-            j = i
-            while j < n and text[j] == "\\":
-                j += 1
-            run = j - i
-            if j < n and text[j] == '"':
-                cur.append("\\" * (run // 2))
-                if run % 2:
-                    cur.append('"')
-                    i = j + 1
-                else:
-                    i = j
-            else:
-                cur.append("\\" * run)
-                i = j
-            has_arg = True
-        elif ch == '"':
-            if in_quotes and i + 1 < n and text[i + 1] == '"':
-                cur.append('"')
-                i += 2
-            else:
-                in_quotes = not in_quotes
-                i += 1
-            has_arg = True
-        elif ch in " \t" and not in_quotes:
-            if has_arg:
-                args.append("".join(cur))
-                cur = []
-                has_arg = False
-            i += 1
-        else:
-            cur.append(ch)
-            has_arg = True
-            i += 1
-    if has_arg:
-        args.append("".join(cur))
-    return args
 
 
 def _warm_read_command_line():
@@ -6660,11 +5773,11 @@ def _warm_prime(light: bool) -> None:
     try:
         from PIL import Image  # noqa: F401  (used by encode_png_bytes)
     except Exception:
-        pass
+        logger.debug("Ignored error in _warm_prime", exc_info=True)
     try:
         np.fft.rfft(np.zeros((1024, 2), dtype=np.float32), axis=0)
     except Exception:
-        pass
+        logger.debug("Ignored error in _warm_prime", exc_info=True)
 
 
 def run_warm_worker(light: bool) -> int:
@@ -6719,7 +5832,7 @@ def run_warm_worker(light: bool) -> int:
         try:
             print("warm worker failed: %s" % exc, file=sys.stderr, flush=True)
         except Exception:
-            pass
+            logger.debug("Ignored error in run_warm_worker", exc_info=True)
         return 2
 
 
@@ -6746,7 +5859,7 @@ def export_sc_spectrogram(
         try:
             on_progress(pct)
         except Exception:
-            pass
+            logger.debug("Ignored error in _report", exc_info=True)
 
     gate_token = None
     tmp_png = None
@@ -6831,14 +5944,14 @@ def export_sc_spectrogram(
             if tmp_png is not None and tmp_png.exists():
                 tmp_png.unlink()
         except Exception:
-            pass
+            logger.debug("Ignored error in export_sc_spectrogram", exc_info=True)
         # Touch only this thread's figure: plt.close("all") would close figures
         # other worker threads are still drawing into.
         try:
             if fig is not None:
                 fig.clf()
         except Exception:
-            pass
+            logger.debug("Ignored error in export_sc_spectrogram", exc_info=True)
         return False
     finally:
         if gate_token is not None:
@@ -7869,7 +6982,7 @@ def _process_group(root: Path, files: list, index_offset: int = 0) -> int:
                 if track_tmp_wav.exists():
                     track_tmp_wav.unlink()
             except Exception:
-                pass
+                logger.debug("Ignored error in prepare_track", exc_info=True)
             try:
                 ok = create_temp_wav(
                     p, track_tmp_wav, task_id=idx,
@@ -8031,7 +7144,7 @@ def _process_group(root: Path, files: list, index_offset: int = 0) -> int:
                 if track_tmp_wav.exists():
                     track_tmp_wav.unlink()
             except Exception:
-                pass
+                logger.debug("Ignored error in process_single_track", exc_info=True)
             _TEMP_DISK_GATE.release(idx)
 
             # --no-files: neither "all tracks" nor the automatic suspect
@@ -8044,7 +7157,7 @@ def _process_group(root: Path, files: list, index_offset: int = 0) -> int:
                 try:
                     safe_mkdir(suspect_dir)
                 except Exception:
-                    pass
+                    logger.debug("Ignored error in process_single_track", exc_info=True)
 
                 out_png = suspect_dir / spectro_names[p]
                 spectro_created = bool(export_sc_spectrogram(p, out_png))
@@ -8058,7 +7171,7 @@ def _process_group(root: Path, files: list, index_offset: int = 0) -> int:
             if track_tmp_wav.exists():
                 track_tmp_wav.unlink()
         except Exception:
-            pass
+            logger.debug("Ignored error in process_single_track", exc_info=True)
 
         emit_track_progress(idx, 100)
         emit_track_done(idx, final_label, conf)
@@ -8109,7 +7222,7 @@ def _process_group(root: Path, files: list, index_offset: int = 0) -> int:
             emit_track_progress(idx, 100)
             emit_track_done(idx, "error", 0.0)
         except Exception:
-            pass
+            logger.debug("Ignored error in _error_result", exc_info=True)
         hash_warning = _get_hash_warning(idx)
         notes = [NOTE_PROCESSING_FAILED]
         if source_info_warning:
