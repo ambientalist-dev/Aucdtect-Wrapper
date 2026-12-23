@@ -86,11 +86,6 @@ def _drop_matplotlib_hook_tmp_dir(previous: str) -> None:
         pass
 
 
-_MPL_CACHE_DIR_PREFIX = "AW_mplcache_"
-_MPL_CACHE_FONTLIST_MAX_AGE_DAYS = 14.0     # re-scan system fonts at least this often
-_MPL_CACHE_UNUSED_DIR_MAX_AGE_DAYS = 30.0   # cache folders of older builds are removed
-
-
 def _mpl_data_paths_are_stable() -> bool:
     """True when Matplotlib's bundled data sits at the same path on every run: a source
     run, or a PyInstaller onedir build (sys._MEIPASS is the exe folder or its runtime
@@ -218,6 +213,110 @@ def _setup_matplotlib_config_dir() -> None:
 # Sibling modules are found even when AW.py is loaded by file path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import aw_spectrum as _aw_spectrum
+from aw_config import (
+    AUCDTECT_TIMEOUT_SECONDS,
+    CFG,
+    CODEC_DISPLAY,
+    DECODE_FAST_EXT,
+    DECODE_PROGRESS_SHARE,
+    DECODE_PROGRESS_SHARE_FAST,
+    DECODE_PROGRESS_SHARE_FAST_MIN,
+    DECODE_PROGRESS_SHARE_MIN,
+    DECODE_SHARE_LONG_S,
+    DECODE_SHARE_SHORT_S,
+    DEFAULT_CONVERSION_STR,
+    FFMPEG_STDERR_MAX_LINES,
+    FFMPEG_STREAM_TIMEOUT_SECONDS,
+    FFMPEG_TERMINATE_GRACE_SECONDS,
+    FREQUENCY_ANALYSIS_BLOCK_FRAMES,
+    FREQUENCY_ANALYSIS_DB_MAX,
+    FREQUENCY_ANALYSIS_DB_MIN,
+    FREQUENCY_ANALYSIS_FFT_SIZES,
+    FREQUENCY_ANALYSIS_LENGTH_TOLERANCE_CAP,
+    FREQUENCY_ANALYSIS_LENGTH_TOLERANCE_RATIO,
+    FREQUENCY_ANALYSIS_MAGIC,
+    FREQUENCY_ANALYSIS_MAX_WINDOWS,
+    FREQUENCY_ANALYSIS_PADDING_FRAMES,
+    FREQUENCY_ANALYSIS_VERSION,
+    MSG_INFO,
+    MSG_WARNING,
+    NOTE_ANALYSIS_FAILED,
+    NOTE_ANALYSIS_STEREO_FALLBACK,
+    NOTE_CONVERSION_FAILED,
+    NOTE_DISK_FULL,
+    NOTE_DURATION_UNKNOWN,
+    NOTE_HASH_FAILED,
+    NOTE_PROCESSING_FAILED,
+    NOTE_SOURCE_INFO_FAILED,
+    NOTE_SPECTROGRAM_FAILED,
+    NOTE_TAKC_REQUIRED,
+    PACKET_PROBE_DEADLINE_SECONDS,
+    PACKET_PROBE_WAIT_SECONDS,
+    PREVIEW_CHUNK_SAMPLES,
+    PREVIEW_FRAME_INTERVAL_SECONDS,
+    PREVIEW_PROTOCOL_MAGIC,
+    PREVIEW_PROTOCOL_VERSION,
+    RC_TIMEOUT,
+    SC_CROP_BOTTOM_PX,
+    SC_CROP_LEFT_PX,
+    SC_CROP_RIGHT_PX,
+    SC_CROP_TOP_PX,
+    SC_MAX_YTICKS,
+    SOURCE_ORDER,
+    SPECTRO_CHUNK_SAMPLES,
+    SUPPORTED_EXT,
+    SUSPECT_DIR_NAME,
+    TARGET_CHANNELS,
+    TARGET_SR,
+    TRACK_COOLDOWN_SECONDS,
+    WARM_COMMAND_MAX_BYTES,
+    WARM_COMMAND_PREFIX,
+    _AUCDTECT_BANNER_RE,
+    _AUCDTECT_PROGRESS_RE,
+    _AUCDTECT_RAW_LOG_MAX_CHARS,
+    _AUCDTECT_VERSION_RE,
+    _DECODED_DURATION_CACHE_LIMIT,
+    _FLAC_TRAILING_ID3V1_INFO,
+    _LIGHT_MODES,
+    _MPL_CACHE_DIR_PREFIX,
+    _MPL_CACHE_FONTLIST_MAX_AGE_DAYS,
+    _MPL_CACHE_UNUSED_DIR_MAX_AGE_DAYS,
+    _PATH_RETRY_MAX_SECONDS,
+    _PNG_DPI,
+    _PNG_OXIPNG_LEVEL,
+    _PNG_SIGNATURE,
+    _SF_UNKNOWN_FRAMES,
+    _SPECTRO_BYTES_PER_SAMPLE,
+    _SPECTRO_FIXED_BYTES,
+    _SPECTRO_MAX_AUTO_SLOTS,
+    _SPECTRO_RAM_FRACTION,
+    _TAK_UNSUPPORTED_CODEC_RE,
+    _WARM_FULL_COMMANDS,
+    _WARM_LIGHT_COMMANDS,
+)
+from aw_messages import (
+    _track_report_messages,
+)
+from aw_decode_check import (
+    _DECODE_WARNINGS,
+    _DECODE_INFO,
+    _SOURCE_INFO_WARNINGS,
+    _DECODE_WARNINGS_LOCK,
+    _expected_resampled_frames,
+    _flac_decode_diagnosis,
+    _flac_decode_warning_reasons,
+    _is_known_source_frames,
+    _record_decode_warning,
+)
+from aw_media import (
+    _musepack_sv8_stream_info,
+    _source_bit_depth,
+    derive_display_title,
+)
+from aw_process import (
+    _run_ffmpeg_with_progress,
+    run_cmd,
+)
 from aw_spectrum import (
     CLIP_DB_MIN,
     FFT_N,
@@ -264,17 +363,21 @@ from aw_aucdtect_output import (
     _parse_aucdtect_output,
 )
 
+# Names re-exported from the helper modules: tests and callers reach them through AW.
+__all__ = [
+    "_FLAC_TRAILING_ID3V1_INFO",
+    "_SF_UNKNOWN_FRAMES",
+    "_expected_resampled_frames",
+    "_flac_decode_diagnosis",
+    "_flac_decode_warning_reasons",
+    "_has_flac_picture_without_mime",
+    "_id3v1_follows_last_flac_frame",
+    "_run_ffmpeg_with_progress",
+]
+
 import numpy as np
 import soundfile as sf
 
-# Matplotlib is used only by the spectrogram paths (PNG export and the live
-# preview). Frequency analysis, the shared PNG encoder and the build probes
-# never touch it, so they must not pay its import and font-cache cost.
-# Every other mode imports Matplotlib.
-_LIGHT_MODES = frozenset((
-    "--frequency-analysis", "--encode-png", "--png-encoder-info",
-    "--text-width-info", "--warm-light",
-))
 _NEEDS_MPL = not (len(sys.argv) > 1 and sys.argv[1] in _LIGHT_MODES)
 
 if _NEEDS_MPL:
@@ -330,6 +433,14 @@ def get_process_temp_wav_path(task_id=None) -> Path:
     suffix = f"_{task_id}" if task_id is not None else ""
     return Path(tempfile.gettempdir()) / f"__aucdtect_{PROCESS_ID}{suffix}_tmp.wav"
 
+# Task ids whose temp WAV could not be written because the temp drive is full.
+_DISK_FULL_TASKS = set()
+# Task ids of .tak files that FFmpeg rejected as an unsupported TAK codec type
+# while Takc.exe is missing (guarded by _DISK_FULL_LOCK, like the set above).
+_TAKC_MISSING_TASKS = set()
+_HASH_WARNINGS = set()
+UNIFONT_AVAILABLE = False
+
 
 def _ascii_temp_wav_path(wav_path: Path) -> Path:
     """Sibling name create_temp_wav() converts into before renaming."""
@@ -364,221 +475,12 @@ def _is_disk_full(rc, err: str = "") -> bool:
     return "no space left on device" in (err or "").lower()
 
 
-# Task ids whose temp WAV could not be written because the temp drive is full.
-_DISK_FULL_TASKS = set()
 _DISK_FULL_LOCK = threading.Lock()
-# Task ids of .tak files that FFmpeg rejected as an unsupported TAK codec type
-# while Takc.exe is missing (guarded by _DISK_FULL_LOCK, like the set above).
-_TAKC_MISSING_TASKS = set()
 
 
 # ------------------------------------------------------------------
 # Decode diagnostics and track notes
 # ------------------------------------------------------------------
-
-# Non-fatal decode warnings for successfully converted source FLAC files.
-# The warning never changes the auCDtect verdict; it only qualifies its reliability.
-_DECODE_WARNINGS = {}
-# Information (not a warning) for a FLAC with one of the narrowly validated benign
-# FFmpeg diagnostics (trailing ID3v1 or an empty-MIME PICTURE block); see
-# _flac_decode_diagnosis(). task_id -> report text.
-_DECODE_INFO = {}
-_SOURCE_INFO_WARNINGS = set()
-_HASH_WARNINGS = set()
-_DECODE_WARNINGS_LOCK = threading.Lock()
-_DECODE_FRAME_TOLERANCE = 2  # output PCM frames at TARGET_SR
-
-# libsndfile uses SF_COUNT_MAX when a FLAC STREAMINFO total-samples field is zero.
-# That value is an "unknown length" sentinel, not a real frame count.
-_SF_UNKNOWN_FRAMES = (1 << 63) - 1
-
-
-def _is_known_source_frames(source_frames) -> bool:
-    """Whether libsndfile's frame count is a real, usable positive sample count."""
-    try:
-        value = int(source_frames)
-    except (TypeError, ValueError, OverflowError):
-        return False
-    return 0 < value < _SF_UNKNOWN_FRAMES
-
-
-def _first_ffmpeg_error_line(stderr_text: str) -> str:
-    """Return a compact first FFmpeg error line, removing unstable object addresses."""
-    for line in (stderr_text or "").splitlines():
-        line = line.strip()
-        if line:
-            line = re.sub(r"\s@\s(?:0x)?[0-9a-fA-F]{6,}", "", line)
-            return line[:180]
-    return ""
-
-
-def _expected_resampled_frames(source_frames: int, source_rate: int, target_rate: int | None = None) -> int | None:
-    """Expected output frame count, rounded to the nearest frame; None if unknown."""
-    try:
-        source_frames = int(source_frames)
-        source_rate = int(source_rate)
-        target_rate = TARGET_SR if target_rate is None else int(target_rate)
-        if not _is_known_source_frames(source_frames) or source_rate <= 0 or target_rate <= 0:
-            return None
-        # Integer half-up rounding avoids Python's ties-to-even behaviour.
-        return (source_frames * target_rate + source_rate // 2) // source_rate
-    except (TypeError, ValueError, OverflowError):
-        return None
-
-
-# FFmpeg's stderr (-loglevel error, "@ 0x..." addresses removed) when it reaches the 128-byte
-# ID3v1 tag that follows the last FLAC frame: the stream decodes completely and then the tag is
-# read as if it were another frame. Taken from the six real files of one album (flac_diag.txt,
-# FFmpeg n9.1-AW-minimal), all with exit code 0 and a decoded frame count equal to STREAMINFO.
-# Exact match only: the first line alone ("invalid sync code") also appears for real damage.
-_FFMPEG_TRAILING_ID3V1_STDERR = (
-    "[flac] invalid sync code",
-    "[flac] invalid frame header",
-    "[flac] decode_frame() failed",
-    "[aist#0:0/flac] [dec:flac] Decoding error: Invalid data found when processing input",
-)
-
-# The report writers add the typed "INFO:" label; this value contains only the message body.
-_FLAC_TRAILING_ID3V1_INFO = (
-    "FLAC contains a trailing ID3v1 tag. FFmpeg reported an invalid frame sync while reading it; "
-    "the decoded sample count matches STREAMINFO. This explains a container quirk and is not a "
-    "statement about the integrity of the audio."
-)
-
-# FFmpeg emits this diagnostic when a FLAC PICTURE block has an empty MIME field.
-# Treat it as informational only when the source metadata confirms that exact defect
-# and the converted audio frame count matches STREAMINFO.
-_FLAC_PICTURE_MISSING_MIME_RE = re.compile(
-    r"^\[(?:in#\d+(?::\d+)?|flac)\]\s+Could not read mimetype from an attached picture[.;]?$",
-    re.IGNORECASE,
-)
-_FLAC_PICTURE_MISSING_MIME_INFO = (
-    "FLAC contains an attached picture with an empty MIME type. "
-    "FFmpeg skipped the picture; audio decoding completed successfully."
-)
-
-
-def _normalized_ffmpeg_lines(stderr_text: str) -> list:
-    """All non-empty stderr lines, stripped, with unstable object addresses removed."""
-    lines = []
-    for line in (stderr_text or "").splitlines():
-        line = line.strip()
-        if line:
-            lines.append(re.sub(r"\s@\s(?:0x)?[0-9a-fA-F]{6,}", "", line))
-    return lines
-
-
-def _flac_decode_diagnosis(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tuple[list, bool, str]:
-    """Return (decode warning reasons, source metadata problem, information text).
-
-    This check runs only for FLAC. FFmpeg is invoked with -loglevel error, so
-    stderr from an otherwise successful conversion is normally worth surfacing.
-    The decoded WAV frame count is also checked against FLAC STREAMINFO as
-    exposed by libsndfile. Unreadable or incomplete source metadata is reported
-    separately from a decode warning.
-
-    There are three outcomes for FFmpeg's stderr: empty (nothing to report), one
-    of the two narrowly validated benign cases (information, no decode warning),
-    or anything else (warning, as before).
-
-    The trailing-ID3v1 case requires the tag at the very end of the file, directly
-    after a complete CRC-verified FLAC frame, the exact known stderr lines, and
-    a readable STREAMINFO with a known sample count. The missing-MIME PICTURE
-    case requires exactly the known picture diagnostic and a structurally
-    complete PICTURE block with an empty MIME field and non-empty image data.
-    Both cases also require the converted frame count to match the expected
-    STREAMINFO count within _DECODE_FRAME_TOLERANCE, with no source metadata
-    problem. Foreign trailing bytes, unknown or additional diagnostics, a CRC
-    error, malformed picture metadata, or a frame-count mismatch keep the
-    warning. The trailing-ID3v1 CRC inspection is bounded by _FLAC_CRC_BUDGET.
-    """
-    reasons = []
-    source_info_problem = False
-    stderr_lines = _normalized_ffmpeg_lines(ffmpeg_stderr)
-    ffmpeg_message = _first_ffmpeg_error_line(ffmpeg_stderr)
-
-    try:
-        source_info = sf.info(str(src))
-        source_frames = int(getattr(source_info, "frames", 0) or 0)
-        source_rate = int(getattr(source_info, "samplerate", 0) or 0)
-        source_channels = int(getattr(source_info, "channels", 0) or 0)
-        if source_rate <= 0 or source_channels <= 0:
-            source_info_problem = True
-            logger.debug(
-                "FLAC source metadata is incomplete for %s (frames=%s, rate=%s, channels=%s)",
-                src, source_frames, source_rate, source_channels,
-            )
-    except Exception as exc:
-        logger.debug("FLAC decode check: could not read FLAC source metadata for %s: %s", src, exc)
-        source_frames = source_rate = 0
-        source_info_problem = True
-
-    # A zero STREAMINFO total-samples field can legitimately mean that the
-    # exact stream length is unspecified. Do not call that a metadata failure;
-    # compare frame counts only when a positive source frame count is available.
-    frames_match = False
-    expected_frames = _expected_resampled_frames(source_frames, source_rate)
-    if expected_frames is not None:
-        try:
-            actual_frames = int(sf.info(str(wav_path)).frames)
-        except Exception as exc:
-            logger.debug("FLAC decode check: could not read converted WAV %s: %s", wav_path, exc)
-            actual_frames = None
-        if actual_frames is not None:
-            if abs(actual_frames - expected_frames) > _DECODE_FRAME_TOLERANCE:
-                reasons.append(
-                    "decoded frame count differs from the source header "
-                    f"(expected {expected_frames}, got {actual_frames} at {TARGET_SR} Hz)"
-                )
-            else:
-                frames_match = True
-
-    info = ""
-    if stderr_lines:
-        picture_mime_only = (
-            len(stderr_lines) == 1
-            and _FLAC_PICTURE_MISSING_MIME_RE.fullmatch(stderr_lines[0]) is not None
-        )
-        if (picture_mime_only and frames_match and not source_info_problem
-                and _has_flac_picture_without_mime(src)):
-            info = _FLAC_PICTURE_MISSING_MIME_INFO
-        elif (tuple(stderr_lines) == _FFMPEG_TRAILING_ID3V1_STDERR
-                and frames_match and not source_info_problem
-                and _id3v1_follows_last_flac_frame(src)):
-            info = _FLAC_TRAILING_ID3V1_INFO
-        else:
-            reasons.insert(0, "FFmpeg reported a decoding error: " + ffmpeg_message)
-    return reasons, source_info_problem, info
-
-
-def _flac_decode_warning_reasons(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tuple[list, bool]:
-    """Return (decode warning reasons, source metadata problem); see _flac_decode_diagnosis()."""
-    reasons, source_info_problem, _info = _flac_decode_diagnosis(src, wav_path, ffmpeg_stderr)
-    return reasons, source_info_problem
-
-
-def _record_decode_warning(task_id, src: Path, wav_path: Path, ffmpeg_stderr: str) -> None:
-    """Record a FLAC-only warning after a usable temporary WAV has been installed."""
-    if task_id is None or src.suffix.lower() != ".flac":
-        return
-    try:
-        reasons, source_info_problem, info = _flac_decode_diagnosis(src, wav_path, ffmpeg_stderr)
-        with _DECODE_WARNINGS_LOCK:
-            if reasons:
-                _DECODE_WARNINGS[task_id] = reasons
-            else:
-                _DECODE_WARNINGS.pop(task_id, None)
-            if info:
-                _DECODE_INFO[task_id] = info
-            else:
-                _DECODE_INFO.pop(task_id, None)
-            if source_info_problem:
-                _SOURCE_INFO_WARNINGS.add(task_id)
-            else:
-                _SOURCE_INFO_WARNINGS.discard(task_id)
-    except Exception as exc:
-        # The diagnostic itself must never turn a successful conversion into a failure.
-        logger.debug("FLAC decode check failed for %s: %s", src, exc)
 
 
 def _get_decode_warning(task_id) -> list:
@@ -615,74 +517,6 @@ def _pop_hash_warning(task_id) -> bool:
         return had_warning
 
 
-def _format_decode_warning(reasons: list) -> str:
-    """Format FLAC decode diagnostics compactly for the track report."""
-    ffmpeg_detail = ""
-    frame_detail = ""
-    other_details = []
-
-    for raw_reason in reasons or []:
-        reason = str(raw_reason or "").strip()
-        if not reason:
-            continue
-
-        ffmpeg_prefix = "FFmpeg reported a decoding error:"
-        if reason.startswith(ffmpeg_prefix):
-            ffmpeg_detail = reason[len(ffmpeg_prefix):].strip()
-            if ffmpeg_detail.lower().startswith("[flac]"):
-                ffmpeg_detail = ffmpeg_detail[6:].strip()
-            continue
-
-        frame_match = re.search(
-            r"expected\s+(\d+),\s+got\s+(\d+)\s+at\s+(\d+)\s+Hz",
-            reason,
-            flags=re.IGNORECASE,
-        )
-        if "decoded frame count differs" in reason.lower() and frame_match:
-            expected, actual, sample_rate = map(int, frame_match.groups())
-            frame_detail = f"{actual}/{expected} frames ({sample_rate / 1000:g} kHz)"
-            continue
-
-        other_details.append(reason)
-
-    details = []
-    if ffmpeg_detail:
-        details.append(ffmpeg_detail.rstrip(".; "))
-    if frame_detail:
-        details.append(frame_detail)
-    details.extend(other_details)
-    if not details:
-        details.append("decode problem")
-
-    return "FLAC: " + "; ".join(details) + "; auCDtect may be unreliable."
-
-
-NOTE_SOURCE_INFO_FAILED = "FLAC source metadata could not be read"
-NOTE_DURATION_UNKNOWN = "Duration unavailable"
-NOTE_SPECTROGRAM_FAILED = "Spectrogram unavailable"
-NOTE_HASH_FAILED = "SHA-256 could not be calculated; a placeholder hash was used"
-NOTE_CONVERSION_FAILED = "Audio conversion failed; auCDtect analysis was not run"
-NOTE_DISK_FULL = "Temporary storage ran out of space; audio conversion was not completed"
-NOTE_TAKC_REQUIRED = "TAK stream type is not supported by bundled FFmpeg; Takc.exe is required"
-NOTE_ANALYSIS_FAILED = "auCDtect analysis failed or returned no valid result"
-NOTE_ANALYSIS_STEREO_FALLBACK = (
-    "auCDtect crashed on multichannel PCM; this verdict is from an FFmpeg stereo downmix"
-)
-NOTE_PROCESSING_FAILED = "Track processing failed unexpectedly"
-
-
-def _format_track_note(note: str) -> str:
-    """Normalize a concise per-track note for TXT/HTML report output."""
-    note = str(note or "").strip()
-    if not note:
-        return ""
-    return note if note.endswith((".", "!", "?")) else note + "."
-
-
-MSG_WARNING = "warning"
-MSG_INFO = "info"
-
-
 def _wrap_track_message(text: str, kind: str = MSG_WARNING, width: int = 100) -> list:
     """Wrap a typed per-track message with a hanging indent."""
     text = str(text or "").strip()
@@ -708,20 +542,6 @@ def _wrap_track_message(text: str, kind: str = MSG_WARNING, width: int = 100) ->
 def _wrap_track_warning(text: str, width: int = 100) -> list:
     """Backward-compatible warning formatter; new code uses _wrap_track_message()."""
     return _wrap_track_message(text, MSG_WARNING, width)
-
-
-def _track_report_messages(entry: dict) -> list:
-    """Return ordered (kind, text) messages for one track, shared by TXT and HTML."""
-    messages = []
-    if entry.get("decode_warning"):
-        messages.append((MSG_WARNING, _format_decode_warning(entry["decode_warning"])))
-    if entry.get("decode_info"):
-        messages.append((MSG_INFO, str(entry["decode_info"])))
-    for note in entry.get("notes", ()):
-        formatted_note = _format_track_note(note)
-        if formatted_note:
-            messages.append((MSG_WARNING, formatted_note))
-    return messages
 
 
 def _render_track_message_html(kind: str, text: str) -> str:
@@ -870,46 +690,6 @@ LOG_DIR = _resolve_log_dir(BASE_PATH)
 # ------------------------------------------------------------------
 # All CLI-settable run options live on CFG. It is mutated, never rebound,
 # so no function needs a `global` statement.
-
-@dataclass
-class Config:
-    jobs: int = 1
-    spectrogram_for_all: bool = False
-
-    # Skip auCDtect entirely: only export spectrograms from the source files.
-    # Takes priority over spectrogram_for_all.
-    spectro_only_mode: bool = False
-
-    # Run auCDtect only: no spectrogram is rendered at all (neither the
-    # automatic ones for MPEG/UNKNOWN tracks nor --spectro-all). The HTML
-    # report is still written, without its Spectrograms section.
-    aucdtect_only_mode: bool = False
-
-    # Write nothing next to the audio files (no report, no PNGs);
-    # console and --protocol output only.
-    no_files_mode: bool = False
-
-    protocol_enabled: bool = False
-    verbose: bool = False
-
-    # Colour theme of the HTML report: "dark" (default) or "light". Only the page
-    # colours change; the canonical log embedded in the file and its hash do not.
-    report_theme: str = "dark"
-
-    # Report format: "html" (default) or "txt". Exactly one file per folder is written; the txt holds the
-    # canonical log followed by its SHA-256 line, the same hash the HTML prints at the bottom.
-    log_format: str = "html"
-
-    # When True, run_cmd_try_extended() does not retry with extended-length / 8.3 paths.
-    skip_path_fallbacks: bool = False
-
-    # Extra lossless PNG optimization with oxipng (CLI: --optimize-png, launcher
-    # setting "PNG optimization via oxipng"). Off by default: PNGs are written
-    # by Pillow only, which is faster. Pixel data is identical either way.
-    optimize_png: bool = False
-
-
-CFG = Config()
 
 
 # ------------------------------------------------------------------
@@ -1087,18 +867,6 @@ def _ffmpeg_decode_loglevel(src: Path, *, use_takc: bool = False) -> str:
     return "warning" if src.suffix.lower() == ".tak" and not use_takc else "error"
 
 
-# FFmpeg's native TAK decoder uses avpriv_report_missing_feature() for codec
-# types it does not implement. This exact diagnostic distinguishes an
-# unsupported TAK stream type from CRC errors, truncation and other damage.
-_TAK_UNSUPPORTED_CODEC_RE = re.compile(
-    # Upstream FFmpeg uses avpriv_report_missing_feature(); older branches
-    # used "unsupported codec: N". The known TAK codec types not handled by
-    # the native decoder are 0, 1 and 3. Do not classify reserved values 5-7
-    # or generic decode failures as a missing Takc dependency.
-    r"(?:\bTAK codec type\s+[013]\s+is not implemented\b"
-    r"|\bunsupported codec:\s*[013]\b)",
-    re.IGNORECASE,
-)
 _TAKC_REQUIRED_NOTICE_LOCK = threading.Lock()
 _TAKC_REQUIRED_NOTICE_SENT = False
 
@@ -1136,7 +904,6 @@ def _notify_takc_required(src: Path) -> None:
     )
 
 UNIFONT_PATH = BASE_PATH / "unifont.otf"
-UNIFONT_AVAILABLE = False
 if _NEEDS_MPL:
     try:
         if UNIFONT_PATH.exists():
@@ -1146,10 +913,6 @@ if _NEEDS_MPL:
     except Exception:
         UNIFONT_AVAILABLE = False
 
-_AUCDTECT_BANNER_RE = re.compile(
-    rb"auCDtect:\s*CD records authenticity detector,\s*version\s*[0-9]+(?:\.[0-9]+)*"
-)
-_AUCDTECT_VERSION_RE = re.compile(rb"version\s*([0-9]+(?:\.[0-9]+)*)")
 
 _aucdtect_version_cache = None
 _aucdtect_banner_cache = None
@@ -1182,46 +945,7 @@ def get_aucdtect_info(default_version: str = "unknown") -> tuple:
     return version, banner
 
 
-TARGET_SR = 44100
-TARGET_CHANNELS = 2
-
-# Placeholder for the report header; process_folder() overwrites it with real counts.
-DEFAULT_CONVERSION_STR = "ffmpeg, PCM S16LE 44.1 kHz, no dither"
-
-SUSPECT_DIR_NAME = "review_spectrograms"
-
-SUPPORTED_EXT = (".flac", ".wav", ".wave", ".m4a", ".mp3", ".aac", ".ogg", ".opus", ".alac", ".ape", ".aiff", ".aif", ".wv", ".tta", ".tak", ".mp4", ".mpg", ".wma", ".dsf", ".dff",
-                 ".mka", ".mkv", ".ac3", ".eac3", ".ec3", ".dts", ".dtshd", ".thd", ".truehd", ".mlp",
-                 ".shn", ".mpc", ".mp1", ".mp2", ".w64", ".caf", ".avi", ".latm", ".loas",
-                 ".vob", ".m2ts", ".mts", ".ts")
-
-
-# Fixed PNG crop margins (px), so image size and plot position don't depend
-# on tick label widths or the title.
-SC_CROP_LEFT_PX = 100     # y-axis labels (up to 4 digits + " kHz")
-SC_CROP_RIGHT_PX = 90     # past the colorbar: its dB labels
-SC_CROP_TOP_PX = 78       # two-line title (~20 px of black above the text)
-SC_CROP_BOTTOM_PX = 54    # time labels (image height = 980 with the other margins)
-# Y-axis labels are 14 px high; more ticks than this would overlap.
-SC_MAX_YTICKS = 48
-
-# Preview uses smaller FFmpeg reads for responsive intermediate frames.
-# Keep this divisible by HOP: PNG's 524288-sample chunks are too, so every
-# chunk boundary preserves the same STFT hop phase and EOF remainder handling.
-# The PNG export path uses _spectro_chunk_samples() instead.
-PREVIEW_CHUNK_SAMPLES = 65_536
-PREVIEW_FRAME_INTERVAL_SECONDS = 0.15
-# Optional packet-bitrate metadata must not hold the first image back. The
-# probe gets its own hard ffprobe budget; a small grace period lets the worker
-# thread return from run_cmd() and publish the fallback result.
-PACKET_PROBE_WAIT_SECONDS = 5.0
-PACKET_PROBE_DEADLINE_SECONDS = 3.0
-PREVIEW_PROTOCOL_MAGIC = b"AWSP"
-PREVIEW_PROTOCOL_VERSION = 6
 PREVIEW_MESSAGE_HEADER = struct.Struct("<4sBBHI")
-
-# Small stagger before each track so --protocol progress events arrive distinctly when JOBS==1.
-TRACK_COOLDOWN_SECONDS = 0.05
 
 
 # ------------------------------------------------------------------
@@ -1236,13 +960,6 @@ TRACK_COOLDOWN_SECONDS = 0.05
 # not a guarantee. Worker threads come from --jobs (raised to the slot budget in
 # --spectro-only mode). 0 / unset = automatic.
 
-# Samples per STFT chunk (512K ~ 12 s at 44.1 kHz). Peak memory per job is
-# ~_SPECTRO_BYTES_PER_SAMPLE (96) bytes per sample plus _SPECTRO_FIXED_BYTES (~176 MB total).
-SPECTRO_CHUNK_SAMPLES = 524_288
-_SPECTRO_BYTES_PER_SAMPLE = 96
-_SPECTRO_FIXED_BYTES = 128 * 1024 * 1024   # figure canvas, PNG encode, ffmpeg pipe
-_SPECTRO_RAM_FRACTION = 0.80
-_SPECTRO_MAX_AUTO_SLOTS = 16
 
 # Upper bound for --jobs 0 ("one worker per track"): each worker owns a temp
 # WAV and an ffmpeg/auCDtect process, so a huge folder must not start them all.
@@ -1364,145 +1081,14 @@ _SPECTRO_GATE = _SpectrogramGate()
 _CONSOLE_LOCK = threading.Lock()
 _PROTOCOL_LOCK = _CONSOLE_LOCK
 
-# Max seconds for one auCDtect.exe run before it is killed and reported as an error.
-AUCDTECT_TIMEOUT_SECONDS = 900
-
 
 # ------------------------------------------------------------------
 # Codec names and source bit depth
 # ------------------------------------------------------------------
 
-SOURCE_ORDER = {
-    "FLAC": 0,
-    "WAV": 1,
-    "ALAC": 2,
-    "APE": 3,
-    "AIFF": 4,
-    "WV": 5,
-    "TTA": 6,
-    "TAK": 7,
-    "SHORTEN": 8,
-    "TRUEHD": 9,
-    "MLP": 10,
-    "W64": 11,
-    "CAF": 12,
-    "PCM": 13,
-    "DSD": 14,
-    "DSF": 15,
-    "DFF": 16,
-    "AAC": 17,
-    "MP3": 18,
-    "OPUS": 19,
-    "VORBIS": 20,
-    "WMA": 21,
-    "MPC": 22,
-    "AC3": 23,
-    "EAC3": 24,
-    "DTS": 25,
-    "DTS-HD": 26,
-    "MP2": 27,
-    "MP1": 28,
-    "MPG": 29,
-    "MP4": 30,
-    "M4A": 31,
-}
-
-CODEC_DISPLAY = {
-    "WMAV2": "WMA",
-    "WMAV1": "WMA",
-    "MPEG_LAYER_III": "MP3",
-    "DSD_LSBF": "DSD",
-    "DSD_MSBF": "DSD",
-    "DSD_LSBF_PLANAR": "DSD",
-    "DSD_MSBF_PLANAR": "DSD",
-    "WMAPRO": "WMA",
-    "WMALOSSLESS": "WMA",
-    "WMAVOICE": "WMA",
-    "MUSEPACK7": "MPC",
-    "MUSEPACK8": "MPC",
-    "DCA": "DTS",
-    "DST": "DSD",
-    "WAVPACK": "WV",
-    "AAC_LATM": "AAC",
-}
 
 def _is_dts_hd_profile(profile: str | None) -> bool:
     return str(profile or "").strip().upper().startswith("DTS-HD")
-
-
-def _is_dts_hd_ma_profile(profile: str | None) -> bool:
-    value = str(profile or "").strip().upper().replace("_", " ")
-    return ("DTS-HD MA" in value or "MASTER AUDIO" in value or "XLL" in value)
-
-
-_LOSSLESS_DEPTH_CODECS = {
-    "TAK", "APE", "SHORTEN", "MLP", "TRUEHD", "WAVPACK", "TTA",
-    "ALAC", "WMALOSSLESS", "FLAC",
-}
-_COMPANDED_PCM_CODECS = {"PCM_ALAW", "PCM_MULAW", "PCM_VIDC"}
-_PCM_NAME_DEPTH_RE = re.compile(r"^PCM_([SUF])(\d+)")
-
-
-def _ffprobe_depth_field(stream: dict, key: str) -> int:
-    try:
-        bits = int(stream.get(key) or 0)
-    except (TypeError, ValueError, OverflowError):
-        return 0
-    return bits if bits > 0 else 0
-
-
-def _source_bit_depth(raw_codec_name, profile, stream):
-    """Return a trustworthy source bit depth using the shared AW/C# policy.
-
-    Returns (bits, is_float, kind):
-        "depth" - trustworthy source depth (bits > 0)
-        "pcm"   - linear PCM whose depth is unknown
-        "dsd"   - DSD (no linear depth)
-        "none"  - nothing trustworthy (lossy, companded PCM, unknown codec)
-
-    Never infers source depth from the decoded sample_fmt.
-    """
-    codec = str(raw_codec_name or "").strip().upper()
-    if codec.startswith("DSD_") or codec == "DST":
-        return 0, False, "dsd"
-
-    raw = _ffprobe_depth_field(stream, "bits_per_raw_sample")
-    sample = _ffprobe_depth_field(stream, "bits_per_sample")
-    coded = _ffprobe_depth_field(stream, "bits_per_coded_sample")
-
-    if codec.startswith("PCM_"):
-        if codec in _COMPANDED_PCM_CODECS:
-            return 0, False, "none"
-
-        name_bits = 0
-        is_float = False
-        match = _PCM_NAME_DEPTH_RE.match(codec)
-        if match:
-            name_bits = int(match.group(2))
-            is_float = match.group(1) == "F" and name_bits > 0
-
-        # Floating-point PCM: the codec name is authoritative (matches the C# launcher).
-        if is_float:
-            return name_bits, True, "depth"
-
-        # Integer PCM: raw -> sample -> codec name -> coded (same order as the C# launcher).
-        for bits in (raw, sample, name_bits, coded):
-            if bits > 0:
-                return bits, False, "depth"
-        return 0, False, "pcm"
-
-    if codec in _LOSSLESS_DEPTH_CODECS:
-        for bits in (raw, sample, coded):
-            if bits > 0:
-                return bits, False, "depth"
-        return 0, False, "none"
-
-    if codec in {"DCA", "DTS"} and _is_dts_hd_ma_profile(profile):
-        # Only the XLL extension's raw depth is trustworthy; sample/coded
-        # can describe the lossy core rather than the MA extension.
-        return (raw, False, "depth") if raw > 0 else (0, False, "none")
-
-    return 0, False, "none"
 
 
 def _display_codec_name(raw_codec_name: str | None, profile: str | None = None) -> str | None:
@@ -1534,121 +1120,6 @@ def sort_source_types(detected: dict) -> list:
 # Subprocess helpers and Windows path fallbacks
 # ------------------------------------------------------------------
 
-# Distinct from -1 (could not launch) so callers never retry a timed-out run.
-RC_TIMEOUT = -2
-
-
-def _run_ffmpeg_with_progress(cmd, timeout, duration_s, on_progress):
-    """run_cmd() for an FFmpeg decode that reports how far it has got.
-
-    FFmpeg's machine-readable `-progress pipe:1` stream is read while it runs;
-    on_progress(fraction) gets the decoded share as a float in (0, 1], every time
-    FFmpeg reports further progress (never going backwards). Same return
-    values as run_cmd(): (returncode, stdout, stderr), RC_TIMEOUT on timeout.
-    """
-    cmd = list(cmd)
-    cmd[1:1] = ["-progress", "pipe:1"]
-    try:
-        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, shell=False)
-    except Exception as e:
-        logger.debug("progress run failed to start: %s (%s)", cmd, e)
-        return -1, "", str(e)
-
-    timed_out = threading.Event()
-
-    def _kill():
-        timed_out.set()
-        try:
-            p.kill()
-        except Exception:
-            logger.debug("Ignored error in _kill", exc_info=True)
-
-    timer = threading.Timer(timeout, _kill)
-    timer.daemon = True
-    timer.start()
-
-    err_chunks = []
-
-    def _drain_stderr():
-        try:
-            err_chunks.append(p.stderr.read())
-        except Exception:
-            logger.debug("Ignored error in _run_ffmpeg_with_progress", exc_info=True)
-
-    err_thread = threading.Thread(target=_drain_stderr, daemon=True)
-    err_thread.start()
-
-    last_us = 0
-    try:
-        for raw in p.stdout:
-            line = raw.decode("ascii", errors="ignore").strip()
-            if not line.startswith("out_time_us="):
-                continue
-            try:
-                done_us = int(line.split("=", 1)[1])
-            except ValueError:
-                continue  # "N/A" before the first frame
-            if done_us <= last_us or duration_s <= 0:
-                continue
-            last_us = done_us
-            fraction = min(1.0, done_us / 1e6 / duration_s)
-            try:
-                on_progress(fraction)
-            except Exception:
-                logger.debug("decode progress callback failed", exc_info=True)
-    except Exception as e:
-        logger.debug("reading FFmpeg progress failed: %s", e)
-    finally:
-        try:
-            p.wait()
-        except Exception:
-            logger.debug("Ignored error in _run_ffmpeg_with_progress", exc_info=True)
-        timer.cancel()
-        err_thread.join(5)
-
-    if timed_out.is_set():
-        logger.debug("progress run timed out after %ss: %s", timeout, cmd)
-        return RC_TIMEOUT, "", "timeout"
-    err = b"".join(err_chunks).decode("utf-8", errors="ignore")
-    return p.returncode, "", err
-
-
-def run_cmd(cmd, timeout=300, progress=None):
-    """Run an external command and capture its output.
-
-    progress=(duration_seconds, callback) is for FFmpeg decodes only; see
-    _run_ffmpeg_with_progress().
-
-    `cmd` must always be a list/tuple of arguments. We intentionally do
-    NOT support shell=True here: a path or filename containing shell
-    metacharacters (which is common with real-world music filenames --
-    quotes, ampersands, backticks, `$()`, etc.) would otherwise be
-    interpreted by the shell instead of passed through verbatim, which is
-    both a correctness bug and a command-injection risk.
-    """
-    if not isinstance(cmd, (list, tuple)):
-        raise TypeError(
-            f"run_cmd() requires a list/tuple of arguments, got {type(cmd).__name__}. "
-            f"shell=True is not supported (see docstring)."
-        )
-    if progress is not None and progress[0] > 0 and progress[1] is not None:
-        return _run_ffmpeg_with_progress(cmd, timeout, progress[0], progress[1])
-    try:
-        # stdin=DEVNULL: ffmpeg otherwise inherits the console's stdin and
-        # parallel instances can block on / steal keyboard input.
-        p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, timeout=timeout, shell=False)
-        out = p.stdout.decode("utf-8", errors="ignore") if p.stdout else ""
-        err = p.stderr.decode("utf-8", errors="ignore") if p.stderr else ""
-        return p.returncode, out, err
-    except subprocess.TimeoutExpired as e:
-        logger.debug("run_cmd timed out after %ss: %s", timeout, cmd)
-        return RC_TIMEOUT, "", str(e)
-    except Exception as e:
-        logger.debug("run_cmd failed: %s (%s)", cmd, e)
-        return -1, "", str(e)
-
 
 def _get_short_path(s: str) -> str:
     """8.3 short path (Windows only). The buffer is sized with a first call, so
@@ -1676,12 +1147,6 @@ def _get_short_path(s: str) -> str:
     except Exception:
         logger.debug("Ignored error in _get_short_path", exc_info=True)
     return s
-
-
-# A failed plain-path attempt is only worth retrying with a rewritten path
-# when it failed quickly (path problems fail at open time). A decode error
-# deep inside a big file takes minutes and would just be repeated 3x.
-_PATH_RETRY_MAX_SECONDS = 5.0
 
 
 def run_cmd_try_extended(cmd_list, timeout=300, progress=None):
@@ -1987,7 +1452,6 @@ def get_album_name_from_metadata(folder: Path, files: list | None = None) -> str
 
 _DECODED_DURATION_CACHE = OrderedDict()
 _DECODED_DURATION_CACHE_LOCK = threading.Lock()
-_DECODED_DURATION_CACHE_LIMIT = 128
 
 
 def _measure_decoded_audio_frames(path: Path, sample_rate: int) -> tuple[int, float]:
@@ -2035,86 +1499,6 @@ def _measure_decoded_audio_frames(path: Path, sample_rate: int) -> tuple[int, fl
         path, frame_count, sample_rate, result[1],
     )
     return result
-
-
-def _musepack_sv8_stream_info(path: Path):
-    """Return (total_samples, sample_rate) from a Musepack SV8 stream header, or None.
-
-    FFmpeg's mpc8 demuxer divides the sample count by the audio block length
-    (1, 4, 16 or 64 frames of 1152 samples, chosen by the encoder), so FFprobe
-    truncates the duration to whole blocks; with the common 64-frame block it
-    can be up to about 1.7 s short. The exact count is stored in the SH packet.
-    A missing or unreadable SH packet (SV7, a file cut before the header,
-    unknown layout) returns None and the FFprobe duration is used unchanged.
-    This is a duration lookup only, not an integrity check of the whole stream.
-    """
-    rates = (44100, 48000, 37800, 32000)
-
-    def read_varint(fh):
-        value = 0
-        for _ in range(9):
-            raw = fh.read(1)
-            if not raw:
-                raise EOFError
-            value = (value << 7) | (raw[0] & 0x7F)
-            if not raw[0] & 0x80:
-                return value
-        raise ValueError("varint too long")
-
-    try:
-        with open(path, "rb") as fh:
-            head = fh.read(10)
-            skip = 0
-            if head[:3] == b"ID3" and len(head) == 10:
-                skip = 10 + ((head[6] & 0x7F) << 21 | (head[7] & 0x7F) << 14
-                             | (head[8] & 0x7F) << 7 | (head[9] & 0x7F))
-                if head[5] & 0x10:
-                    skip += 10
-            fh.seek(skip)
-            if fh.read(4) != b"MPCK":
-                return None
-            for _ in range(8):
-                key = fh.read(2)
-                if len(key) != 2:
-                    return None
-                start = fh.tell()
-                size = read_varint(fh)
-                size_len = fh.tell() - start
-                payload_len = size - 2 - size_len
-                if payload_len < 0 or payload_len > 1024:
-                    return None
-                if key != b"SH":
-                    if key in (b"AP", b"SE"):
-                        return None
-                    fh.seek(payload_len, 1)
-                    continue
-                payload = fh.read(payload_len)
-                if len(payload) != payload_len or payload_len < 9:
-                    return None
-                if payload[4] != 8:
-                    return None
-                pos = 5
-
-                def take_varint():
-                    nonlocal pos
-                    value = 0
-                    for _ in range(9):
-                        byte = payload[pos]
-                        pos += 1
-                        value = (value << 7) | (byte & 0x7F)
-                        if not byte & 0x80:
-                            return value
-                    raise ValueError("varint too long")
-
-                samples = take_varint()
-                take_varint()  # silence samples at the beginning
-                rate = rates[payload[pos] >> 5]
-                if samples <= 0:
-                    return None
-                return int(samples), int(rate)
-    except Exception as exc:
-        logger.debug("_musepack_sv8_stream_info: %s: %s", path, exc)
-    return None
 
 
 def get_audio_duration_seconds(path: Path) -> float:
@@ -2282,9 +1666,6 @@ def get_audio_format_for_resample_check(path: Path):
 # ------------------------------------------------------------------
 
 
-_AUCDTECT_PROGRESS_RE = re.compile(r'data\s+analysis\s*:\s*\[\s*(\d{1,3})\s*%\s*\]', re.IGNORECASE)
-
-
 def _resolve_aucdtect_cmd_variants(cmd_list):
     yield list(cmd_list)
 
@@ -2298,9 +1679,6 @@ def _resolve_aucdtect_cmd_variants(cmd_list):
                 yield new_cmd
         except Exception:
             logger.debug("Ignored error in _resolve_aucdtect_cmd_variants", exc_info=True)
-
-
-_AUCDTECT_RAW_LOG_MAX_CHARS = 4000
 
 
 def _log_aucdtect_raw(reason: str, source_path: Path, rc, raw_text: str) -> None:
@@ -2752,25 +2130,6 @@ def _run_ffmpeg_with_takc_input(cmd, src: Path, timeout: int = 600,
 # Temporary WAV conversion (FFmpeg)
 # ------------------------------------------------------------------
 
-# Share of a track's progress bar given to the FFmpeg decode; auCDtect fills the rest.
-# Decoding is far quicker than the analysis, so a fixed share made short tracks
-# jump to the share at once and then crawl. The share therefore grows with the
-# track length: DECODE_PROGRESS_SHARE_MIN up to DECODE_SHARE_SHORT_S seconds,
-# DECODE_PROGRESS_SHARE (the maximum) from DECODE_SHARE_LONG_S seconds, linear between.
-DECODE_PROGRESS_SHARE = 25
-DECODE_PROGRESS_SHARE_MIN = 5
-DECODE_SHARE_SHORT_S = 120.0
-DECODE_SHARE_LONG_S = 1800.0
-# Formats FFmpeg decodes in seconds even for a half-hour file get a much smaller
-# share over the same length range. Anything not listed (APE, DSD, video
-# containers) keeps the range above.
-DECODE_PROGRESS_SHARE_FAST = 8
-DECODE_PROGRESS_SHARE_FAST_MIN = 3
-DECODE_FAST_EXT = frozenset((
-    ".flac", ".wav", ".wave", ".w64", ".aiff", ".aif", ".tak", ".wv", ".tta",
-    ".m4a", ".alac", ".mp3", ".aac", ".ogg", ".opus",
-))
-
 
 def decode_progress_share(duration_s: float, suffix: str = "") -> int:
     """Return this track's decode share of the progress bar, in percent."""
@@ -2950,12 +2309,6 @@ def create_temp_wav(src: Path, dst: Path, task_id=None, duration_s: float = 0.0,
 # ------------------------------------------------------------------
 # FFmpeg PCM streaming
 # ------------------------------------------------------------------
-
-# Max seconds FFmpeg may produce no stdout (inactivity, not total runtime);
-# a watchdog kills stalled children.
-FFMPEG_STREAM_TIMEOUT_SECONDS = 600
-FFMPEG_STDERR_MAX_LINES = 50
-FFMPEG_TERMINATE_GRACE_SECONDS = 3
 
 
 def _ffmpeg_stream_mono_f32(src: Path, sr: int, chunk_frames: int, proc_sink=None):
@@ -4160,34 +3513,12 @@ def _preview_raw_rgba(fig, crop: Bbox, *, copy: bool = True) -> np.ndarray:
     return rgba.copy() if copy else rgba
 
 
-# ------------------------------------------------------------------
-# PNG encoding
-# ------------------------------------------------------------------
-# Single PNG encoder shared by the normal export and the Real-Time window's
-# "Save PNG". Both paths must go through encode_png_bytes() so identical
-# pixels always give an identical, equally small file.
-#
-#   * RGB instead of RGBA when the image is fully opaque (it always is here):
-#     the constant alpha channel only costs bytes. A frame with any
-#     non-opaque pixel keeps its alpha, so the pixels are never changed.
-#   * oxipng is OPTIONAL and used only when the "PNG optimization via oxipng"
-#     setting is on (CFG.optimize_png / --optimize-png). It re-picks the
-#     per-row filters, which is where almost all of the saving comes from
-#     (about 2x smaller than zlib alone on spectrograms). It is lossless and
-#     its level-2 run takes well under a second.
-#   * By default (setting off), and whenever oxipng is unavailable or fails,
-#     the output is written by Pillow at zlib level 9: larger, still lossless,
-#     still the same for both paths. An oxipng problem never fails an export.
-_PNG_DPI = 100          # written to the pHYs chunk; same as the canvas base DPI
-_PNG_OXIPNG_LEVEL = 2   # 0..6; level 4 gains ~0.06% for ~4x the time
-
 try:
     import oxipng as _oxipng
 except Exception:       # missing or broken native module: Pillow-only fallback
     _oxipng = None
 
 
-_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _oxipng_unavailable_logged = False
 
 
@@ -5306,23 +4637,6 @@ def _run_spectro_preview(
 # Frequency analysis
 # ------------------------------------------------------------------
 
-FREQUENCY_ANALYSIS_MAGIC = b"AWFA"
-FREQUENCY_ANALYSIS_VERSION = 1
-FREQUENCY_ANALYSIS_MAX_WINDOWS = 2048
-FREQUENCY_ANALYSIS_FFT_SIZES = (1024, 2048, 4096, 8192, 16384, 32768, 65536)
-# Fixed protocol range for the dBFS curves. The WPF plot uses the same bounds.
-# Float decodes of lossy sources (MP3/AAC) can exceed 0 dBFS, so the top is +6.
-FREQUENCY_ANALYSIS_DB_MIN = -160.0
-FREQUENCY_ANALYSIS_DB_MAX = 6.0
-FREQUENCY_ANALYSIS_BLOCK_FRAMES = 16384
-# FFprobe reports an estimated frame count. Allow common codec delay/padding
-# without another decode, but do not let a large FFT hide a meaningful relative
-# error on short files. The fixed allowance covers typical MP3/AAC priming and
-# frame padding; the ratio scales for long recordings, with a 10% hard cap.
-FREQUENCY_ANALYSIS_PADDING_FRAMES = 2304
-FREQUENCY_ANALYSIS_LENGTH_TOLERANCE_RATIO = 0.005
-FREQUENCY_ANALYSIS_LENGTH_TOLERANCE_CAP = 0.10
-
 
 def _frequency_write_all(stream, payload) -> None:
     view = memoryview(payload).cast("B")
@@ -5745,11 +5059,6 @@ def run_spectro_preview(args, reduction: str = "max") -> int:
 # parked on the null device so a full pipe can never block it). The worker serves
 # exactly one command and exits; EOF on stdin before a command (launcher closed
 # the pipe on idle expiry or exit) is a clean exit with code 0.
-
-WARM_COMMAND_PREFIX = "AWWARM1 "
-WARM_COMMAND_MAX_BYTES = 65536
-_WARM_LIGHT_COMMANDS = ("--frequency-analysis", "--encode-png")
-_WARM_FULL_COMMANDS = _WARM_LIGHT_COMMANDS + ("--spectro-preview", "--spectro-preview-average")
 
 
 def _warm_read_command_line():
@@ -6729,74 +6038,6 @@ table.summary td.summary-value {{
 #     dash is assumed to belong to the title). "01-Song", "01 - Song" and
 #     "01 -Song" all give "Song".
 #   * If nothing would be left, the original name is returned.
-
-_PREFIX_PUNCT_SEP = r"(?:\s*[-–—]\s*|\s*[.)]\s*|_+\s*)"
-_PREFIX_ANY_SEP = r"(?:\s*[-–—]\s*|\s*[.)]\s*|_+\s*|\s+)"
-
-_PREFIX_BRACKET_RE = re.compile(
-    r"^\s*(?:\[\s*\d{1,3}\s*\]|\(\s*\d{1,3}\s*\))"
-    r"\s*(?:[-–—._]\s*)?(?P<title>.*)$"
-)
-_PREFIX_DISC_RE = re.compile(
-    r"^\s*(?:CD|Disc|Disk)\s*\d{1,2}\s*[-–—._]\s*\d{1,3}(?P<sep>" + _PREFIX_ANY_SEP + r")(?P<title>.*)$",
-    re.IGNORECASE,
-)
-_PREFIX_VINYL_RE = re.compile(
-    r"^\s*[A-Fa-f]\d{1,2}(?P<sep>" + _PREFIX_PUNCT_SEP + r")(?P<title>.*)$"
-)
-_PREFIX_NUMBER_RE = re.compile(
-    r"^\s*(?P<num>\d+)(?P<sep>" + _PREFIX_ANY_SEP + r")(?P<title>.*)$"
-)
-
-
-def _prefix_title_if_valid(sep: str, title: str):
-    """Common guard: nothing left, or a tight separator glued to a digit."""
-    title = title.strip()
-    if not title:
-        return None
-    if not sep[-1:].isspace() and title[:1].isdigit():
-        return None
-    return title
-
-
-def _strip_track_prefix(raw_title: str):
-    """Return the title without its numbering prefix, or None if there is none."""
-    m = _PREFIX_BRACKET_RE.match(raw_title)
-    if m:
-        return m.group("title").strip() or None
-
-    for pattern in (_PREFIX_DISC_RE, _PREFIX_VINYL_RE):
-        m = pattern.match(raw_title)
-        if m:
-            return _prefix_title_if_valid(m.group("sep"), m.group("title"))
-
-    m = _PREFIX_NUMBER_RE.match(raw_title)
-    if m:
-        num, sep = m.group("num"), m.group("sep")
-        if sep.strip():                      # punctuation separator
-            allowed = len(num) <= 3
-        else:                                # whitespace only
-            allowed = len(num) <= 2 or (len(num) == 3 and num.startswith("0"))
-        if allowed:
-            return _prefix_title_if_valid(sep, m.group("title"))
-    return None
-
-
-def derive_display_title(raw_title: str) -> str:
-    """Display title for a filename stem, without a leading track number.
-
-    Examples: "01 - Song" -> "Song", "[01] Song" -> "Song",
-    "A1. Intro" -> "Intro", "CD2-05 Track" -> "Track",
-    "100 Days of Silence" -> unchanged. Never returns an empty string for a
-    non-empty input. Used for normal results and for error rows alike.
-    """
-    raw_title = raw_title or ""
-    try:
-        stripped = _strip_track_prefix(raw_title)
-    except Exception as e:
-        logger.debug("derive_display_title: failed for %r: %s", raw_title, e)
-        stripped = None
-    return stripped if stripped else raw_title
 
 
 # ------------------------------------------------------------------

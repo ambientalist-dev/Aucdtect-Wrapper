@@ -1,0 +1,180 @@
+"""Checks of FFmpeg decoding results."""
+from __future__ import annotations
+
+from aw_config import (TARGET_SR, _DECODE_FRAME_TOLERANCE, _FFMPEG_TRAILING_ID3V1_STDERR, _FLAC_PICTURE_MISSING_MIME_INFO, _FLAC_PICTURE_MISSING_MIME_RE, _FLAC_TRAILING_ID3V1_INFO, _SF_UNKNOWN_FRAMES)
+from aw_flac import _has_flac_picture_without_mime, _id3v1_follows_last_flac_frame
+from pathlib import Path
+import logging
+import re
+import soundfile as sf
+import threading
+
+logger = logging.getLogger("aucdtect_wrapper")
+
+
+_DECODE_WARNINGS_LOCK = threading.Lock()
+
+# Non-fatal decode warnings for successfully converted source FLAC files.
+# The warning never changes the auCDtect verdict; it only qualifies its reliability.
+_DECODE_WARNINGS = {}
+# Information (not a warning) for a FLAC with one of the narrowly validated benign
+# FFmpeg diagnostics (trailing ID3v1 or an empty-MIME PICTURE block); see
+# _flac_decode_diagnosis(). task_id -> report text.
+_DECODE_INFO = {}
+_SOURCE_INFO_WARNINGS = set()
+
+
+def _is_known_source_frames(source_frames) -> bool:
+    """Whether libsndfile's frame count is a real, usable positive sample count."""
+    try:
+        value = int(source_frames)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return 0 < value < _SF_UNKNOWN_FRAMES
+
+
+def _first_ffmpeg_error_line(stderr_text: str) -> str:
+    """Return a compact first FFmpeg error line, removing unstable object addresses."""
+    for line in (stderr_text or "").splitlines():
+        line = line.strip()
+        if line:
+            line = re.sub(r"\s@\s(?:0x)?[0-9a-fA-F]{6,}", "", line)
+            return line[:180]
+    return ""
+
+
+def _expected_resampled_frames(source_frames: int, source_rate: int, target_rate: int | None = None) -> int | None:
+    """Expected output frame count, rounded to the nearest frame; None if unknown."""
+    try:
+        source_frames = int(source_frames)
+        source_rate = int(source_rate)
+        target_rate = TARGET_SR if target_rate is None else int(target_rate)
+        if not _is_known_source_frames(source_frames) or source_rate <= 0 or target_rate <= 0:
+            return None
+        # Integer half-up rounding avoids Python's ties-to-even behaviour.
+        return (source_frames * target_rate + source_rate // 2) // source_rate
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _normalized_ffmpeg_lines(stderr_text: str) -> list:
+    """All non-empty stderr lines, stripped, with unstable object addresses removed."""
+    lines = []
+    for line in (stderr_text or "").splitlines():
+        line = line.strip()
+        if line:
+            lines.append(re.sub(r"\s@\s(?:0x)?[0-9a-fA-F]{6,}", "", line))
+    return lines
+
+
+def _flac_decode_diagnosis(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tuple[list, bool, str]:
+    """Return (decode warning reasons, source metadata problem, information text).
+
+    This check runs only for FLAC. FFmpeg is invoked with -loglevel error, so
+    stderr from an otherwise successful conversion is normally worth surfacing.
+    The decoded WAV frame count is also checked against FLAC STREAMINFO as
+    exposed by libsndfile. Unreadable or incomplete source metadata is reported
+    separately from a decode warning.
+
+    There are three outcomes for FFmpeg's stderr: empty (nothing to report), one
+    of the two narrowly validated benign cases (information, no decode warning),
+    or anything else (warning, as before).
+
+    The trailing-ID3v1 case requires the tag at the very end of the file, directly
+    after a complete CRC-verified FLAC frame, the exact known stderr lines, and
+    a readable STREAMINFO with a known sample count. The missing-MIME PICTURE
+    case requires exactly the known picture diagnostic and a structurally
+    complete PICTURE block with an empty MIME field and non-empty image data.
+    Both cases also require the converted frame count to match the expected
+    STREAMINFO count within _DECODE_FRAME_TOLERANCE, with no source metadata
+    problem. Foreign trailing bytes, unknown or additional diagnostics, a CRC
+    error, malformed picture metadata, or a frame-count mismatch keep the
+    warning. The trailing-ID3v1 CRC inspection is bounded by _FLAC_CRC_BUDGET.
+    """
+    reasons = []
+    source_info_problem = False
+    stderr_lines = _normalized_ffmpeg_lines(ffmpeg_stderr)
+    ffmpeg_message = _first_ffmpeg_error_line(ffmpeg_stderr)
+
+    try:
+        source_info = sf.info(str(src))
+        source_frames = int(getattr(source_info, "frames", 0) or 0)
+        source_rate = int(getattr(source_info, "samplerate", 0) or 0)
+        source_channels = int(getattr(source_info, "channels", 0) or 0)
+        if source_rate <= 0 or source_channels <= 0:
+            source_info_problem = True
+            logger.debug(
+                "FLAC source metadata is incomplete for %s (frames=%s, rate=%s, channels=%s)",
+                src, source_frames, source_rate, source_channels,
+            )
+    except Exception as exc:
+        logger.debug("FLAC decode check: could not read FLAC source metadata for %s: %s", src, exc)
+        source_frames = source_rate = 0
+        source_info_problem = True
+
+    # A zero STREAMINFO total-samples field can legitimately mean that the
+    # exact stream length is unspecified. Do not call that a metadata failure;
+    # compare frame counts only when a positive source frame count is available.
+    frames_match = False
+    expected_frames = _expected_resampled_frames(source_frames, source_rate)
+    if expected_frames is not None:
+        try:
+            actual_frames = int(sf.info(str(wav_path)).frames)
+        except Exception as exc:
+            logger.debug("FLAC decode check: could not read converted WAV %s: %s", wav_path, exc)
+            actual_frames = None
+        if actual_frames is not None:
+            if abs(actual_frames - expected_frames) > _DECODE_FRAME_TOLERANCE:
+                reasons.append(
+                    "decoded frame count differs from the source header "
+                    f"(expected {expected_frames}, got {actual_frames} at {TARGET_SR} Hz)"
+                )
+            else:
+                frames_match = True
+
+    info = ""
+    if stderr_lines:
+        picture_mime_only = (
+            len(stderr_lines) == 1
+            and _FLAC_PICTURE_MISSING_MIME_RE.fullmatch(stderr_lines[0]) is not None
+        )
+        if (picture_mime_only and frames_match and not source_info_problem
+                and _has_flac_picture_without_mime(src)):
+            info = _FLAC_PICTURE_MISSING_MIME_INFO
+        elif (tuple(stderr_lines) == _FFMPEG_TRAILING_ID3V1_STDERR
+                and frames_match and not source_info_problem
+                and _id3v1_follows_last_flac_frame(src)):
+            info = _FLAC_TRAILING_ID3V1_INFO
+        else:
+            reasons.insert(0, "FFmpeg reported a decoding error: " + ffmpeg_message)
+    return reasons, source_info_problem, info
+
+
+def _flac_decode_warning_reasons(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tuple[list, bool]:
+    """Return (decode warning reasons, source metadata problem); see _flac_decode_diagnosis()."""
+    reasons, source_info_problem, _info = _flac_decode_diagnosis(src, wav_path, ffmpeg_stderr)
+    return reasons, source_info_problem
+
+
+def _record_decode_warning(task_id, src: Path, wav_path: Path, ffmpeg_stderr: str) -> None:
+    """Record a FLAC-only warning after a usable temporary WAV has been installed."""
+    if task_id is None or src.suffix.lower() != ".flac":
+        return
+    try:
+        reasons, source_info_problem, info = _flac_decode_diagnosis(src, wav_path, ffmpeg_stderr)
+        with _DECODE_WARNINGS_LOCK:
+            if reasons:
+                _DECODE_WARNINGS[task_id] = reasons
+            else:
+                _DECODE_WARNINGS.pop(task_id, None)
+            if info:
+                _DECODE_INFO[task_id] = info
+            else:
+                _DECODE_INFO.pop(task_id, None)
+            if source_info_problem:
+                _SOURCE_INFO_WARNINGS.add(task_id)
+            else:
+                _SOURCE_INFO_WARNINGS.discard(task_id)
+    except Exception as exc:
+        # The diagnostic itself must never turn a successful conversion into a failure.
+        logger.debug("FLAC decode check failed for %s: %s", src, exc)
