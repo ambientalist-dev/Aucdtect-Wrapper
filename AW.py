@@ -38,13 +38,11 @@ os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
 os.environ["NUMEXPR_NUM_THREADS"] = "1"
 
-import base64
 import ctypes
 import dataclasses
 import datetime
 import errno
 import hashlib
-import html
 import json
 import logging
 import math
@@ -55,7 +53,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-import textwrap
 import threading
 import time
 import unicodedata
@@ -72,147 +69,26 @@ from pathlib import Path
 # ------------------------------------------------------------------
 
 
-def _drop_matplotlib_hook_tmp_dir(previous: str) -> None:
-    """Remove the empty tmpXXXXXXXX folder the PyInstaller matplotlib hook has
-    just created under TEMP (the custom one, if set). Called in every mode, so
-    light runs that never create AW_mpl_<pid> do not leave it behind either."""
-    try:
-        if (previous and getattr(sys, "frozen", False)
-                and os.path.basename(previous).lower().startswith("tmp")
-                and os.path.normcase(os.path.dirname(previous)) == os.path.normcase(tempfile.gettempdir())
-                and os.path.isdir(previous) and not os.listdir(previous)):
-            shutil.rmtree(previous, ignore_errors=True)
-    except Exception:
-        pass
-
-
-def _mpl_data_paths_are_stable() -> bool:
-    """True when Matplotlib's bundled data sits at the same path on every run: a source
-    run, or a PyInstaller onedir build (sys._MEIPASS is the exe folder or its runtime
-    subfolder, e.g. _internal). A onefile build unpacks to a fresh _MEI folder each
-    time, so a font cache kept between runs would point at bundled fonts that no
-    longer exist."""
-    if not getattr(sys, "frozen", False):
-        return True
-    try:
-        meipass = os.path.normcase(os.path.realpath(getattr(sys, "_MEIPASS", "") or ""))
-        exe_dir = os.path.normcase(os.path.realpath(os.path.dirname(sys.executable)))
-        return bool(meipass) and (meipass == exe_dir or meipass.startswith(exe_dir + os.sep))
-    except Exception:
-        return False
-
-
-def _prune_unused_mpl_cache_dirs(base: str, keep: str) -> None:
-    """Best effort: drop cache folders of other (older) builds that nobody has touched."""
-    cutoff = time.time() - _MPL_CACHE_UNUSED_DIR_MAX_AGE_DAYS * 86400.0
-    try:
-        for name in os.listdir(base):
-            path = os.path.join(base, name)
-            if (name.startswith(_MPL_CACHE_DIR_PREFIX) and os.path.isdir(path)
-                    and os.path.normcase(path) != os.path.normcase(keep)
-                    and os.path.getmtime(path) < cutoff):
-                shutil.rmtree(path, ignore_errors=True)
-    except Exception:
-        pass
-
-
-def _mpl_cache_parent_dirs() -> list:
-    """Folders that may hold the persistent cache, best first: %LOCALAPPDATA%\\Aucdtect Wrapper
-    (not wiped by temp cleaners), then the real system temp folder as the fallback."""
-    parents = []
-    local = (os.environ.get("LOCALAPPDATA") or "").strip()
-    try:
-        if local and os.path.isdir(local):
-            parents.append(os.path.join(local, "Aucdtect Wrapper"))
-    except Exception:
-        pass
-    parents.append(_aw_system_temp_dir())
-    return parents
-
-
-def _persistent_mpl_cache_dir() -> str:
-    """The shared, writable MPLCONFIGDIR for this build, or "" when a per-run folder
-    must be used (onefile build, AW_MPL_CACHE=perrun, no writable folder).
-
-    The cache lives in %LOCALAPPDATA%\\Aucdtect Wrapper\\AW_mplcache_<hash>; if that
-    folder is unavailable or not writable, the same folder name is used in the system
-    temp folder. The folder name carries a hash of the executable (path, size, mtime),
-    so a new build starts with a clean cache. fontlist-*.json older than 14 days is
-    deleted so fonts installed later are picked up. Concurrent first runs are safe:
-    Matplotlib locks the cache file while it is being written."""
-    if (os.environ.get("AW_MPL_CACHE") or "").strip().lower() in ("perrun", "off", "0"):
-        return ""
-    if not _mpl_data_paths_are_stable():
-        return ""
-    try:
-        override = (os.environ.get("AW_MPL_CACHE_DIR") or "").strip()
-        if override:
-            candidates = [(override, "")]
-        else:
-            exe = os.path.realpath(sys.executable if getattr(sys, "frozen", False)
-                                   else os.path.abspath(__file__))
-            st = os.stat(exe)
-            ident = "%s|%d|%d" % (os.path.normcase(exe), st.st_size, int(st.st_mtime))
-            key = hashlib.sha1(ident.encode("utf-8", "replace")).hexdigest()[:12]
-            candidates = [(os.path.join(parent, _MPL_CACHE_DIR_PREFIX + key), parent)
-                          for parent in _mpl_cache_parent_dirs()]
-    except Exception:
-        return ""
-    for target, base in candidates:
-        try:
-            fresh = not os.path.isdir(target)
-            os.makedirs(target, exist_ok=True)
-            probe = os.path.join(target, ".w%d" % os.getpid())
-            with open(probe, "wb"):
-                pass
-            os.remove(probe)
-            cutoff = time.time() - _MPL_CACHE_FONTLIST_MAX_AGE_DAYS * 86400.0
-            for name in os.listdir(target):
-                if name.startswith("fontlist-") and name.endswith(".json"):
-                    path = os.path.join(target, name)
-                    try:
-                        if os.path.getmtime(path) < cutoff:
-                            os.remove(path)
-                    except OSError:
-                        pass
-            if fresh and base:
-                _prune_unused_mpl_cache_dirs(base, target)
-            return target
-        except Exception:
-            continue
-    return ""
-
-
-def _setup_matplotlib_config_dir() -> None:
-    """Point MPLCONFIGDIR at a font-cache folder before Matplotlib is imported.
-
-    Source runs and PyInstaller onedir builds share ONE persistent cache
-    (AW_mplcache_<hash> in %LOCALAPPDATA%\\Aucdtect Wrapper, or in the system temp
-    folder if that is unavailable): the font list is built once instead of on every
-    launch. A onefile build unpacks to a new _MEI folder each run, so it uses a
-    per-run folder AW_mpl_<pid>, removed at exit; folders left by killed runs are
-    removed by cleanup_stale_mpl_dirs()."""
-    try:
-        previous = os.environ.get("MPLCONFIGDIR") or ""
-        stable = _persistent_mpl_cache_dir()
-        if stable:
-            os.environ["MPLCONFIGDIR"] = stable
-            _drop_matplotlib_hook_tmp_dir(previous)
-            return
-        import atexit
-        target = os.path.join(_aw_system_temp_dir(), "AW_mpl_%d" % os.getpid())
-        shutil.rmtree(target, ignore_errors=True)   # a recycled PID must not reuse an old cache
-        os.makedirs(target, exist_ok=True)
-        os.environ["MPLCONFIGDIR"] = target
-        atexit.register(shutil.rmtree, target, ignore_errors=True)
-        _drop_matplotlib_hook_tmp_dir(previous)
-    except Exception:
-        pass
-
-
 # Sibling modules are found even when AW.py is loaded by file path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import aw_spectrum as _aw_spectrum
+from aw_config import MSG_INFO, MSG_WARNING
+from aw_messages import _track_report_messages
+from aw_mplcache import _drop_matplotlib_hook_tmp_dir, _setup_matplotlib_config_dir
+from aw_png import (
+    encode_png_bytes,
+    run_encode_png,
+    run_png_encoder_info,
+    run_text_width_info,
+    write_png_atomic,
+)
+from aw_report import (
+    _render_track_message_html,
+    _wrap_track_message,
+    _wrap_track_warning,
+    _write_report_atomic,
+    write_final_log as _write_report,
+)
 from aw_config import (
     AUCDTECT_TIMEOUT_SECONDS,
     CFG,
@@ -224,7 +100,6 @@ from aw_config import (
     DECODE_PROGRESS_SHARE_MIN,
     DECODE_SHARE_LONG_S,
     DECODE_SHARE_SHORT_S,
-    DEFAULT_CONVERSION_STR,
     FFMPEG_STDERR_MAX_LINES,
     FFMPEG_STREAM_TIMEOUT_SECONDS,
     FFMPEG_TERMINATE_GRACE_SECONDS,
@@ -238,8 +113,6 @@ from aw_config import (
     FREQUENCY_ANALYSIS_MAX_WINDOWS,
     FREQUENCY_ANALYSIS_PADDING_FRAMES,
     FREQUENCY_ANALYSIS_VERSION,
-    MSG_INFO,
-    MSG_WARNING,
     NOTE_ANALYSIS_FAILED,
     NOTE_ANALYSIS_STEREO_FALLBACK,
     NOTE_CONVERSION_FAILED,
@@ -262,13 +135,13 @@ from aw_config import (
     SC_CROP_RIGHT_PX,
     SC_CROP_TOP_PX,
     SC_MAX_YTICKS,
-    SOURCE_ORDER,
     SPECTRO_CHUNK_SAMPLES,
     SUPPORTED_EXT,
     SUSPECT_DIR_NAME,
     TARGET_CHANNELS,
     TARGET_SR,
     TRACK_COOLDOWN_SECONDS,
+    DEFAULT_CONVERSION_STR,
     WARM_COMMAND_MAX_BYTES,
     WARM_COMMAND_PREFIX,
     _AUCDTECT_BANNER_RE,
@@ -278,13 +151,7 @@ from aw_config import (
     _DECODED_DURATION_CACHE_LIMIT,
     _FLAC_TRAILING_ID3V1_INFO,
     _LIGHT_MODES,
-    _MPL_CACHE_DIR_PREFIX,
-    _MPL_CACHE_FONTLIST_MAX_AGE_DAYS,
-    _MPL_CACHE_UNUSED_DIR_MAX_AGE_DAYS,
     _PATH_RETRY_MAX_SECONDS,
-    _PNG_DPI,
-    _PNG_OXIPNG_LEVEL,
-    _PNG_SIGNATURE,
     _SF_UNKNOWN_FRAMES,
     _SPECTRO_BYTES_PER_SAMPLE,
     _SPECTRO_FIXED_BYTES,
@@ -293,9 +160,6 @@ from aw_config import (
     _TAK_UNSUPPORTED_CODEC_RE,
     _WARM_FULL_COMMANDS,
     _WARM_LIGHT_COMMANDS,
-)
-from aw_messages import (
-    _track_report_messages,
 )
 from aw_decode_check import (
     _DECODE_WARNINGS,
@@ -331,16 +195,12 @@ PREVIEW_LIVE_REFERENCE_FLOOR_DB = _aw_spectrum.PREVIEW_LIVE_REFERENCE_FLOOR_DB
 from aw_preview_store import (
     SpectrogramPreviewStore,
 )
-from aw_dates import (
-    _format_report_date,
-)
 from aw_winargs import (
     _rewrite_path_args,
     _split_windows_command_line,
     _to_extended_windows_path,
 )
 from aw_cleanup import (
-    _aw_system_temp_dir,
     cleanup_stale_mpl_dirs,
     cleanup_stale_preview_stores,
     cleanup_stale_temp_wavs,
@@ -352,11 +212,6 @@ from aw_flac import (
 from aw_textlayout import (
     _truncate_visible,
     pad_unicode,
-    split_folder_name,
-    visible_width,
-    wrap_delimited,
-    _WCWIDTH_AVAILABLE,
-    wcswidth,
 )
 from aw_aucdtect_output import (
     _clean_aucdtect_output,
@@ -365,6 +220,14 @@ from aw_aucdtect_output import (
 
 # Names re-exported from the helper modules: tests and callers reach them through AW.
 __all__ = [
+    "MSG_INFO",
+    "MSG_WARNING",
+    "_track_report_messages",
+    "_render_track_message_html",
+    "_wrap_track_message",
+    "_wrap_track_warning",
+    "_write_report_atomic",
+    "write_png_atomic",
     "_FLAC_TRAILING_ID3V1_INFO",
     "_SF_UNKNOWN_FRAMES",
     "_expected_resampled_frames",
@@ -515,48 +378,6 @@ def _pop_hash_warning(task_id) -> bool:
         had_warning = task_id in _HASH_WARNINGS
         _HASH_WARNINGS.discard(task_id)
         return had_warning
-
-
-def _wrap_track_message(text: str, kind: str = MSG_WARNING, width: int = 100) -> list:
-    """Wrap a typed per-track message with a hanging indent."""
-    text = str(text or "").strip()
-    if not text:
-        return []
-    if kind == MSG_INFO:
-        first_prefix = "    INFO: "
-    elif kind == MSG_WARNING:
-        first_prefix = "    ! "
-    else:
-        raise ValueError(f"Unsupported track message kind: {kind!r}")
-    continuation_prefix = "      "
-    content_width = max(40, int(width) - len(first_prefix))
-    wrapped = textwrap.wrap(
-        text,
-        width=content_width,
-        break_long_words=False,
-        break_on_hyphens=False,
-    ) or [text]
-    return [first_prefix + wrapped[0]] + [continuation_prefix + line for line in wrapped[1:]]
-
-
-def _wrap_track_warning(text: str, width: int = 100) -> list:
-    """Backward-compatible warning formatter; new code uses _wrap_track_message()."""
-    return _wrap_track_message(text, MSG_WARNING, width)
-
-
-def _render_track_message_html(kind: str, text: str) -> str:
-    """Render one typed HTML report row. INFO deliberately has no warning class or glyph."""
-    if kind == MSG_INFO:
-        return (
-            "<tr><td class='track-info' colspan='4'><div class='track-info-text'>"
-            f"INFO: {html.escape(str(text))}</div></td></tr>"
-        )
-    if kind == MSG_WARNING:
-        return (
-            "<tr><td class='track-warning' colspan='4'><div class='track-warning-text'>"
-            f"! {html.escape(str(text))}</div></td></tr>"
-        )
-    raise ValueError(f"Unsupported track message kind: {kind!r}")
 
 
 # ------------------------------------------------------------------
@@ -1101,17 +922,6 @@ def _display_codec_name(raw_codec_name: str | None, profile: str | None = None) 
     return CODEC_DISPLAY.get(raw, raw)
 
 
-def sort_source_types(detected: dict) -> list:
-    return sorted(
-        detected.keys(),
-        key=lambda k: (
-            SOURCE_ORDER.get(k.split()[0], 999),
-            -detected[k],
-            k,
-        )
-    )
-
-
 # ------------------------------------------------------------------
 # Text formatting utilities
 # ------------------------------------------------------------------
@@ -1286,35 +1096,6 @@ def probe_audio_stream(path: Path):
 # ------------------------------------------------------------------
 # Hashing, dates and file names
 # ------------------------------------------------------------------
-
-def sha256_text(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest().upper()
-
-
-def _system_uses_12h_clock() -> bool:
-    """True when the OS time format uses AM/PM (e.g. Windows "h:mm:ss tt").
-
-    Follows the user's regional settings; any failure means 24-hour."""
-    try:
-        if sys.platform == "win32":
-            LOCALE_STIMEFORMAT = 0x00001003
-            buf = ctypes.create_unicode_buffer(80)
-            if not ctypes.windll.kernel32.GetLocaleInfoEx(None, LOCALE_STIMEFORMAT, buf, len(buf)):
-                return False
-            # Quoted literals can contain any letter; a lowercase "h" outside
-            # them is the 12-hour field ("H" is 24-hour).
-            fmt = re.sub(r"'[^']*'", "", buf.value)
-            return "h" in fmt
-        import locale
-        previous = locale.setlocale(locale.LC_TIME)
-        try:
-            locale.setlocale(locale.LC_TIME, "")
-            fmt = locale.nl_langinfo(locale.T_FMT)
-        finally:
-            locale.setlocale(locale.LC_TIME, previous)
-        return any(code in fmt for code in ("%I", "%l", "%r"))
-    except Exception:
-        return False
 
 
 def sha256_file(path: Path, task_id=None) -> str:
@@ -3513,176 +3294,6 @@ def _preview_raw_rgba(fig, crop: Bbox, *, copy: bool = True) -> np.ndarray:
     return rgba.copy() if copy else rgba
 
 
-try:
-    import oxipng as _oxipng
-except Exception:       # missing or broken native module: Pillow-only fallback
-    _oxipng = None
-
-
-_oxipng_unavailable_logged = False
-
-
-def encode_png_bytes(pixels: np.ndarray, dpi: int = _PNG_DPI,
-                     optimize: "bool | None" = None) -> bytes:
-    """Losslessly encode an (H, W, 3|4) uint8 array to PNG bytes.
-
-    optimize=None follows CFG.optimize_png (default False: Pillow only).
-    With optimization requested but oxipng missing or failing, the Pillow
-    encoder is used instead and the export still succeeds.
-    """
-    global _oxipng_unavailable_logged
-    from PIL import Image
-
-    if optimize is None:
-        optimize = CFG.optimize_png
-
-    arr = np.asarray(pixels)
-    if arr.dtype != np.uint8 or arr.ndim != 3 or arr.shape[2] not in (3, 4):
-        raise ValueError(f"expected an HxWx3/4 uint8 array, got {arr.dtype} {arr.shape}")
-    if arr.shape[2] == 4 and bool((arr[..., 3] == 255).all()):
-        arr = arr[..., :3]
-    arr = np.ascontiguousarray(arr)
-    # Pillow infers RGB/RGBA from the array shape (the mode argument is deprecated).
-    image = Image.fromarray(arr)
-
-    if optimize and _oxipng is None and not _oxipng_unavailable_logged:
-        _oxipng_unavailable_logged = True
-        logger.warning("PNG optimization via oxipng is enabled but oxipng is not available; "
-                       "using the Pillow encoder.")
-
-    if optimize and _oxipng is not None:
-        try:
-            quick = io.BytesIO()
-            # zlib level only affects speed here: oxipng recompresses anyway.
-            image.save(quick, format="PNG", dpi=(dpi, dpi), compress_level=1)
-            optimized = bytes(_oxipng.optimize_from_memory(
-                quick.getvalue(), level=_PNG_OXIPNG_LEVEL))
-            if not optimized.startswith(_PNG_SIGNATURE):
-                raise RuntimeError("oxipng returned a non-PNG result")
-            return optimized
-        except Exception:
-            logger.debug("oxipng failed; using the Pillow encoder", exc_info=True)
-
-    out = io.BytesIO()
-    image.save(out, format="PNG", dpi=(dpi, dpi), compress_level=9)
-    return out.getvalue()
-
-
-def write_png_atomic(path: Path, png: bytes) -> None:
-    """Write next to the target and rename, so a failure never leaves a torn PNG."""
-    tmp = path.with_name(path.name + ".part")
-    try:
-        with open(tmp, "wb") as fh:
-            fh.write(png)
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
-        raise
-
-
-def run_png_encoder_info(args) -> int:
-    """--png-encoder-info: report which encoder this build really uses.
-
-    Prints "oxipng" and returns 0 only if the native oxipng module loads AND
-    actually optimizes a PNG; otherwise prints "pillow-fallback" and returns 3.
-    build_all.cmd runs this on the packaged AW.exe, because a PyInstaller build
-    that misses the native module would otherwise silently fall back to Pillow
-    (valid PNGs, but about twice the size).
-    """
-    try:
-        if _oxipng is None:
-            raise RuntimeError("oxipng module not importable")
-        probe = io.BytesIO()
-        from PIL import Image
-        Image.fromarray(np.zeros((8, 8, 3), dtype=np.uint8)).save(probe, format="PNG")
-        optimized = bytes(_oxipng.optimize_from_memory(probe.getvalue(), level=_PNG_OXIPNG_LEVEL))
-        if not optimized.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise RuntimeError("oxipng returned a non-PNG result")
-        print("oxipng")
-        return 0
-    except Exception as exc:
-        print(f"pillow-fallback ({exc})")
-        return 3
-
-
-def run_text_width_info(args) -> int:
-    """--text-width-info: verify the pinned Unicode width engine in this build.
-
-    Reference values measured with wcwidth==0.9.5 (22 Nov 2026).
-    rc 0 = wcwidth present and all reference values match;
-    rc 3 = wcwidth is not bundled (build error);
-    rc 4 = wcwidth present but the check failed (drift or measurement error).
-    """
-    if not _WCWIDTH_AVAILABLE:
-        print("fallback (wcwidth is not bundled)")
-        return 3
-
-    # Build the test strings from codepoints so source-file normalization
-    # by an editor cannot silently change the probe data.
-    titles = {
-        "Hindi": "Hindi_" + "".join(map(chr, (
-            0x0938, 0x0902, 0x0917, 0x0940, 0x0924, 0x005F,
-            0x092A, 0x0930, 0x0940, 0x0915, 0x094D, 0x0937, 0x0923,
-        ))),
-        "Bengali": "Bengali_" + "".join(map(chr, (
-            0x09B8, 0x0999, 0x09CD, 0x0997, 0x09C0, 0x09A4, 0x005F,
-            0x09AA, 0x09B0, 0x09C0, 0x0995, 0x09CD, 0x09B7, 0x09BE,
-        ))),
-        "Thai": "Thai_" + "".join(map(chr, (
-            0x0E17, 0x0E14, 0x0E2A, 0x0E2D, 0x0E1A,
-            0x0E40, 0x0E2A, 0x0E35, 0x0E22, 0x0E07,
-        ))),
-    }
-    reference = {"Hindi": 17, "Bengali": 18, "Thai": 14}
-    family = "\U0001F468\u200d\U0001F469\u200d\U0001F467\u200d\U0001F466"
-
-    try:
-        import wcwidth as _wcw
-        measured = {key: wcswidth(value) for key, value in titles.items()}
-        zwj_width = wcswidth(family)
-    except Exception as exc:
-        print(f"check-failed ({exc})")
-        return 4
-
-    print(
-        f"wcwidth {getattr(_wcw, '__version__', 'unknown')}; "
-        f"Hindi={measured['Hindi']} Bengali={measured['Bengali']} "
-        f"Thai={measured['Thai']} ZWJ={zwj_width}"
-    )
-    return 0 if measured == reference and zwj_width == 2 else 4
-
-
-def run_encode_png(args) -> int:
-    """--encode-png <width> <height> <out.png> [--optimize-png]: BGRA32 pixels on stdin -> PNG.
-
-    Used by the Real-Time window's Save PNG so it shares encode_png_bytes()
-    with the normal export. Nothing is written to stdout.
-    """
-    try:
-        # Optional --optimize-png (the launcher setting) may appear anywhere.
-        optimize = "--optimize-png" in args
-        args = [a for a in args if a != "--optimize-png"]
-        if len(args) != 3:
-            raise ValueError("usage: AW.py --encode-png <width> <height> <out.png> [--optimize-png]")
-        width, height = int(args[0]), int(args[1])
-        if width <= 0 or height <= 0 or width * height > 1 << 28:
-            raise ValueError(f"bad dimensions {width}x{height}")
-        expected = width * height * 4
-        data = sys.stdin.buffer.read(expected + 1)
-        if len(data) != expected:
-            raise ValueError(f"expected {expected} bytes on stdin, got {len(data)}")
-        bgra = np.frombuffer(data, dtype=np.uint8).reshape((height, width, 4))
-        rgba = bgra[..., [2, 1, 0, 3]]
-        write_png_atomic(Path(args[2]), encode_png_bytes(rgba, optimize=optimize))
-        return 0
-    except Exception as exc:
-        print(f"encode-png failed: {exc}", file=sys.stderr)
-        return 1
-
-
 # ------------------------------------------------------------------
 # Real-Time preview: rendering and main loop
 # ------------------------------------------------------------------
@@ -5279,740 +4890,6 @@ def export_sc_spectrogram(
 # Report writer (HTML / TXT)
 # ------------------------------------------------------------------
 
-def write_final_log(
-    folder: Path,
-    results: list,
-    album_name: str,
-    spectro_dir: Path,
-    new_spectrograms_count: int = 0,
-    conversion_str: str = DEFAULT_CONVERSION_STR,
-    files: list | None = None,
-):
-    # --no-files: skip the whole report (including its heavy format probing).
-    # --spectro-only: spectrograms are the only output, there is no report.
-    if CFG.no_files_mode or CFG.spectro_only_mode:
-        return
-
-    aucdtect_only = bool(CFG.aucdtect_only_mode)
-
-    # The report header has no Mode field. Mode is documented in ANALYZER for
-    # auCDtect-only runs, or inside Spectrograms when all tracks get PNG exports.
-    spectro_all = bool(CFG.spectrogram_for_all) and not aucdtect_only
-
-    WRAPPER_TITLE = "Aucdtect Wrapper 0.7.5 (CD-Quality Verifier)"
-    SEP_LONG = "————————————————————————————————————————————————————————————————————————"
-    SEP_SHORT = "——————————————————————————"
-    FIELD_LABEL_WIDTH = 17
-    # What the per-track kbps figure means (file size / duration, so tags and cover art count).
-    BITRATE_NOTE = "file size / duration (incl. tags and cover art)"
-
-    now = datetime.datetime.now(datetime.timezone.utc).astimezone()
-    tz_offset = now.strftime('%z')
-    tz_str = f"UTC{tz_offset[:3]}:{tz_offset[3:]}"
-    if _system_uses_12h_clock():
-        hour12 = now.hour % 12 or 12
-        meridiem = "AM" if now.hour < 12 else "PM"
-        time_str = f"{hour12:02d}:{now:%M:%S} {meridiem}"
-    else:
-        time_str = now.strftime("%H:%M:%S")
-    timestamp = f"{_format_report_date(now)} {time_str} {tz_str}"
-
-    aucdtect_version, aucdtect_banner = get_aucdtect_info()
-
-    # ------------------------------------------------------------------
-    # Source detection
-    # ------------------------------------------------------------------
-    types = {}
-    for r in results:
-        t = r.get("src", "FLAC")
-        types[t] = types.get(t, 0) + 1
-    src_list = " | ".join(sorted(types.keys())) if types else "n/a"
-
-    detected = {}
-    try:
-        if files is not None:
-            files_for_probe = list(files)
-        else:
-            files_for_probe = [
-                p for p in sorted(folder.iterdir())
-                if p.suffix.lower() in SUPPORTED_EXT and p.is_file()
-            ]
-        for p in files_for_probe:
-            try:
-                info = sf.info(str(p))
-                fmt = info.format or p.suffix.lstrip(".").upper()
-                subtype = getattr(info, "subtype", "") or ""
-                sr = getattr(info, "samplerate", None)
-                sr_s = f"{int(sr)} Hz" if sr else "unknown Hz"
-
-                if fmt.upper() == "OGG" and subtype:
-                    fmt = subtype.upper()
-                elif fmt.upper() == "WAVEX":
-                    # WAV with an extensible header (24-bit/multichannel): still a WAV file.
-                    fmt = "WAV"
-                elif fmt.upper() == "MP3":
-                    # libsndfile reports every MPEG audio layer as "MP3" and keeps the layer in subtype.
-                    fmt = {"MPEG_LAYER_I": "MP1", "MPEG_LAYER_II": "MP2"}.get(subtype.upper(), "MP3")
-
-                if subtype.upper() == "FLOAT":
-                    key = f"{fmt} 32-bit Float / {sr_s}"
-                elif subtype.upper() == "DOUBLE":
-                    key = f"{fmt} 64-bit Float / {sr_s}"
-                elif subtype.upper() in ("PCM_U8", "PCM_S8"):
-                    key = f"{fmt} 8-bit / {sr_s}"
-                elif subtype.startswith("PCM_"):
-                    bit = subtype.replace("PCM_", "")
-                    key = f"{fmt} {bit}-bit / {sr_s}"
-                else:
-                    key = f"{fmt} / {sr_s}"
-                detected[key] = detected.get(key, 0) + 1
-            except Exception:
-                probe = probe_audio_stream(p)
-                if probe:
-                    codec = probe.get("codec_name")
-                    sr = probe.get("sample_rate")
-                    sr_s = f"{int(sr)} Hz" if sr else "unknown Hz"
-                    if sr and p.suffix.lower() in (".dsf", ".dff"):
-                        # ffprobe gives the DSD bit rate / 8 (352800 for DSD64); show the real rate.
-                        sr_s = f"{int(sr) * 8 / 1_000_000:g} MHz"
-                    bit_depth = probe.get("bit_depth")
-                    if bit_depth:
-                        key = f"{codec} {bit_depth} / {sr_s}"
-                    else:
-                        key = f"{codec} / {sr_s}" if codec else p.suffix.lstrip(".").upper()
-                else:
-                    key = p.suffix.lstrip(".").upper()
-                detected[key] = detected.get(key, 0) + 1
-    except Exception as e:
-        logger.debug("write_final_log: format detection scan failed: %s", e)
-
-    if detected:
-        total_detected = sum(detected.values()) or 1
-        if len(detected) > 1:
-            detailed_src_list = " | ".join(
-                f"{key} ({detected[key] / total_detected * 100:.1f}%)"
-                for key in sort_source_types(detected)
-            )
-        else:
-            detailed_src_list = " | ".join(sort_source_types(detected))
-    else:
-        detailed_src_list = src_list
-
-    # ------------------------------------------------------------------
-    # Header
-    # ------------------------------------------------------------------
-    folder_name = folder.name
-    folder_display = split_folder_name(folder_name)
-
-    intro_lines = [
-        WRAPPER_TITLE,
-        SEP_LONG,
-        f"— / {album_name}",
-    ]
-
-    FOLDER_PREFIX = f"{'Folder':<{FIELD_LABEL_WIDTH}}: "
-
-    header_lines = list(intro_lines) + [
-        "",
-        f"{FOLDER_PREFIX}{folder_display[0]}",
-    ]
-
-    for folder_line in folder_display[1:]:
-        header_lines.append(
-            f"{' ' * len(FOLDER_PREFIX)}{folder_line}"
-        )
-
-    SOURCE_PREFIX = f"{'Source':<{FIELD_LABEL_WIDTH}}: "
-    SOURCE_INDENT = " " * len(SOURCE_PREFIX)
-    MAX_SOURCE_LINE_LEN = 110
-
-    source_lines = wrap_delimited(
-        detailed_src_list,
-        delimiter=" | ",
-        max_len=MAX_SOURCE_LINE_LEN
-    )
-
-    header_lines.append(f"{SOURCE_PREFIX}{source_lines[0]}")
-
-    for line in source_lines[1:]:
-        header_lines.append(f"{SOURCE_INDENT}{line}")
-
-    header_lines.append(
-        f"{'Generated':<{FIELD_LABEL_WIDTH}}: {timestamp}"
-    )
-
-    header_lines.append(
-        f"{'Conversion':<{FIELD_LABEL_WIDTH}}: {conversion_str}"
-    )
-    header_lines.append(
-        f"{'Bitrate':<{FIELD_LABEL_WIDTH}}: {BITRATE_NOTE}"
-    )
-
-    tracklist_header_lines = [
-        "TRACK LIST",
-        SEP_SHORT,
-    ]
-
-    header_lines.extend(
-        [""] + tracklist_header_lines + [""]
-    )
-
-    # ------------------------------------------------------------------
-    # Track list data
-    # ------------------------------------------------------------------
-    track_entries = []
-    for r in results:
-        idx = r.get("index", 0)
-        title = unicodedata.normalize(
-            "NFC",
-            r.get("title_display", f"File {idx:02d}")
-        )
-        label = r.get("label", "UNKNOWN")
-        raw_conf = r.get("confidence", 0.0)
-        conf = int(round(raw_conf)) if raw_conf is not None else 0
-        dur = r.get("duration", "00:00")
-        kbps = int(r.get("kbps", 0) or 0)
-        track_entries.append({
-            "idx": idx,
-            "title": title,
-            "label": label,
-            "conf": conf,
-            "dur": dur,
-            "kbps": kbps,
-            "ok": bool(r.get("spectro_created", False)),
-            "decode_warning": list(r.get("decode_warning") or []),
-            "decode_info": str(r.get("decode_info") or ""),
-            "notes": list(r.get("notes") or []),
-        })
-
-    max_title_len = 0
-    max_dur_len = 0
-    max_kbps_len = 1
-    for e in track_entries:
-        title_width = visible_width(e["title"])
-        if title_width > max_title_len:
-            max_title_len = title_width
-        dur_width = visible_width(e["dur"])
-        if dur_width > max_dur_len:
-            max_dur_len = dur_width
-        kbps_width = len(str(e["kbps"]))
-        if kbps_width > max_kbps_len:
-            max_kbps_len = kbps_width
-
-    # Index width follows the largest file number (File 01 ... File 99, File 001 ... File 111),
-    # so the title column stays aligned with more than 99 tracks. No minimum title width:
-    # the dash follows the longest actual title.
-    max_idx_width = max(2, max((len(str(int(e["idx"] or 0))) for e in track_entries), default=2))
-
-    lines = []
-    lines.extend(header_lines)
-
-    def _has_rtl(s: str) -> bool:
-        return any(
-            unicodedata.bidirectional(ch) in ("R", "AL", "AN")
-            for ch in s
-        )
-
-    for e in track_entries:
-        idx = e["idx"]
-        label = e["label"]
-        conf = e["conf"]
-        dur = e["dur"].rjust(max_dur_len)
-        title_padded = pad_unicode(e["title"], max_title_len)
-        if _has_rtl(e["title"]):
-            # LRI/PDI isolate an RTL title from the ASCII result column.
-            # Apply after padding so the padding spaces remain inside the isolate.
-            title_padded = "\u2066" + title_padded + "\u2069"
-        kbps_str = str(e["kbps"]).rjust(max_kbps_len)
-
-        if label == "error":
-            lines.append(f"File {idx:0{max_idx_width}d}. {title_padded} -     error [{dur}] {kbps_str} kbps")
-        elif label == "UNKNOWN":
-            lines.append(f"File {idx:0{max_idx_width}d}. {title_padded} -   {label} [{dur}] {kbps_str} kbps")
-        else:
-            lines.append(f"File {idx:0{max_idx_width}d}. {title_padded} - {conf:3d}% {label} [{dur}] {kbps_str} kbps")
-
-        # Warning and information rows have distinct prefixes. The launcher validates their
-        # type, visible text, and order against the HTML track table.
-        for kind, message_text in _track_report_messages(e):
-            lines.extend(_wrap_track_message(message_text, kind))
-
-    lines.append("")
-
-    # ------------------------------------------------------------------
-    # Footer
-    # ------------------------------------------------------------------
-    cdda    = sum(1 for e in track_entries if e["label"] == "CDDA")
-    mpeg    = sum(1 for e in track_entries if e["label"] == "MPEG")
-    unknown = sum(1 for e in track_entries if e["label"] == "UNKNOWN")
-    errors  = sum(1 for e in track_entries if e["label"] == "error")
-
-    try:
-        pcm_sr_values = []
-        dsd_bit_rates = []
-        _nyq_sources = list(files) if files is not None else sorted(folder.iterdir())
-
-        def _fmt_frequency(hz: float) -> str:
-            if hz >= 1_000_000:
-                return f"{hz / 1_000_000:g} MHz"
-            if hz >= 1000:
-                return f"{hz / 1000:g} kHz"
-            return f"{hz:g} Hz"
-
-        for p in _nyq_sources:
-            if p.suffix.lower() not in SUPPORTED_EXT or not p.is_file():
-                continue
-
-            is_dsd = p.suffix.lower() in (".dsf", ".dff")
-            sample_rate = None
-
-            try:
-                if is_dsd:
-                    # libsndfile can't open DSD
-                    probe = probe_audio_stream(p)
-                    sample_rate = probe.get("sample_rate") if probe else None
-                else:
-                    try:
-                        info = sf.info(str(p))
-                        if info.samplerate:
-                            sample_rate = int(info.samplerate)
-                    except Exception as e:
-                        logger.debug(
-                            "Nyquist scan: soundfile could not read %s; trying ffprobe: %s",
-                            p, e,
-                        )
-
-                    if not sample_rate:
-                        probe = probe_audio_stream(p)
-                        sample_rate = probe.get("sample_rate") if probe else None
-
-                if not sample_rate:
-                    logger.debug("Nyquist scan: could not read sample rate for %s", p)
-                    continue
-
-                sample_rate = int(sample_rate)
-                if is_dsd:
-                    # ffprobe gives bytes/s; DSD64: 352800 * 8 = 2.8224 MHz
-                    dsd_bit_rates.append(sample_rate * 8)
-                else:
-                    pcm_sr_values.append(sample_rate)
-            except Exception as e:
-                logger.debug("Nyquist scan: could not read sample rate for %s: %s", p, e)
-
-        nyq_label = "Nyquist"
-        nyq_parts = []
-
-        if pcm_sr_values:
-            min_pcm_nyq = min(pcm_sr_values) / 2.0
-            max_pcm_nyq = max(pcm_sr_values) / 2.0
-            src_word = "source" if len(pcm_sr_values) == 1 else "sources"
-            if min_pcm_nyq == max_pcm_nyq:
-                if dsd_bit_rates:
-                    pcm_part = f"{_fmt_frequency(max_pcm_nyq)} (PCM; from {src_word})"
-                else:
-                    pcm_part = f"{_fmt_frequency(max_pcm_nyq)} (from {src_word})"
-            else:
-                pcm_range = f"{_fmt_frequency(min_pcm_nyq)} – {_fmt_frequency(max_pcm_nyq)}"
-                if dsd_bit_rates:
-                    pcm_part = f"{pcm_range} (PCM Nyquist range)"
-                else:
-                    nyq_label = "Nyquist range"
-                    pcm_part = f"{pcm_range} (from sources)"
-            nyq_parts.append(pcm_part)
-
-        if dsd_bit_rates:
-            # Nyquist of the 1-bit stream, not a usable audio bandwidth
-            min_dsd_rate = min(dsd_bit_rates)
-            max_dsd_rate = max(dsd_bit_rates)
-            if min_dsd_rate == max_dsd_rate:
-                dsd_part = (
-                    f"{_fmt_frequency(max_dsd_rate / 2.0)} "
-                    f"(DSD bitstream Nyquist; bit rate {_fmt_frequency(max_dsd_rate)})"
-                )
-            else:
-                dsd_part = (
-                    f"{_fmt_frequency(min_dsd_rate / 2.0)} – {_fmt_frequency(max_dsd_rate / 2.0)} "
-                    f"(DSD bitstream Nyquist range; bit-rate range "
-                    f"{_fmt_frequency(min_dsd_rate)} – {_fmt_frequency(max_dsd_rate)})"
-                )
-            nyq_parts.append(dsd_part)
-
-        if nyq_parts:
-            nyq_line = f"    • {nyq_label}: " + " | ".join(nyq_parts)
-        else:
-            nyq_line = "    • Nyquist: unknown (no readable sources)"
-
-    except Exception as e:
-        logger.debug("Nyquist source scan failed: %s", e)
-        nyq_line = "    • Nyquist: unknown (source scan failed)"
-
-    num_spec = int(new_spectrograms_count)
-
-    if num_spec == 0:
-        spectro_line = "    • Exported: None (no suspect results)"
-    else:
-        file_word = "file" if num_spec == 1 else "files"
-        spectro_line = f"    • Exported: {num_spec} PNG {file_word} to ./{SUSPECT_DIR_NAME}"
-
-    track_summary_lines = [
-        "TRACK SUMMARY",
-        SEP_SHORT,
-        "",
-        f"     CDDA        : {cdda}",
-        f"     MPEG        : {mpeg}",
-        f"     UNKNOWN     : {unknown}",
-    ]
-    # ERROR line only when there actually were errors.
-    if errors > 0:
-        track_summary_lines.append(f"     ERROR       : {errors}")
-
-    analyzer_lines = [
-        "ANALYZER",
-        SEP_SHORT,
-        "",
-    ]
-
-    analyzer_lines.extend([
-        f"  auCDtect {aucdtect_version}",
-        "    • Authors: O. Berngardt, A. Djourik",
-        "    • Accuracy: Precision (-m0)",
-    ])
-    if aucdtect_only:
-        analyzer_lines.append("    • Mode: auCDtect only, no spectrograms")
-
-    # --aucdtect-only: no spectrograms exist in this mode, so the whole
-    # Spectrograms block (aggregation, Nyquist, export count) is left out.
-    if not aucdtect_only:
-        analyzer_lines.append("")
-        analyzer_lines.extend([
-            "  Spectrograms",
-            "    • Aggregation: Peak Hold",
-            nyq_line,
-        ])
-        # Normal mode has no extra Mode line; this one identifies the all-tracks export.
-        if spectro_all:
-            analyzer_lines.append("    • Mode: All tracks")
-
-        analyzer_lines.append(spectro_line)
-
-    footer_lines = track_summary_lines + [""] + analyzer_lines + [""]
-
-    lines.extend(footer_lines)
-
-    pre_track_summary_header = "\n".join(track_summary_lines[:2])
-    pre_analyzer_footer = "\n".join(analyzer_lines)
-
-    log_body = "\n".join(lines) + "\n"
-    final_hash = sha256_text(log_body)
-
-    canonical_b64 = base64.b64encode(
-        log_body.encode("utf-8")
-    ).decode("ascii")
-
-    # ------------------------------------------------------------------
-    # HTML output
-    # ------------------------------------------------------------------
-    pre_intro_text = "\n".join(intro_lines)
-
-    def meta_value_html(first_line, extra_lines):
-        parts = [html.escape(first_line)]
-        parts.extend(html.escape(x) for x in extra_lines)
-        return "<br>".join(parts)
-
-    folder_first = folder_display[0]
-    folder_extra = folder_display[1:]
-
-    source_first = source_lines[0]
-    source_extra = source_lines[1:]
-
-    meta_rows = [
-        ("Folder", meta_value_html(folder_first, folder_extra)),
-        ("Source", meta_value_html(source_first, source_extra)),
-        ("Generated", html.escape(timestamp)),
-    ]
-
-    meta_rows.append(("Conversion", html.escape(conversion_str)))
-    meta_rows.append(("Bitrate", html.escape(BITRATE_NOTE)))
-
-    meta_rows_html = "\n".join(
-        f"<tr><td class='meta-key'>{html.escape(k)}</td>"
-        f"<td class='meta-colon'>:</td>"
-        f"<td class='meta-value'>{v}</td></tr>"
-        for k, v in meta_rows
-    )
-
-    track_summary_rows = [
-        ("CDDA", str(cdda)),
-        ("MPEG", str(mpeg)),
-        ("UNKNOWN", str(unknown)),
-    ]
-    # ERROR row is shown in the HTML report only when there actually were errors.
-    if errors > 0:
-        track_summary_rows.append(("ERROR", str(errors)))
-
-    track_summary_rows_html = "\n".join(
-        f"<tr><td class='summary-key'>{html.escape(k)}</td>"
-        f"<td class='summary-colon'>:</td>"
-        f"<td class='summary-value'>{html.escape(v)}</td></tr>"
-        for k, v in track_summary_rows
-    )
-
-    pre_tracklist_header = "\n".join(tracklist_header_lines)
-
-    track_rows_html = []
-    for e in track_entries:
-        idx = e["idx"]
-        title = e["title"]
-        label = e["label"]
-        conf = e["conf"]
-        dur = e["dur"].rjust(max_dur_len)
-        kbps_str = f"{str(e['kbps']).rjust(max_kbps_len)} kbps"
-
-        left = f"File {idx:0{max_idx_width}d}. {title}"
-
-        if label == "error":
-            right = f"error [{dur}]"
-        elif label == "UNKNOWN":
-            right = f"{label} [{dur}]"
-        else:
-            right = f"{conf:3d}% {label} [{dur}]"
-
-        track_rows_html.append((left, right, kbps_str, _track_report_messages(e)))
-
-    rows_html = "\n".join(
-        f"<tr>"
-        f"<td class='track-left'>{html.escape(l)}</td>"
-        f"<td class='track-dash'>-</td>"
-        f"<td class='track-right'>{html.escape(r)}</td>"
-        f"<td class='track-kbps'>{html.escape(k)}</td>"
-        f"</tr>"
-        + "".join(
-            _render_track_message_html(kind, message_text)
-            for kind, message_text in messages
-        )
-        for l, r, k, messages in track_rows_html
-    )
-
-    track_summary_block = (
-        f'<pre class="log-section-header">{html.escape(pre_track_summary_header)}</pre>\n'
-        f"\n"
-        f'<table class="summary">\n'
-        f"{track_summary_rows_html}\n"
-        f"</table>\n"
-        f"\n"
-    )
-
-    # Light: plain white page with near-black ink (like a printed log).
-    if CFG.report_theme == "light":
-        page_bg, page_fg = "#ffffff", "#1a1a1a"
-        sel_bg, sel_fg = "#cfe0f5", "#1a1a1a"
-        color_scheme = "light"
-    else:
-        page_bg, page_fg = "#111111", "#e7e7e7"
-        sel_bg, sel_fg = "#33485a", "#ffffff"
-        color_scheme = "dark"
-
-    html_doc = f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="{color_scheme}">
-<title>{html.escape(album_name)}</title>
-<style>
-html {{
-  color-scheme: {color_scheme};
-}}
-::selection {{
-  background: {sel_bg};
-  color: {sel_fg};
-}}
-body {{
-  background: {page_bg};
-  color: {page_fg};
-  padding: 20px;
-  font-family:
-    "Noto Sans Mono",
-    "Noto Sans Mono CJK JP",
-    "Noto Sans CJK JP",
-    monospace;
-  font-size: 14px;
-  line-height: 1.35;
-}}
-pre {{
-  margin: 0;
-  white-space: pre;
-}}
-pre.log-intro {{
-  margin-bottom: 1.35em;
-}}
-pre.log-section-header {{
-  margin-bottom: 1.35em;
-}}
-pre.log-footer {{
-  margin-bottom: 1.35em;
-}}
-pre.log-hash {{
-  margin: 0;
-}}
-.log-block {{
-  max-width: 100%;
-  overflow-x: auto;
-}}
-table.meta {{
-  border-collapse: collapse;
-  margin: 0 0 1.35em 0;
-}}
-table.meta td {{
-  padding: 0;
-  vertical-align: top;
-}}
-table.meta td.meta-key {{
-  width: {FIELD_LABEL_WIDTH}ch;
-  white-space: normal;
-  overflow-wrap: break-word;
-}}
-table.meta td.meta-colon {{
-  white-space: nowrap;
-}}
-table.meta td.meta-value {{
-  padding-left: 1ch;
-  white-space: normal;
-  overflow-wrap: break-word;
-}}
-table.summary {{
-  border-collapse: collapse;
-  margin: 0 0 1.35em 0;
-}}
-table.summary td {{
-  padding: 0;
-  vertical-align: top;
-}}
-table.summary td.summary-key {{
-  padding-left: 5ch;
-  width: 12ch;
-  white-space: nowrap;
-}}
-table.summary td.summary-colon {{
-  white-space: nowrap;
-}}
-table.summary td.summary-value {{
-  padding-left: 1ch;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}}
-.track-table {{
-  border-collapse: collapse;
-  margin: 0 0 1.35em 0;
-}}
-.track-left {{
-  white-space: nowrap;
-  padding-right: 0;
-}}
-.track-dash {{
-  padding: 0 1ch;
-  white-space: nowrap;
-}}
-.track-right {{
-  text-align: right;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}}
-.track-kbps {{
-  text-align: right;
-  white-space: nowrap;
-  padding-left: 1ch;
-  font-variant-numeric: tabular-nums;
-}}
-.track-warning {{
-  padding: 2px 0 6px 4ch;
-  vertical-align: top;
-  font-size: 0.92em;
-}}
-.track-warning-text {{
-  width: 100ch;
-  margin-right: -100ch;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}}
-.track-info {{
-  padding: 2px 0 6px 4ch;
-  vertical-align: top;
-  font-size: 0.92em;
-}}
-.track-info-text {{
-  width: 100ch;
-  margin-right: -100ch;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}}
-@media print {{
-  body {{
-    background: #ffffff;
-    color: #000000;
-    padding: 0;
-  }}
-}}
-</style>
-</head>
-<body>
-
-<div class="log-block">
-
-<pre class="log-intro">{html.escape(pre_intro_text)}</pre>
-
-<table class="meta">
-{meta_rows_html}
-</table>
-
-<pre class="log-section-header">{html.escape(pre_tracklist_header)}</pre>
-
-<table class="track-table">
-{rows_html}
-</table>
-
-{track_summary_block}<pre class="log-footer">{html.escape(pre_analyzer_footer)}</pre>
-
-<pre class="log-hash">— / {final_hash}
-{SEP_LONG}</pre>
-
-</div>
-
-<!--
-# Canonical log is embedded below as Base64.
-# SHA-256 is a checksum over this plain text, not the HTML page.
-
------ BEGIN CANONICAL LOG (BASE64) -----
-{canonical_b64}
------ END CANONICAL LOG (BASE64) -----
--->
-
-</body>
-</html>
-"""
-
-    # --no-files: the report is simply never written.
-    if CFG.no_files_mode:
-        return
-
-    safe_album = sanitize_filename(album_name)
-    if CFG.log_format == "txt":
-        # Plain-text canonical log. The hash line at the bottom is the same SHA-256 (over the
-        # log body above it) that the HTML report prints.
-        try:
-            txt_doc = log_body + f"— / {final_hash}\n{SEP_LONG}\n"
-            with open(folder / f"{safe_album}.txt", "w", encoding="utf-8", newline="\n") as fh:
-                fh.write(txt_doc)
-        except Exception as e:
-            print(f"Failed to write text log: {e}", file=sys.stderr)
-        return
-
-    try:
-        with open(folder / f"{safe_album}.html", "w", encoding="utf-8") as fh:
-            fh.write(html_doc)
-    except Exception as e:
-        print(f"Failed to write HTML log: {e}", file=sys.stderr)
-
 
 # ------------------------------------------------------------------
 # Track title: filename prefix stripping
@@ -6091,6 +4968,7 @@ def process_inputs(paths: list) -> int:
     groups = {}   # root Path -> list[Path]   (insertion-ordered)
     seen = set()
     skipped = []
+    input_failed = False
 
     for raw in paths:
         p = Path(raw)
@@ -6102,6 +4980,7 @@ def process_inputs(paths: list) -> int:
                 ]
             except Exception as e:
                 print(f"Error: cannot read folder {p}: {e}", file=sys.stderr)
+                input_failed = True
                 continue
             root = p
         elif p.is_file():
@@ -6112,6 +4991,7 @@ def process_inputs(paths: list) -> int:
             root = p.parent
         else:
             print(f"Error: path not found: {raw}", file=sys.stderr)
+            input_failed = True
             continue
 
         bucket = groups.setdefault(root, [])
@@ -6135,10 +5015,15 @@ def process_inputs(paths: list) -> int:
         print("No supported audio files found", file=sys.stderr)
         return 1
 
-    exit_code = 0
+    exit_code = 1 if input_failed else 0
     offset = 0
     for root, files in groups.items():
-        rc = _process_group(root, files, offset)
+        try:
+            rc = _process_group(root, files, offset)
+        except Exception as e:
+            logger.exception("Folder failed: %s", root)
+            print(f"Error: analysis failed for folder {root}: {e}", file=sys.stderr)
+            rc = 1
         offset += len(files)
         exit_code = max(exit_code, rc)
     return exit_code
@@ -6151,6 +5036,24 @@ def process_folder(folder_path: str) -> int:
         print(f"Error: folder not found: {folder_path}", file=sys.stderr)
         return 1
     return process_inputs([folder_path])
+
+
+def write_final_log(
+    folder: Path,
+    results: list,
+    album_name: str,
+    spectro_dir: Path,
+    new_spectrograms_count: int = 0,
+    conversion_str: str = DEFAULT_CONVERSION_STR,
+    files: list | None = None,
+):
+    """aw_report.write_final_log() with the analyzer's own probing helpers."""
+    return _write_report(
+        folder, results, album_name, spectro_dir, new_spectrograms_count, conversion_str, files,
+        aucdtect_info=get_aucdtect_info,
+        probe_stream=probe_audio_stream,
+        sanitize=sanitize_filename,
+    )
 
 
 def _process_group(root: Path, files: list, index_offset: int = 0) -> int:
@@ -6623,10 +5526,11 @@ def _process_group(root: Path, files: list, index_offset: int = 0) -> int:
             print(f"Spectrograms: {new_spectrograms_count} {label} saved to ./{SUSPECT_DIR_NAME}")
             print()
 
-    write_final_log(root, results, album, suspect_dir, new_spectrograms_count, conversion_str=conversion_str, files=files)
+    report_ok = write_final_log(root, results, album, suspect_dir, new_spectrograms_count,
+                                conversion_str=conversion_str, files=files)
     # Never announce a report in --no-files mode: an HTML left over from an
     # earlier run would otherwise be reported as if it were just written.
-    if not CFG.no_files_mode and not CFG.spectro_only_mode:
+    if not CFG.no_files_mode and not CFG.spectro_only_mode and report_ok is not False:
         log_path = root / f"{sanitize_filename(album)}.{'txt' if CFG.log_format == 'txt' else 'html'}"
         if log_path.exists():
             emit_track_report(log_path)
@@ -6636,7 +5540,7 @@ def _process_group(root: Path, files: list, index_offset: int = 0) -> int:
     print("Analysis Complete!")
     print()
 
-    return 0
+    return 1 if report_ok is False else 0
 
 
 def _read_paths_file(path: str) -> list:
@@ -6649,7 +5553,7 @@ def _read_paths_file(path: str) -> list:
                 line = line.strip()
                 if line:
                     out.append(line)
-    except OSError as e:
+    except (OSError, UnicodeError) as e:
         print(f"Error: cannot read paths file {path}: {e}", file=sys.stderr)
     return out
 
