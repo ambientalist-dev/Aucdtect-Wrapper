@@ -1,6 +1,7 @@
 """Source format details and display titles."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from aw_config import (_COMPANDED_PCM_CODECS, _LOSSLESS_DEPTH_CODECS, _PCM_NAME_DEPTH_RE, _PREFIX_BRACKET_RE, _PREFIX_DISC_RE, _PREFIX_NUMBER_RE, _PREFIX_VINYL_RE)
 from pathlib import Path
 import logging
@@ -203,3 +204,18 @@ def derive_display_title(raw_title: str) -> str:
         logger.debug("derive_display_title: failed for %r: %s", raw_title, e)
         stripped = None
     return stripped if stripped else raw_title
+
+
+@dataclass(frozen=True)
+class _SpectrogramAudioInfo:
+    """Audio metadata shared by PNG export and the live preview."""
+    sample_rate: int
+    total_frames: int
+    duration_sec: float
+    channels: int
+    format_ext: str
+    bit_depth: str
+    codec_name: str = ""
+    stream_bitrate_kbps: float | None = None
+    file_bitrate_kbps: float | None = None
+    bitrate_basis: str = "file"

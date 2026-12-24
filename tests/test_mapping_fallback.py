@@ -40,6 +40,8 @@ mod.FFMPEG_CMD = test_tool("ffmpeg.exe", "ffmpeg")
 mod.FFPROBE_CMD = test_tool("ffprobe.exe", "ffprobe")
 # This is a regression test, not a normal application run; do not write AW_debug.log.
 mod.logger.disabled = True
+# AW.py put the package root on sys.path, so this is the module it uses.
+import aw_preview_render as render
 
 ok = True
 def check(name, cond, extra=""):
@@ -47,7 +49,7 @@ def check(name, cond, extra=""):
     ok &= bool(cond)
     print(("PASS " if cond else "FAIL ") + name, extra)
 
-trim = getattr(mod, "_trim_isolated_ends", None)
+trim = getattr(render, "_trim_isolated_ends", None)
 check("helper _trim_isolated_ends exists", trim is not None)
 if trim is not None:
     a = np.arange(10, 400)
@@ -57,7 +59,7 @@ if trim is not None:
 
 
 def final_frame(patch_decoder, wav):
-    original_decoder = mod._preview_decode_sentinel
+    original_decoder = render._preview_decode_sentinel
     original_isatty = mod.os.isatty
     calls = []
 
@@ -68,7 +70,7 @@ def final_frame(patch_decoder, wav):
         # smaller row/column marker arrays used by the two-pass fallback remain intact.
         return (decoded, valid & False) if (patch_decoder and count > 5000) else (decoded, valid)
 
-    mod._preview_decode_sentinel = decoder
+    render._preview_decode_sentinel = decoder
     # The test has no WPF control pipe. Force the one-shot path even when Python
     # is launched with stdin redirected (CI, an IDE, or a build script).
     mod.os.isatty = lambda _fd: True
@@ -77,7 +79,7 @@ def final_frame(patch_decoder, wav):
     try:
         return_code = mod._run_spectro_preview(mod.Path(wav), output)
     finally:
-        mod._preview_decode_sentinel = original_decoder
+        render._preview_decode_sentinel = original_decoder
         mod.os.isatty = original_isatty
 
     data = output.getvalue()
