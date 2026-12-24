@@ -35,6 +35,8 @@ def main() -> int:
     aw = load_aw(package_root / "AW.py")
     # Keep the synthetic test from creating an application AW_debug.log.
     aw.logger.disabled = True
+    # AW.py put the package root on sys.path, so this is the module it uses.
+    import aw_frequency
 
     estimated_frames = 20_000
     actual_frames = 50_000
@@ -78,13 +80,13 @@ def main() -> int:
     aw._ffmpeg_stream_stereo_f32 = fake_stereo_stream
 
     planned_lengths = []
-    original_planner = aw._plan_frequency_starts
+    original_planner = aw_frequency._plan_frequency_starts
 
     def recording_planner(total_frames: int, selected_fft_size: int):
         planned_lengths.append(int(total_frames))
         return original_planner(total_frames, selected_fft_size)
 
-    aw._plan_frequency_starts = recording_planner
+    aw_frequency._plan_frequency_starts = recording_planner
 
     sample_path = pathlib.Path("synthetic_underreported_probe_fixture.wav")
     sample_rate, processed_windows, left_dbfs, right_dbfs = aw._calculate_frequency_spectrum(
