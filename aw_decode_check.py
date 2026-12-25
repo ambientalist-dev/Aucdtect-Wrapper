@@ -19,9 +19,9 @@ _DECODE_WARNINGS_LOCK = threading.Lock()
 # Non-fatal decode warnings for successfully converted source FLAC files.
 # The warning never changes the auCDtect verdict; it only qualifies its reliability.
 _DECODE_WARNINGS = {}
-# Information (not a warning) for a FLAC with one of the narrowly validated benign
-# FFmpeg diagnostics (trailing ID3v1 or an empty-MIME PICTURE block); see
-# _flac_decode_diagnosis(). task_id -> report text.
+# Information (not a warning) for narrowly validated FLAC diagnostics:
+# trailing ID3v1, empty-MIME PICTURE, or exact PCM / STREAMINFO MD5 match.
+# See _flac_decode_diagnosis(). task_id -> report text.
 _DECODE_INFO = {}
 _SOURCE_INFO_WARNINGS = set()
 

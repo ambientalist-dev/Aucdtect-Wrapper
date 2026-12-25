@@ -7,19 +7,16 @@ Run from the build-package root (needs numpy, soundfile, matplotlib, wcwidth):
     python tests/test_flac_id3v1_info.py
 
 Part 1 feeds _flac_decode_diagnosis() synthetic FLAC files and FFmpeg stderr text (the four lines
-recorded from six real files, with the unstable "@ 0x..." addresses in them). INFO is allowed only
-when ALL of these hold: an ID3v1 tag ends the file AND directly follows a complete CRC-verified FLAC
-frame (no foreign bytes between the last frame and the tag), the stderr is exactly the four known lines,
-STREAMINFO gives a known sample count, and the decoded frame count matches it. Every other case
-must stay a WARNING.
+recorded from six real files, with the unstable "@ 0x..." addresses in them). The exact known
+diagnostic can become INFO when either a trailing ID3v1 tag is structurally confirmed after the
+last complete frame, or the unchanged 16-bit / 44.1 kHz / stereo PCM in the temporary WAV matches
+the non-zero MD5 in STREAMINFO. Unknown diagnostics, transformed or incomplete PCM, and checksum
+mismatches must remain WARNING.
 
 Part 2 (needs ffmpeg.exe/ffprobe.exe in tools\\ beside AW.py, or ffmpeg on PATH) runs the real
-conversion on synthetic FLAC files. A file with a garbage (non-ID3v1) tail must be a warning; the
-ID3v1 file must be INFO or, if this FFmpeg words its diagnostics differently, a warning, never
-both and never silent. The result for the ID3v1 file is printed: FFmpeg n9.1-AW-minimal (the build
-the known stderr was recorded with) gives INFO; a build that prints "Decoding error" without
-"[dec:flac]" (FFmpeg 6.x on Linux, for example) gives the conservative WARNING, because only the
-exact recorded lines are accepted.
+conversion on synthetic FLAC files. A foreign tail may be INFO when FFmpeg emits the exact known
+diagnostic and the converted PCM matches STREAMINFO MD5; if FFmpeg words its diagnostics
+differently, the conservative result is WARNING. INFO and WARNING must never be reported together.
 """
 from __future__ import annotations
 
@@ -86,6 +83,15 @@ def make_wav(path: pathlib.Path, frames: int) -> None:
     sf.write(str(path), sine(frames), RATE, format="WAV", subtype="PCM_16")
 
 
+def corrupt_first_pcm_sample(path: pathlib.Path) -> None:
+    data = bytearray(path.read_bytes())
+    chunk = data.find(b"data")
+    if chunk < 0:
+        raise AssertionError("WAV data chunk not found")
+    data[chunk + 8] ^= 0x01
+    path.write_bytes(data)
+
+
 def part1(aw, root: pathlib.Path) -> None:
     wav_ok = root / "ok.wav"
     make_wav(wav_ok, FRAMES)
@@ -128,7 +134,8 @@ def part1(aw, root: pathlib.Path) -> None:
     check("5 ID3v1 + an unknown diagnostic: WARNING", info == "" and len(reasons) == 1, f"{reasons!r}")
 
     reasons, _, info = diag(garbage, wav_ok, KNOWN_STDERR)
-    check("6 the known stderr but no ID3v1 (garbage tail): WARNING", info == "" and len(reasons) == 1, f"{reasons!r}")
+    check("6 foreign garbage tail + exact PCM MD5: INFO, no warning",
+          reasons == [] and "MD5" in info, f"{reasons!r} {info!r}")
 
     unknown_frames = int(sf.info(str(unknown_total)).frames)
     check("7a STREAMINFO total-samples=0 is exposed as an unknown-length sentinel",
@@ -163,41 +170,57 @@ def part1(aw, root: pathlib.Path) -> None:
     reasons, _, _ = aw._flac_decode_warning_reasons(tagged, wav_ok, KNOWN_STDERR)[0], None, None
     check("12 the old _flac_decode_warning_reasons() API reports no warning for the INFO case", reasons == [])
 
-    # --- foreign bytes before the tag (regression case): same FFmpeg lines, but not provably the tag ---
+    # Foreign bytes mean the suffix is not classified as ID3v1. Matching PCM MD5 can
+    # still prove that the decoded audio is intact, without identifying the suffix.
     junk_tag = root / "junk_then_tag.flac"; make_flac(junk_tag, bytes(range(160)) + ID3V1)
     reasons, _, info = diag(junk_tag, wav_ok, KNOWN_STDERR)
-    check("14 160 junk bytes + ID3v1 + the known stderr: WARNING, never INFO", info == "" and len(reasons) == 1, f"{reasons!r} {info!r}")
+    check("14 foreign bytes + ID3v1: ID3v1 layout rejected, PCM MD5 gives INFO",
+          not aw._id3v1_follows_last_flac_frame(junk_tag) and reasons == [] and "MD5" in info,
+          f"{reasons!r} {info!r}")
 
     junk1 = root / "junk1_then_tag.flac"; make_flac(junk1, b"\x00" + ID3V1)
     reasons, _, info = diag(junk1, wav_ok, KNOWN_STDERR)
-    check("14b even one extra byte before the tag: WARNING", info == "" and len(reasons) == 1, f"{reasons!r}")
+    check("14b one extra byte before ID3v1: MD5 INFO, not ID3v1 INFO",
+          not aw._id3v1_follows_last_flac_frame(junk1) and reasons == [] and "MD5" in info,
+          f"{reasons!r} {info!r}")
 
     junk1x = root / "junk1x_then_tag.flac"; make_flac(junk1x, b"\x5a" + ID3V1)
     reasons, _, info = diag(junk1x, wav_ok, KNOWN_STDERR)
-    check("14d one non-zero extra byte before the tag: WARNING", info == "" and len(reasons) == 1, f"{reasons!r}")
+    check("14d one non-zero extra byte before ID3v1: MD5 INFO",
+          not aw._id3v1_follows_last_flac_frame(junk1x) and reasons == [] and "MD5" in info,
+          f"{reasons!r} {info!r}")
 
     zeros = root / "zeros_then_tag.flac"; make_flac(zeros, b"\x00" * 512 + ID3V1)
     reasons, _, info = diag(zeros, wav_ok, KNOWN_STDERR)
-    check("14e 512 zero bytes (padding) before the tag: WARNING (zero padding still verifies as CRC-16)",
-          info == "" and len(reasons) == 1, f"{reasons!r}")
+    check("14e 512 zero bytes before ID3v1: MD5 INFO, not inferred zero-padding",
+          not aw._id3v1_follows_last_flac_frame(zeros) and reasons == [] and "MD5" in info,
+          f"{reasons!r} {info!r}")
 
     junk_ff = root / "junk_ffs_then_tag.flac"; make_flac(junk_ff, b"\xff\xf8" * 80 + ID3V1)
     reasons, _, info = diag(junk_ff, wav_ok, KNOWN_STDERR)
-    check("14c junk full of sync-like bytes + ID3v1: WARNING", info == "" and len(reasons) == 1, f"{reasons!r}")
+    check("14c sync-like foreign bytes + ID3v1: MD5 INFO, not ID3v1 INFO",
+          not aw._id3v1_follows_last_flac_frame(junk_ff) and reasons == [] and "MD5" in info,
+          f"{reasons!r} {info!r}")
 
     data = clean.read_bytes()
     cut = root / "cut_then_tag.flac"; cut.write_bytes(data[:-5] + ID3V1)
-    reasons, _, info = diag(cut, wav_ok, KNOWN_STDERR)
-    check("15 last frame truncated (5 bytes missing) + ID3v1: WARNING", info == "" and len(reasons) == 1, f"{reasons!r}")
+    wav_cut = root / "wav_cut.wav"; shutil.copyfile(wav_ok, wav_cut); corrupt_first_pcm_sample(wav_cut)
+    reasons, _, info = diag(cut, wav_cut, KNOWN_STDERR)
+    check("15 truncated last frame with decoded PCM that does not match STREAMINFO: WARNING",
+          info == "" and len(reasons) == 1, f"{reasons!r}")
 
     flipped = bytearray(data); flipped[-40] ^= 0x01
     flip = root / "flipped_then_tag.flac"; flip.write_bytes(bytes(flipped) + ID3V1)
-    reasons, _, info = diag(flip, wav_ok, KNOWN_STDERR)
-    check("15b last frame with one flipped bit + ID3v1: WARNING (CRC-16 mismatch)", info == "" and len(reasons) == 1, f"{reasons!r}")
+    wav_flip = root / "wav_flip.wav"; shutil.copyfile(wav_ok, wav_flip); corrupt_first_pcm_sample(wav_flip)
+    reasons, _, info = diag(flip, wav_flip, KNOWN_STDERR)
+    check("15b damaged last frame with changed decoded PCM: WARNING (MD5 mismatch)",
+          info == "" and len(reasons) == 1, f"{reasons!r}")
 
     two_tags = root / "two_tags.flac"; make_flac(two_tags, ID3V1 + ID3V1)
     reasons, _, info = diag(two_tags, wav_ok, KNOWN_STDERR)
-    check("15c two ID3v1 tags in a row: WARNING (only one tag is the confirmed case)", info == "" and len(reasons) == 1, f"{reasons!r}")
+    check("15c two ID3v1 tags: MD5 INFO proves PCM but does not identify either tag",
+          not aw._id3v1_follows_last_flac_frame(two_tags) and reasons == [] and "MD5" in info,
+          f"{reasons!r} {info!r}")
 
     tiny = root / "tiny.flac"; tiny.write_bytes(ID3V1)
     check("15d file that is just a tag: not recognised", not aw._id3v1_follows_last_flac_frame(tiny))
@@ -305,17 +328,21 @@ def part2(root: pathlib.Path) -> None:
     check("E1 real FFmpeg, clean FLAC: nothing reported", ok and warning == [] and info == "", f"ok={ok}, ffmpeg={aw.FFMPEG_CMD!r}, ffprobe={aw.FFPROBE_CMD!r}, warning={warning!r}, info={info!r}")
 
     ok, warning, info = convert("e2e_garbage", b"\x00\x11\x22\x33" * 40, 102)
-    check("E2 real FFmpeg, garbage tail without ID3v1: never INFO", ok and info == "", f"ok={ok}, ffmpeg={aw.FFMPEG_CMD!r}, ffprobe={aw.FFPROBE_CMD!r}, warning={warning!r}, info={info!r}")
-    if not warning:
-        print("     -> note: this FFmpeg prints no diagnostics for a foreign tail (nothing to classify)")
+    check("E2 real FFmpeg, opaque tail: never both INFO and WARNING",
+          ok and not (info and warning),
+          f"ok={ok}, ffmpeg={aw.FFMPEG_CMD!r}, ffprobe={aw.FFPROBE_CMD!r}, warning={warning!r}, info={info!r}")
+    print("     -> opaque-tail result:", "INFO" if info else ("WARNING " + "; ".join(warning) if warning else "nothing (FFmpeg emitted no diagnostic)"))
 
     ok, warning, info = convert("e2e_id3v1", ID3V1, 103)
     check("E3 real FFmpeg, ID3v1 tail: never both INFO and a warning", ok and not (info and warning), f"ok={ok}, ffmpeg={aw.FFMPEG_CMD!r}, ffprobe={aw.FFPROBE_CMD!r}, warning={warning!r}, info={info!r}")
     print("     -> this FFmpeg gives:", "INFO" if info else ("WARNING " + "; ".join(warning) if warning else "nothing (silent)"))
 
     ok, warning, info = convert("e2e_junk_id3v1", bytes(range(160)) + ID3V1, 104)
-    check("E4 real FFmpeg, 160 junk bytes + ID3v1: never INFO", ok and info == "", f"ok={ok}, ffmpeg={aw.FFMPEG_CMD!r}, ffprobe={aw.FFPROBE_CMD!r}, warning={warning!r}, info={info!r}")
-    print("     -> this FFmpeg gives:", "INFO" if info else ("WARNING " + "; ".join(warning) if warning else "nothing (silent)"))
+    check("E4 real FFmpeg, foreign bytes before ID3v1: never both INFO and WARNING",
+          ok and not (info and warning),
+          f"ok={ok}, ffmpeg={aw.FFMPEG_CMD!r}, ffprobe={aw.FFPROBE_CMD!r}, warning={warning!r}, info={info!r}")
+    print("     -> foreign-bytes-before-ID3v1 result:",
+          "INFO" if info else ("WARNING " + "; ".join(warning) if warning else "nothing (FFmpeg emitted no diagnostic)"))
 
 
 def main() -> int:
