@@ -31,6 +31,7 @@ mode = sys.argv[1]
 args = sys.argv[2:]
 if mode == "hang":
     time.sleep(60)
+sys.stdin.buffer.read()  # an early exit would break the fake Takc's pipe
 if "-progress" in args:
     for sec in (1, 2, 2, 4, 3, 99):  # repeat, step back, then beyond duration
         print("out_time_us=N/A" if sec == 1 else "out_time_us=%d" % (sec * 1000000))

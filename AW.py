@@ -44,7 +44,6 @@ import hashlib
 import json
 import logging
 import math
-import queue
 import re
 import shutil
 import subprocess
@@ -54,7 +53,7 @@ import threading
 import time
 import unicodedata
 import warnings
-from collections import OrderedDict, deque
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -67,6 +66,8 @@ from pathlib import Path
 
 # Sibling modules are found even when AW.py is loaded by file path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import aw_decode as _aw_decode
+import aw_pcm as _aw_pcm
 import aw_spectrum as _aw_spectrum
 from aw_config import MSG_INFO, MSG_WARNING
 from aw_frequency import (
@@ -94,16 +95,12 @@ from aw_config import (
     AUCDTECT_TIMEOUT_SECONDS,
     CFG,
     CODEC_DISPLAY,
-    DECODE_FAST_EXT,
     DECODE_PROGRESS_SHARE,
     DECODE_PROGRESS_SHARE_FAST,
     DECODE_PROGRESS_SHARE_FAST_MIN,
     DECODE_PROGRESS_SHARE_MIN,
     DECODE_SHARE_LONG_S,
     DECODE_SHARE_SHORT_S,
-    FFMPEG_STDERR_MAX_LINES,
-    FFMPEG_STREAM_TIMEOUT_SECONDS,
-    FFMPEG_TERMINATE_GRACE_SECONDS,
     NOTE_ANALYSIS_FAILED,
     NOTE_ANALYSIS_STEREO_FALLBACK,
     NOTE_CONVERSION_FAILED,
@@ -139,9 +136,19 @@ from aw_config import (
     _SPECTRO_FIXED_BYTES,
     _SPECTRO_MAX_AUTO_SLOTS,
     _SPECTRO_RAM_FRACTION,
-    _TAK_UNSUPPORTED_CODEC_RE,
     _WARM_FULL_COMMANDS,
     _WARM_LIGHT_COMMANDS,
+)
+from aw_decode import (
+    _DISK_FULL_LOCK,
+    _DISK_FULL_TASKS,
+    _TAKC_MISSING_TASKS,
+    _TEMP_DISK_GATE,
+    _estimate_temp_wav_bytes,
+    _remove_track_temp_files,
+    _signed_rc,
+    decode_progress_share,
+    get_process_temp_wav_path,
 )
 from aw_decode_check import (
     _DECODE_WARNINGS,
@@ -152,7 +159,6 @@ from aw_decode_check import (
     _flac_decode_diagnosis,
     _flac_decode_warning_reasons,
     _is_known_source_frames,
-    _record_decode_warning,
 )
 from aw_media import (
     _musepack_sv8_stream_info,
@@ -219,6 +225,12 @@ __all__ = [
     "PREVIEW_CHUNK_SAMPLES",
     "PREVIEW_PROTOCOL_VERSION",
     "_preview_make_frame_pixels",
+    "DECODE_PROGRESS_SHARE",
+    "DECODE_PROGRESS_SHARE_FAST",
+    "DECODE_PROGRESS_SHARE_FAST_MIN",
+    "DECODE_PROGRESS_SHARE_MIN",
+    "DECODE_SHARE_LONG_S",
+    "DECODE_SHARE_SHORT_S",
 ]
 
 import numpy as np
@@ -274,63 +286,12 @@ except Exception:
         os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
 
-# ------------------------------------------------------------------
-# Temporary files and disk-full detection
-# ------------------------------------------------------------------
-
-PROCESS_ID = os.getpid()
-
-def get_process_temp_wav_path(task_id=None) -> Path:
-    suffix = f"_{task_id}" if task_id is not None else ""
-    return Path(tempfile.gettempdir()) / f"__aucdtect_{PROCESS_ID}{suffix}_tmp.wav"
-
-# Task ids whose temp WAV could not be written because the temp drive is full.
-_DISK_FULL_TASKS = set()
-# Task ids of .tak files that FFmpeg rejected as an unsupported TAK codec type
-# while Takc.exe is missing (guarded by _DISK_FULL_LOCK, like the set above).
-_TAKC_MISSING_TASKS = set()
-_HASH_WARNINGS = set()
-
-
-def _ascii_temp_wav_path(wav_path: Path) -> Path:
-    """Sibling name create_temp_wav() converts into before renaming."""
-    return wav_path.with_name(wav_path.name.replace("_tmp.wav", "_tmp_ascii.wav"))
-
-
-def _remove_track_temp_files(task_id) -> None:
-    """Best-effort removal of one track's temp WAV (and its ascii twin)."""
-    wav = get_process_temp_wav_path(task_id=task_id)
-    for f in (wav, _ascii_temp_wav_path(wav)):
-        try:
-            if f.exists():
-                f.unlink()
-        except Exception:
-            pass
-
-
-def _signed_rc(rc):
-    """Windows reports a negative exit code (ffmpeg's -28) as an unsigned
-    32-bit number (4294967268); show it the way ffmpeg means it."""
-    try:
-        rc = int(rc)
-    except (TypeError, ValueError):
-        return rc
-    return rc - 2**32 if rc > 2**31 - 1 else rc
-
-
-def _is_disk_full(rc, err: str = "") -> bool:
-    """True when an ffmpeg failure means 'no space left on device' (-28 = ENOSPC)."""
-    if _signed_rc(rc) == -28:
-        return True
-    return "no space left on device" in (err or "").lower()
-
-
-_DISK_FULL_LOCK = threading.Lock()
-
 
 # ------------------------------------------------------------------
 # Decode diagnostics and track notes
 # ------------------------------------------------------------------
+
+_HASH_WARNINGS = set()
 
 
 def _get_decode_warning(task_id) -> list:
@@ -365,85 +326,6 @@ def _pop_hash_warning(task_id) -> bool:
         had_warning = task_id in _HASH_WARNINGS
         _HASH_WARNINGS.discard(task_id)
         return had_warning
-
-
-# ------------------------------------------------------------------
-# Temp disk reservation and stale file cleanup
-# ------------------------------------------------------------------
-
-class _TempDiskGate:
-    """Keeps parallel workers from filling the temp drive.
-
-    Every worker converts its track to a temp WAV (about 10 MB per minute of
-    audio) in the system temp folder. With --jobs 0 a whole folder converts at
-    once, and a long or large folder can use up the free space on that drive:
-    ffmpeg then fails with -28 (no space left on device). A worker therefore
-    reserves the estimated WAV size first and waits while the free space,
-    minus what the running workers still have to write, would not cover it.
-    A lone worker is never held back, so this can slow a run down but never
-    stop it."""
-
-    MARGIN = 256 * 1024 * 1024   # always keep this much free on top of the estimate
-
-    def __init__(self):
-        self._cond = threading.Condition()
-        self._reserved = {}      # task id -> estimated WAV bytes
-
-    def _outstanding(self) -> int:
-        """Bytes the reserving workers have still to write (estimate minus
-        what is already on disk for them)."""
-        total = 0
-        for idx, est in self._reserved.items():
-            wav = get_process_temp_wav_path(task_id=idx)
-            written = 0
-            for f in (wav, _ascii_temp_wav_path(wav)):
-                try:
-                    written = max(written, f.stat().st_size)
-                except OSError:
-                    pass
-            total += max(0, est - written)
-        return total
-
-    def acquire(self, idx, est_bytes: int) -> None:
-        if est_bytes <= 0:
-            return
-        with self._cond:
-            waited = False
-            while self._reserved:
-                try:
-                    free = shutil.disk_usage(tempfile.gettempdir()).free
-                except OSError:
-                    break
-                if free - self._outstanding() >= est_bytes + self.MARGIN:
-                    break
-                if not waited:
-                    waited = True
-                    logger.info(
-                        "temp disk gate: track %s waits for free space in %s "
-                        "(free %d MB, needs about %d MB)",
-                        idx, tempfile.gettempdir(), free // (1024 * 1024),
-                        est_bytes // (1024 * 1024),
-                    )
-                self._cond.wait(timeout=1.0)
-            self._reserved[idx] = int(est_bytes)
-
-    def release(self, idx) -> None:
-        with self._cond:
-            if self._reserved.pop(idx, None) is not None:
-                self._cond.notify_all()
-
-
-_TEMP_DISK_GATE = _TempDiskGate()
-
-
-def _estimate_temp_wav_bytes(src: Path, duration_s: float) -> int:
-    """Rough size of the temp WAV for one track (PCM S16LE, 44.1 kHz, stereo)."""
-    try:
-        if duration_s and duration_s > 0:
-            return int(duration_s * TARGET_SR * TARGET_CHANNELS * 2 * 1.05)
-        return int(src.stat().st_size * 3)
-    except Exception:
-        return 0
 
 
 # ------------------------------------------------------------------
@@ -664,23 +546,8 @@ FFPROBE_CMD = str(_resolve_tool("ffprobe.exe"))
 TAKC_CMD = str(_resolve_tool("Takc.exe"))
 
 
-def _ffmpeg_decode_loglevel(src: Path, *, use_takc: bool = False) -> str:
-    """Expose FFmpeg's AV_LOG_WARNING TAK capability diagnostic only for native TAK input.
-
-    FFmpeg reports an unimplemented TAK codec type with WARNING severity. The
-    normal "error" level suppresses that line, so the caller cannot distinguish
-    an unsupported TAK variant from an ordinary decode failure. Other inputs,
-    and the WAV stream produced by Takc.exe, keep the quieter error level.
-    """
-    return "warning" if src.suffix.lower() == ".tak" and not use_takc else "error"
-
-
 _TAKC_REQUIRED_NOTICE_LOCK = threading.Lock()
 _TAKC_REQUIRED_NOTICE_SENT = False
-
-
-def _is_unsupported_tak_codec_error(error_text: str) -> bool:
-    return bool(_TAK_UNSUPPORTED_CODEC_RE.search(error_text or ""))
 
 
 def _notify_takc_required(src: Path) -> None:
@@ -1693,195 +1560,11 @@ def run_aucdtect_on_wav(
 
 def _run_ffmpeg_with_takc_input(cmd, src: Path, timeout: int = 600,
                                 duration_s: float = 0.0, on_progress=None):
-    """Run an FFmpeg conversion with Takc.exe's WAV stdout connected to stdin.
-
-    The original Takc.exe is bundled separately under tools\\. This path
-    lets FFmpeg convert its streaming WAV output directly, without creating an
-    intermediate WAV file.
-
-    duration_s and on_progress (optional) report the converted fraction, 0..1,
-    exactly like _run_ffmpeg_with_progress() does for the plain FFmpeg decode.
-    """
-    if src.suffix.lower() != ".tak" or not Path(TAKC_CMD).is_file():
-        return -1, "", "Takc.exe not found (restore the bundled tools\\Takc.exe; older portable layouts may keep it next to AW.exe)"
-
-    takc_proc = None
-    ffmpeg_proc = None
-    takc_stderr_tail = deque(maxlen=FFMPEG_STDERR_MAX_LINES)
-    stderr_thread = None
-    try:
-        takc_proc = subprocess.Popen(
-            [TAKC_CMD, "-d", str(src), "-"],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            bufsize=0,
-        )
-
-        def _drain_takc_stderr():
-            try:
-                for raw_line in iter(takc_proc.stderr.readline, b""):
-                    line = raw_line.decode("utf-8", errors="replace").rstrip()
-                    if line:
-                        takc_stderr_tail.append(line)
-            except (OSError, ValueError):
-                pass
-
-        stderr_thread = threading.Thread(
-            target=_drain_takc_stderr, name="takc-convert-stderr", daemon=True
-        )
-        stderr_thread.start()
-
-        ffmpeg_cmd = list(cmd)
-        # The native TAK warning level is needed only for the first decode
-        # attempt. Takc has already decoded the TAK input, so this FFmpeg stage
-        # reads WAV from stdin and should retain the ordinary error-only level.
-        try:
-            loglevel_index = ffmpeg_cmd.index("-loglevel")
-            if loglevel_index + 1 < len(ffmpeg_cmd):
-                ffmpeg_cmd[loglevel_index + 1] = "error"
-        except ValueError:
-            pass
-        try:
-            input_index = ffmpeg_cmd.index("-i")
-        except ValueError:
-            raise ValueError("FFmpeg command has no -i input argument")
-        if input_index + 1 >= len(ffmpeg_cmd):
-            raise ValueError("FFmpeg command has an incomplete -i input argument")
-        ffmpeg_cmd[input_index + 1] = "pipe:0"
-        report_progress = on_progress is not None and duration_s > 0
-        if report_progress:
-            ffmpeg_cmd[1:1] = ["-progress", "pipe:1"]
-
-        ffmpeg_proc = subprocess.Popen(
-            ffmpeg_cmd,
-            stdin=takc_proc.stdout,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            bufsize=0,
-        )
-        if takc_proc.stdout is not None:
-            takc_proc.stdout.close()
-
-        try:
-            if report_progress:
-                err_chunks = []
-
-                def _read_ffmpeg_stderr():
-                    try:
-                        err_chunks.append(ffmpeg_proc.stderr.read())
-                    except Exception:
-                        logger.debug("Ignored error in _run_ffmpeg_with_takc_input", exc_info=True)
-
-                def _read_ffmpeg_progress():
-                    last_us = 0
-                    try:
-                        for raw in ffmpeg_proc.stdout:
-                            line = raw.decode("ascii", errors="ignore").strip()
-                            if not line.startswith("out_time_us="):
-                                continue
-                            try:
-                                done_us = int(line.split("=", 1)[1])
-                            except ValueError:
-                                continue  # "N/A" before the first frame
-                            if done_us <= last_us:
-                                continue
-                            last_us = done_us
-                            try:
-                                on_progress(min(1.0, done_us / 1e6 / duration_s))
-                            except Exception:
-                                logger.debug("decode progress callback failed", exc_info=True)
-                    except Exception as e:
-                        logger.debug("reading FFmpeg progress failed: %s", e)
-
-                progress_threads = [
-                    threading.Thread(target=_read_ffmpeg_stderr,
-                                     name="takc-ffmpeg-stderr", daemon=True),
-                    threading.Thread(target=_read_ffmpeg_progress,
-                                     name="takc-ffmpeg-progress", daemon=True),
-                ]
-                for t in progress_threads:
-                    t.start()
-                ffmpeg_proc.wait(timeout=timeout)
-                for t in progress_threads:
-                    t.join(FFMPEG_TERMINATE_GRACE_SECONDS)
-                out, err_bytes = b"", b"".join(err_chunks)
-            else:
-                out, err_bytes = ffmpeg_proc.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            try:
-                ffmpeg_proc.kill()
-            except OSError:
-                pass
-            try:
-                ffmpeg_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            except subprocess.TimeoutExpired:
-                pass
-            try:
-                takc_proc.kill()
-            except OSError:
-                pass
-            try:
-                takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            except subprocess.TimeoutExpired:
-                pass
-            if stderr_thread is not None:
-                stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            return RC_TIMEOUT, "", "Takc.exe → FFmpeg conversion timed out"
-
-        try:
-            takc_rc = takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-        except subprocess.TimeoutExpired:
-            try:
-                takc_proc.terminate()
-            except OSError:
-                pass
-            try:
-                takc_rc = takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            except subprocess.TimeoutExpired:
-                try:
-                    takc_proc.kill()
-                except OSError:
-                    pass
-                try:
-                    takc_rc = takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-                except subprocess.TimeoutExpired:
-                    takc_rc = -1
-
-        if stderr_thread is not None:
-            stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-
-        ffmpeg_err = err_bytes.decode("utf-8", errors="replace") if err_bytes else ""
-        takc_err = " | ".join(takc_stderr_tail)
-        combined_err = ffmpeg_err.strip()
-        if takc_err:
-            combined_err = (combined_err + " | " if combined_err else "") + "Takc: " + takc_err
-        rc = ffmpeg_proc.returncode
-        if rc == 0 and takc_rc != 0:
-            rc = takc_rc if takc_rc is not None else -1
-        return rc, out.decode("utf-8", errors="replace") if out else "", combined_err
-
-    except Exception as exc:
-        for proc in (ffmpeg_proc, takc_proc):
-            if proc is not None and proc.poll() is None:
-                try:
-                    proc.kill()
-                    proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-                except Exception:
-                    logger.debug("Ignored error in _run_ffmpeg_with_takc_input", exc_info=True)
-        if stderr_thread is not None:
-            stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-        detail = " | ".join(takc_stderr_tail)
-        return -1, "", str(exc) + (f" | Takc: {detail}" if detail else "")
-    finally:
-        for proc in (ffmpeg_proc, takc_proc):
-            if proc is not None:
-                for pipe in (proc.stdout, proc.stderr):
-                    try:
-                        if pipe is not None and (stderr_thread is None or not stderr_thread.is_alive() or pipe is not takc_proc.stderr):
-                            pipe.close()
-                    except OSError:
-                        pass
+    """aw_decode.run_ffmpeg_with_takc_input() with the bundled Takc.exe."""
+    return _aw_decode.run_ffmpeg_with_takc_input(
+        cmd, src, timeout=timeout, duration_s=duration_s, on_progress=on_progress,
+        takc_cmd=TAKC_CMD,
+    )
 
 
 # ------------------------------------------------------------------
@@ -1889,179 +1572,18 @@ def _run_ffmpeg_with_takc_input(cmd, src: Path, timeout: int = 600,
 # ------------------------------------------------------------------
 
 
-def decode_progress_share(duration_s: float, suffix: str = "") -> int:
-    """Return this track's decode share of the progress bar, in percent."""
-    if suffix.lower() in DECODE_FAST_EXT:
-        low, high = DECODE_PROGRESS_SHARE_FAST_MIN, DECODE_PROGRESS_SHARE_FAST
-    else:
-        low, high = DECODE_PROGRESS_SHARE_MIN, DECODE_PROGRESS_SHARE
-    try:
-        d = float(duration_s)
-    except (TypeError, ValueError):
-        return high
-    if not (d > 0.0):  # unknown length (also NaN): keep the long-track default
-        return high
-    span = DECODE_SHARE_LONG_S - DECODE_SHARE_SHORT_S
-    t = min(1.0, max(0.0, (d - DECODE_SHARE_SHORT_S) / span))
-    share = low + t * (high - low)
-    return int(round(share))
-
-
 def create_temp_wav(src: Path, dst: Path, task_id=None, duration_s: float = 0.0, on_progress=None):
-    """Create auCDtect input: PCM S16LE, 44.1 kHz, no dither.
-
-    The channel count of the SOURCE is kept (a mono file stays mono): forcing
-    stereo changes what auCDtect analyses and so can change its verdict. Stereo is only the second attempt, if
-    ffmpeg fails with the original layout.
-
-    duration_s and on_progress (optional) report the decoded fraction, 0..1.
-    Without a known duration nothing is reported, as before."""
-    if task_id is not None:
-        with _DECODE_WARNINGS_LOCK:
-            _DECODE_WARNINGS.pop(task_id, None)
-            _DECODE_INFO.pop(task_id, None)
-            _SOURCE_INFO_WARNINGS.discard(task_id)
-            _HASH_WARNINGS.discard(task_id)
-    for stale_path in (dst, _ascii_temp_wav_path(dst)):
-        try:
-            if stale_path.exists():
-                stale_path.unlink()
-        except Exception as e:
-            logger.debug("create_temp_wav: could not remove stale file %s: %s", stale_path, e)
-
-    try:
-        info = sf.info(str(src))
-        src_channels = max(1, info.channels)
-    except Exception as e:
-        logger.debug("create_temp_wav: sf.info failed for channel count on %s: %s", src, e)
-        # Container/codec support in libsndfile is intentionally narrower than
-        # FFmpeg's. Preserve mono/multichannel layouts for every fallback format,
-        # not just TAK; otherwise mono M4A/AAC/APE/etc. could be forced to stereo.
-        probe = probe_audio_stream(src)
-        if probe and probe.get("channels"):
-            src_channels = max(1, int(probe["channels"]))
-        else:
-            src_channels = TARGET_CHANNELS
-
-    suffix = f"_{task_id}" if task_id is not None else ""
-    ascii_tmp_dir = Path(tempfile.gettempdir())
-    try:
-        ascii_tmp_dir.mkdir(parents=True, exist_ok=True)
-    except Exception as e:
-        logger.warning("create_temp_wav: could not prepare temp directory %s: %s", ascii_tmp_dir, e)
-        return False
-
-    dst_ascii = ascii_tmp_dir / f"__aucdtect_{PROCESS_ID}{suffix}_tmp_ascii.wav"
-
-    attempts = [src_channels]
-    if src_channels != TARGET_CHANNELS:
-        attempts.append(TARGET_CHANNELS)
-
-    rc = None
-    valid_output = False
-    err = ""
-    unsupported_tak_codec_seen = False
-    for channels in attempts:
-        cmd = [
-            FFMPEG_CMD,
-            "-hide_banner", "-nostdin", "-nostats", "-loglevel", _ffmpeg_decode_loglevel(src),
-            "-y",
-            "-i", str(src),
-            "-map", "0:a:0",
-            "-vn",
-            "-map_metadata", "-1",
-            "-ac", str(channels),
-            "-ar", str(TARGET_SR),
-            "-acodec", "pcm_s16le",
-            str(dst_ascii),
-        ]
-
-        rc, _, err = run_cmd_try_extended(
-            cmd, timeout=600,
-            progress=(duration_s, on_progress) if on_progress is not None else None)
-        if src.suffix.lower() == ".tak" and _is_unsupported_tak_codec_error(err):
-            unsupported_tak_codec_seen = True
-        valid_output = False
-        try:
-            valid_output = rc == 0 and dst_ascii.is_file() and dst_ascii.stat().st_size > 1024
-        except OSError as e:
-            logger.debug("create_temp_wav: could not inspect FFmpeg output %s: %s", dst_ascii, e)
-
-        # FFmpeg's native TAK decoder covers common stream types. If it rejects
-        # the stream, optionally retry through the official Takc CLI, piping its
-        # WAV output directly into the same conversion command.
-        if not valid_output and src.suffix.lower() == ".tak" and Path(TAKC_CMD).is_file() and rc != RC_TIMEOUT:
-            try:
-                if dst_ascii.exists():
-                    dst_ascii.unlink()
-            except OSError:
-                pass
-            logger.warning("FFmpeg TAK decode failed for %s; retrying via Takc.exe", src)
-            rc, _, err = _run_ffmpeg_with_takc_input(
-                cmd, src, timeout=600, duration_s=duration_s, on_progress=on_progress)
-            try:
-                valid_output = rc == 0 and dst_ascii.is_file() and dst_ascii.stat().st_size > 1024
-            except OSError as e:
-                logger.debug("create_temp_wav: could not inspect Takc-converted WAV %s: %s", dst_ascii, e)
-
-        if valid_output:
-            try:
-                if dst_ascii.resolve() != dst.resolve():
-                    try:
-                        dst_ascii.replace(dst)
-                    except OSError:
-                        # Fallback for unusual filesystems/permissions. Do not
-                        # report success unless the destination really exists.
-                        shutil.copyfile(dst_ascii, dst)
-                        dst_ascii.unlink()
-                if dst.is_file() and dst.stat().st_size > 1024:
-                    # Read-only FLAC diagnostics; the conversion command and PCM stay unchanged.
-                    _record_decode_warning(task_id, src, dst, err)
-                    return True
-                logger.warning("create_temp_wav: output was not installed at destination %s", dst)
-            except Exception as e:
-                logger.warning("create_temp_wav: could not install converted WAV for %s: %s", src, e)
-
-        logger.debug("create_temp_wav: attempt with %d channel(s) failed (rc=%s): %s",
-                     channels, rc, err.strip() if err else "")
-        if rc == RC_TIMEOUT:
-            break
-
-    if (
-        unsupported_tak_codec_seen
-        and src.suffix.lower() == ".tak"
-        and not Path(TAKC_CMD).is_file()
-    ):
-        _notify_takc_required(src)
-        if task_id is not None:
-            with _DISK_FULL_LOCK:
-                _TAKC_MISSING_TASKS.add(task_id)
-
-    disk_full = _is_disk_full(rc, err)
-    err_tail = ""
-    if err and err.strip():
-        err_tail = err.strip().splitlines()[-1][:200]
-    logger.warning(
-        "create_temp_wav: ffmpeg failed to convert %s (rc=%s, output_valid=%s)%s%s",
-        src, _signed_rc(rc), valid_output,
-        f" - DISK FULL? no space left in temp folder {ascii_tmp_dir}" if disk_full else "",
-        f" | ffmpeg: {err_tail}" if err_tail else "",
+    """aw_decode.create_temp_wav() with the analyzer's own tools and probes."""
+    return _aw_decode.create_temp_wav(
+        src, dst, task_id=task_id, duration_s=duration_s, on_progress=on_progress,
+        ffmpeg_cmd=FFMPEG_CMD,
+        takc_cmd=TAKC_CMD,
+        run_cmd=run_cmd_try_extended,
+        probe_audio_stream=probe_audio_stream,
+        run_takc=_run_ffmpeg_with_takc_input,
+        notify_takc_required=_notify_takc_required,
+        hash_warnings=_HASH_WARNINGS,
     )
-    if disk_full and task_id is not None:
-        with _DISK_FULL_LOCK:
-            _DISK_FULL_TASKS.add(task_id)
-    logger.debug("create_temp_wav: ffmpeg stderr: %s", err.strip() if err else "")
-    try:
-        if dst_ascii.exists():
-            dst_ascii.unlink()
-    except Exception:
-        logger.debug("Ignored error in create_temp_wav", exc_info=True)
-    try:
-        if dst.exists() and dst.stat().st_size <= 1024:
-            dst.unlink()
-    except Exception:
-        logger.debug("Ignored error in create_temp_wav", exc_info=True)
-    return False
 
 
 # ------------------------------------------------------------------
@@ -2070,480 +1592,27 @@ def create_temp_wav(src: Path, dst: Path, task_id=None, duration_s: float = 0.0,
 
 
 def _ffmpeg_stream_mono_f32(src: Path, sr: int, chunk_frames: int, proc_sink=None):
-    """Stream mono float32 PCM, retrying a failed TAK decode through Takc.exe.
-
-    Retry is allowed only before the first PCM block is yielded, so a partial
-    FFmpeg decode can never be restarted at sample zero and duplicated.
-    """
-    yielded = False
-    try:
-        for block in _ffmpeg_stream_pcm_f32_impl(
-            src, sr, chunk_frames, use_takc=False, output_channels=1,
-            proc_sink=proc_sink,
-        ):
-            yielded = True
-            yield block
-    except (RuntimeError, OSError, ValueError) as exc:
-        if yielded or src.suffix.lower() != ".tak":
-            raise
-        if not Path(TAKC_CMD).is_file():
-            if _is_unsupported_tak_codec_error(str(exc)):
-                _notify_takc_required(src)
-            raise
-        logger.warning(
-            "FFmpeg could not decode TAK file %s; retrying through Takc.exe: %s",
-            src, exc,
-        )
-        yield from _ffmpeg_stream_pcm_f32_impl(
-            src, sr, chunk_frames, use_takc=True, output_channels=1,
-            proc_sink=proc_sink,
-        )
+    """aw_pcm.ffmpeg_stream_mono_f32() with the analyzer's own tools."""
+    yield from _aw_pcm.ffmpeg_stream_mono_f32(
+        src, sr, chunk_frames, proc_sink=proc_sink,
+        ffmpeg_cmd=FFMPEG_CMD, takc_cmd=TAKC_CMD,
+        notify_takc_required=_notify_takc_required,
+    )
 
 
 def _ffmpeg_stream_stereo_f32(src: Path, sr: int, chunk_frames: int):
-    """Stream stereo float32 PCM, retrying a failed TAK decode through Takc.exe."""
-    yielded = False
-    try:
-        for block in _ffmpeg_stream_pcm_f32_impl(
-            src, sr, chunk_frames, use_takc=False, output_channels=2,
-        ):
-            yielded = True
-            yield block
-    except (RuntimeError, OSError, ValueError) as exc:
-        if yielded or src.suffix.lower() != ".tak":
-            raise
-        if not Path(TAKC_CMD).is_file():
-            if _is_unsupported_tak_codec_error(str(exc)):
-                _notify_takc_required(src)
-            raise
-        logger.warning(
-            "FFmpeg could not decode TAK file %s; retrying stereo analysis through Takc.exe: %s",
-            src, exc,
-        )
-        yield from _ffmpeg_stream_pcm_f32_impl(
-            src, sr, chunk_frames, use_takc=True, output_channels=2,
-        )
-
-
-def _ffmpeg_stream_pcm_f32_impl(
-    src: Path,
-    sr: int,
-    chunk_frames: int,
-    *,
-    use_takc: bool = False,
-    output_channels: int = 1,
-    proc_sink=None,
-):
-    """Stream float32 PCM in bounded frame chunks with a fixed output channel count.
-
-    With use_takc=True, official Takc.exe supplies a streaming WAV on stdin;
-    FFmpeg performs resampling and f32le output. No intermediate WAV is created.
-    A one-channel result is a 1-D array; multi-channel results are [frames, channels].
-    """
-    output_channels = max(1, min(2, int(output_channels)))
-    input_arg = "pipe:0" if use_takc else str(src)
-    takc_proc = None
-    takc_stderr_tail = deque(maxlen=FFMPEG_STDERR_MAX_LINES)
-    takc_stderr_thread = None
-    if use_takc:
-        if src.suffix.lower() != ".tak" or not Path(TAKC_CMD).is_file():
-            raise RuntimeError(f"Takc.exe is unavailable for TAK input: {src}")
-        try:
-            takc_proc = subprocess.Popen(
-                [TAKC_CMD, "-d", str(src), "-"],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                bufsize=0,
-            )
-        except OSError as exc:
-            raise RuntimeError(f"could not start Takc.exe for {src}: {exc}") from exc
-
-        def _drain_takc_stderr():
-            try:
-                for raw_line in iter(takc_proc.stderr.readline, b""):
-                    line = raw_line.decode("utf-8", errors="replace").rstrip()
-                    if line:
-                        takc_stderr_tail.append(line)
-            except (OSError, ValueError):
-                pass
-
-        takc_stderr_thread = threading.Thread(
-            target=_drain_takc_stderr, name="takc-stderr", daemon=True
-        )
-        takc_stderr_thread.start()
-
-
-    cmd = [
-        FFMPEG_CMD,
-        "-nostdin", "-v", _ffmpeg_decode_loglevel(src, use_takc=use_takc),
-        "-i", input_arg,
-        "-map", "0:a:0",
-        "-vn", "-sn", "-dn",
-        "-f", "f32le",
-        "-acodec", "pcm_f32le",
-        "-ac", str(output_channels),
-        "-ar", str(sr),
-        "-"
-    ]
-
-    try:
-        proc = subprocess.Popen(
-            cmd,
-            stdin=(takc_proc.stdout if takc_proc is not None else subprocess.DEVNULL),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            # Unbuffered: stdout.read(n) returns as soon as any bytes arrive, so progress stays visible.
-            bufsize=0,
-        )
-        # The child FFmpeg owns the read end now; close the parent's duplicate
-        # so Takc receives a broken pipe promptly if FFmpeg exits early.
-        if takc_proc is not None and takc_proc.stdout is not None:
-            takc_proc.stdout.close()
-    except Exception:
-        if takc_proc is not None and takc_proc.poll() is None:
-            try:
-                takc_proc.terminate()
-                takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            except Exception:
-                try:
-                    takc_proc.kill()
-                    takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-                except Exception:
-                    logger.debug("Ignored error in _ffmpeg_stream_pcm_f32_impl", exc_info=True)
-        if takc_stderr_thread is not None:
-            takc_stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-        try:
-            if takc_proc is not None and takc_proc.stderr is not None:
-                takc_proc.stderr.close()
-        except OSError:
-            pass
-        raise
-    if proc_sink is not None:
-        # Hand the live Popen to the caller (early-start worker) so that a cancel
-        # can terminate FFmpeg even while this generator is blocked in readinto().
-        try:
-            proc_sink(proc)
-        except Exception:
-            logger.debug("Ignored error in _ffmpeg_stream_pcm_f32_impl", exc_info=True)
-    last_progress = time.monotonic()
-    stderr_tail = deque(maxlen=FFMPEG_STDERR_MAX_LINES)
-    finished = threading.Event()
-    timed_out = threading.Event()
-
-    def _drain_stderr():
-        # Always drain stderr, but retain only the last few lines in memory.
-        try:
-            for raw_line in iter(proc.stderr.readline, b""):
-                line = raw_line.decode("utf-8", errors="replace").rstrip()
-                if line:
-                    stderr_tail.append(line)
-        except (OSError, ValueError):
-            pass
-
-    def _watchdog():
-        timeout = FFMPEG_STREAM_TIMEOUT_SECONDS
-        poll = max(0.05, min(1.0, timeout / 4.0))
-        while True:
-            if finished.wait(poll):
-                return
-            if time.monotonic() - last_progress > timeout:
-                break
-        timed_out.set()
-        try:
-            proc.terminate()
-        except OSError:
-            pass
-        try:
-            proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-        except subprocess.TimeoutExpired:
-            try:
-                proc.kill()
-            except OSError:
-                pass
-            try:
-                proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            except subprocess.TimeoutExpired:
-                pass
-
-    stderr_thread = threading.Thread(
-        target=_drain_stderr, name="ffmpeg-stderr", daemon=True
+    """aw_pcm.ffmpeg_stream_stereo_f32() with the analyzer's own tools."""
+    yield from _aw_pcm.ffmpeg_stream_stereo_f32(
+        src, sr, chunk_frames,
+        ffmpeg_cmd=FFMPEG_CMD, takc_cmd=TAKC_CMD,
+        notify_takc_required=_notify_takc_required,
     )
-    watchdog_thread = threading.Thread(
-        target=_watchdog, name="ffmpeg-watchdog", daemon=True
-    )
-    stderr_thread.start()
-    watchdog_thread.start()
-
-    chunk_frames = max(1, int(chunk_frames))
-    total_values = chunk_frames * output_channels
-    total_bytes = total_values * 4
-    stream_error = None
-
-    try:
-        while True:
-            # Read straight into the handed-out array (no bytearray accumulation or copy).
-            buf = np.empty(total_values, dtype=np.float32)
-            mv = memoryview(buf).cast("B")
-            filled = 0
-            while filled < total_bytes:
-                n = proc.stdout.readinto(mv[filled:])
-                if not n:
-                    break
-                filled += n
-                last_progress = time.monotonic()  # progress marker for watchdog
-            bytes_per_frame = 4 * output_channels
-            if filled % bytes_per_frame:
-                raise RuntimeError("FFmpeg returned an incomplete float32 PCM frame")
-            frames = filled // bytes_per_frame
-            if frames == 0:
-                break
-            # While the consumer works on the chunk, FFmpeg is idle by our
-            # own choice; the inactivity watchdog must not count that time.
-            last_progress = float("inf")
-            used = buf if frames == chunk_frames else buf[:frames * output_channels]
-            yield used if output_channels == 1 else used.reshape(frames, output_channels)
-            last_progress = time.monotonic()
-            if filled < total_bytes:
-                break
-    except BaseException as exc:
-        stream_error = exc
-        raise
-    finally:
-        # On normal EOF, give FFmpeg a moment to exit so a clean finish is not
-        # mistaken for a still-running process and terminated (rc != 0).
-        if stream_error is None and proc.poll() is None:
-            try:
-                proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            except subprocess.TimeoutExpired:
-                pass
-        # If the consumer abandons the generator early, don't leave FFmpeg
-        # running or blocked on a full stdout pipe.
-        if proc.poll() is None:
-            try:
-                proc.terminate()
-            except OSError:
-                pass
-            try:
-                proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            except subprocess.TimeoutExpired:
-                try:
-                    proc.kill()
-                except OSError:
-                    pass
-                try:
-                    proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-                except subprocess.TimeoutExpired:
-                    pass
-
-        finished.set()
-        try:
-            if proc.stdout:
-                proc.stdout.close()
-        except OSError:
-            pass
-        # Let the drain thread hit EOF on its own (the child is dead, so the
-        # pipe closes). Never close proc.stderr while that thread may still be
-        # blocked in readline() on it; only close once the thread has exited.
-        stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-        if not stderr_thread.is_alive():
-            try:
-                if proc.stderr:
-                    proc.stderr.close()
-            except OSError:
-                pass
-        watchdog_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-
-        takc_returncode = None
-        if takc_proc is not None:
-            if stream_error is None and proc.returncode == 0 and takc_proc.poll() is None:
-                try:
-                    takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-                except subprocess.TimeoutExpired:
-                    pass
-            if takc_proc.poll() is None:
-                try:
-                    takc_proc.terminate()
-                except OSError:
-                    pass
-                try:
-                    takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-                except subprocess.TimeoutExpired:
-                    try:
-                        takc_proc.kill()
-                    except OSError:
-                        pass
-                    try:
-                        takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-                    except subprocess.TimeoutExpired:
-                        pass
-            takc_returncode = takc_proc.returncode
-            if takc_stderr_thread is not None:
-                takc_stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            try:
-                if takc_proc.stderr and (takc_stderr_thread is None or not takc_stderr_thread.is_alive()):
-                    takc_proc.stderr.close()
-            except OSError:
-                pass
-
-        if stream_error is None:
-            if timed_out.is_set():
-                raise RuntimeError(
-                    f"ffmpeg timed out after {FFMPEG_STREAM_TIMEOUT_SECONDS}s for {src}"
-                    + (f": {' | '.join(stderr_tail)}" if stderr_tail else "")
-                )
-            if proc.returncode != 0:
-                detail = " | ".join(stderr_tail)
-                if takc_proc is not None:
-                    takc_detail = " | ".join(takc_stderr_tail)
-                    if takc_detail:
-                        detail = (detail + " | " if detail else "") + "Takc: " + takc_detail
-                    if takc_returncode is not None:
-                        detail = (detail + " | " if detail else "") + f"Takc exit code {takc_returncode}"
-                raise RuntimeError(
-                    f"ffmpeg exited with code {proc.returncode} for {src}"
-                    + (f": {detail}" if detail else "")
-                )
-            if takc_proc is not None and takc_returncode != 0:
-                detail = " | ".join(takc_stderr_tail)
-                raise RuntimeError(
-                    f"Takc.exe exited with code {takc_returncode} for {src}"
-                    + (f": {detail}" if detail else "")
-                )
 
 
-class _EarlyPcmStream:
-    """Mono float32 PCM decoded by FFmpeg on a worker thread, started before the
-    consumer needs the first block.
-
-    The Real-Time preview builds its figure, background and palette (about a second
-    of Matplotlib work) before the first STFT column. Starting FFmpeg first lets the
-    decode overlap that work; the bounded queue (depth x PREVIEW_CHUNK_SAMPLES x 4
-    bytes, ~2 MB at the default depth) stops the decoder from running far ahead.
-
-    Iterating yields exactly what _ffmpeg_stream_mono_f32() would yield and raises
-    the same exception from the same place, so the consumer loop can treat both alike.
-
-    close() is the guaranteed cancel: it stops the worker, kills FFmpeg through the
-    Popen handed over by the generator and waits (bounded) for the thread. Calling it after a normal EOF is a no-op."""
-
-    _END = object()
-
-    def __init__(self, src: Path, sr: int, chunk_frames: int, depth: int = 8):
-        self._src = src
-        self._sr = int(sr)
-        self._chunk_frames = int(chunk_frames)
-        self._queue = queue.Queue(maxsize=max(2, int(depth)))
-        self._stop = threading.Event()
-        self._finished = threading.Event()
-        self._lock = threading.Lock()
-        self._proc = None
-        self._error = None
-        self._thread = None
-        self._exhausted = False
-
-    def start(self) -> "_EarlyPcmStream":
-        with self._lock:
-            if self._thread is None and not self._stop.is_set():
-                self._thread = threading.Thread(
-                    target=self._run, name="preview-early-ffmpeg", daemon=True)
-                self._thread.start()
-        return self
-
-    @staticmethod
-    def _signal(proc, hard: bool) -> None:
-        try:
-            if proc.poll() is None:
-                proc.kill() if hard else proc.terminate()
-        except Exception:
-            logger.debug("Ignored error in _signal", exc_info=True)
-
-    def _on_proc(self, proc) -> None:
-        with self._lock:
-            self._proc = proc
-            cancelled = self._stop.is_set()
-        if cancelled:
-            # close() ran before FFmpeg existed: do not let it decode anything.
-            self._signal(proc, hard=True)
-
-    def _put(self, item) -> bool:
-        while not self._stop.is_set():
-            try:
-                self._queue.put(item, timeout=0.1)
-                return True
-            except queue.Full:
-                continue
-        return False
-
-    def _run(self) -> None:
-        gen = None
-        try:
-            gen = _ffmpeg_stream_mono_f32(
-                self._src, self._sr, self._chunk_frames, proc_sink=self._on_proc)
-            for chunk in gen:
-                if not self._put(chunk):
-                    break
-        except BaseException as exc:            # re-raised in the consumer thread
-            if not self._stop.is_set():
-                self._error = exc
-        finally:
-            if gen is not None:
-                try:
-                    gen.close()                 # runs the generator's own FFmpeg cleanup
-                except BaseException:
-                    pass
-            self._finished.set()
-            self._put(self._END)
-
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        self.start()
-        while True:
-            if self._exhausted:
-                raise StopIteration
-            try:
-                item = self._queue.get(timeout=0.25)
-            except queue.Empty:
-                # Every chunk is queued before _finished is set, so an empty queue
-                # after that means the worker ended without a sentinel (cancel path).
-                if self._finished.is_set() and self._queue.empty():
-                    item = self._END
-                else:
-                    continue
-            if item is self._END:
-                self._exhausted = True
-                error = self._error
-                if error is not None and not self._stop.is_set():
-                    raise error
-                raise StopIteration
-            return item
-
-    def close(self) -> None:
-        self._stop.set()
-        with self._lock:
-            thread = self._thread
-            proc = self._proc
-        if thread is None:
-            return
-        if proc is not None:
-            # Hard kill at once: the decoded PCM is being discarded, and a polite
-            # terminate() is ignored on POSIX while FFmpeg is blocked writing into a
-            # full pipe nobody reads any more (Windows terminate() is already hard).
-            self._signal(proc, hard=True)
-        thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS + 1.0)
-        if thread.is_alive():
-            with self._lock:
-                proc = self._proc
-            if proc is not None:
-                self._signal(proc, hard=True)
-            thread.join(timeout=2.0 * FFMPEG_TERMINATE_GRACE_SECONDS + 1.0)
-        try:
-            while True:
-                self._queue.get_nowait()
-        except queue.Empty:
-            pass
+def _EarlyPcmStream(src: Path, sr: int, chunk_frames: int, depth: int = 8):
+    """aw_pcm.EarlyPcmStream() reading through the analyzer's own mono decoder."""
+    return _aw_pcm.EarlyPcmStream(
+        src, sr, chunk_frames, depth=depth, stream_mono=_ffmpeg_stream_mono_f32)
 
 
 # ------------------------------------------------------------------

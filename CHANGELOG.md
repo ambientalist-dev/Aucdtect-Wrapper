@@ -6,6 +6,9 @@
 - Split FLAC checks, text layout and auCDtect output parsing into sibling Python modules; extend regression coverage and release-build syntax checks for the extracted modules.
 - Move spectrogram DSP, preview storage, report dates, Windows argument handling and stale-file cleanup into modules; log previously silent exceptions at debug level.
 - Move settings and constants into aw_config.py, and decode checks, report messages, media details and external process helpers into their own modules.
+- Move temporary WAV conversion with the Takc fallback into `aw_decode.py` and the PCM streams into `aw_pcm.py`; behaviour is unchanged.
+- `Build-Release.ps1` now runs every `tests/test_*.py`, so new tests are no longer skipped.
+- Fix an intermittent failure in `test_takc_progress.py`: the fake FFmpeg now reads its input before exiting.
 
 ## 0.7.5
 

@@ -75,7 +75,9 @@ python tests/test_fa_abandoned_replan.py
 python tests/test_flac_id3v1_info.py
 python tests/test_flac_picture_mime_info.py
 python tests/test_report_info_contract.py
+python tests/test_report_write_failure.py
 python tests/test_mapping_fallback.py
+python tests/test_folder_isolation.py
 python tests/test_takc_resolution.py
 python tests/test_preview_live_reference.py
 python tests/test_takc_progress.py
@@ -84,6 +86,11 @@ python tests/test_decode_progress_share.py
 python tests/test_decode_share_scope.py
 python tests/test_launcher_dialogs.py
 ```
+
+- `test_folder_isolation.py` — сбой при обработке одной папки не отменяет обработку следующих, а итоговый код возврата сообщает об ошибке.
+- `test_report_write_failure.py` — ошибка записи отчёта не проглатывается и не портит прежний отчёт, временный `.part` не остаётся; нечитаемый файл списка путей даёт пустой список.
+
+`Build-Release.cmd` и CI сами находят все `tests/test_*.py`.
 
 Тесты с реальным декодированием используют доступные `ffmpeg.exe` и `ffprobe.exe`. C#-валидатор дополнительно проверяется тестами контракта исходников, но окончательная проверка требует сборки и запуска на Windows.
 

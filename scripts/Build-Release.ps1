@@ -187,22 +187,13 @@ try {
     Write-Step '5/8 — Регрессионные тесты Python'
     $compilePython = "import pathlib, py_compile; [py_compile.compile(str(p), doraise=True) for p in [pathlib.Path('AW.py'), *pathlib.Path('.').glob('aw_*.py'), *pathlib.Path('tests').glob('*.py')]]"
     Invoke-Checked -FilePath $pythonExe -Arguments @('-c', $compilePython) -Step 'Синтаксическая проверка Python-модулей и тестов'
-    $tests = @(
-        'tests\test_fa_abandoned_replan.py',
-        'tests\test_mapping_fallback.py',
-        'tests\test_flac_id3v1_info.py',
-        'tests\test_flac_picture_mime_info.py',
-        'tests\test_report_info_contract.py',
-        'tests\test_takc_resolution.py',
-        'tests\test_preview_live_reference.py',
-        'tests\test_takc_progress.py',
-        'tests\test_license_notice_localization.py',
-        'tests\test_decode_progress_share.py',
-        'tests\test_decode_share_scope.py',
-        'tests\test_launcher_dialogs.py'
-    )
+    $tests = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'tests') -Filter 'test_*.py' -File | Sort-Object Name)
+    if ($tests.Count -eq 0) {
+        throw 'Не найдены тесты tests\test_*.py.'
+    }
     foreach ($test in $tests) {
-        Invoke-Checked -FilePath $pythonExe -Arguments @($test) -Step "Тест $test"
+        $relative = "tests\$($test.Name)"
+        Invoke-Checked -FilePath $pythonExe -Arguments @($relative) -Step "Тест $relative"
     }
 
     Write-Step '6/8 — Сборка AW.exe через PyInstaller onedir'
