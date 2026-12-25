@@ -69,8 +69,13 @@ def sine(frames: int) -> np.ndarray:
     return np.stack((0.3 * np.sin(2 * np.pi * 440 * t), 0.3 * np.sin(2 * np.pi * 660 * t)), axis=1).astype("float32")
 
 
+def pcm_s16(frames: int) -> np.ndarray:
+    """Create one deterministic integer PCM array shared by FLAC and WAV fixtures."""
+    return np.rint(sine(frames) * 32768.0).clip(-32768, 32767).astype(np.int16)
+
+
 def make_flac(path: pathlib.Path, tail: bytes = b"", unknown_total: bool = False) -> None:
-    sf.write(str(path), sine(FRAMES), RATE, format="FLAC", subtype="PCM_16")
+    sf.write(str(path), pcm_s16(FRAMES), RATE, format="FLAC", subtype="PCM_16")
     data = bytearray(path.read_bytes())
     if unknown_total:
         # STREAMINFO total samples (36 bits) = 0, as a streamed encoder leaves it.
@@ -80,7 +85,7 @@ def make_flac(path: pathlib.Path, tail: bytes = b"", unknown_total: bool = False
 
 
 def make_wav(path: pathlib.Path, frames: int) -> None:
-    sf.write(str(path), sine(frames), RATE, format="WAV", subtype="PCM_16")
+    sf.write(str(path), pcm_s16(frames), RATE, format="WAV", subtype="PCM_16")
 
 
 def corrupt_first_pcm_sample(path: pathlib.Path) -> None:
