@@ -37,6 +37,39 @@ def _crc16_flac(data: bytes) -> int:
     return crc
 
 
+def _read_flac_streaminfo(path: Path) -> tuple[int, int, int, int, bytes] | None:
+    """Read the fixed-size STREAMINFO fields needed for a bit-exact PCM MD5 check.
+
+    Returns (sample_rate, channels, bits_per_sample, total_samples, md5), or None
+    when the native FLAC marker / first STREAMINFO block is absent or malformed.
+    Only the 42-byte FLAC marker + metadata header + STREAMINFO payload is read.
+    """
+    try:
+        with open(path, "rb") as handle:
+            if handle.read(4) != b"fLaC":
+                return None
+            header = handle.read(4)
+            if len(header) != 4 or (header[0] & 0x7F) != 0:
+                return None
+            if int.from_bytes(header[1:4], "big") != 34:
+                return None
+            block = handle.read(34)
+            if len(block) != 34:
+                return None
+    except OSError:
+        return None
+
+    packed = int.from_bytes(block[10:18], "big")
+    sample_rate = packed >> 44
+    channels = ((packed >> 41) & 0x07) + 1
+    bits_per_sample = ((packed >> 36) & 0x1F) + 1
+    total_samples = packed & 0xFFFFFFFFF
+    md5 = block[18:34]
+    if not (0 < sample_rate <= 655350 and 1 <= channels <= 8 and 4 <= bits_per_sample <= 32):
+        return None
+    return sample_rate, channels, bits_per_sample, total_samples, md5
+
+
 def _has_flac_picture_without_mime(path: Path) -> bool:
     """Return True for a structurally complete PICTURE block with an empty MIME field.
 

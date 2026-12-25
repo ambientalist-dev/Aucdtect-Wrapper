@@ -1,13 +1,15 @@
 """Checks of FFmpeg decoding results."""
 from __future__ import annotations
 
-from aw_config import (TARGET_SR, _DECODE_FRAME_TOLERANCE, _FFMPEG_TRAILING_ID3V1_STDERR, _FLAC_PICTURE_MISSING_MIME_INFO, _FLAC_PICTURE_MISSING_MIME_RE, _FLAC_TRAILING_ID3V1_INFO, _SF_UNKNOWN_FRAMES)
-from aw_flac import _has_flac_picture_without_mime, _id3v1_follows_last_flac_frame
+from aw_config import (TARGET_CHANNELS, TARGET_SR, _DECODE_FRAME_TOLERANCE, _FFMPEG_TRAILING_ID3V1_STDERR, _FLAC_PCM_MD5_INFO, _FLAC_PICTURE_MISSING_MIME_INFO, _FLAC_PICTURE_MISSING_MIME_RE, _FLAC_TRAILING_ID3V1_INFO, _SF_UNKNOWN_FRAMES)
+from aw_flac import _has_flac_picture_without_mime, _id3v1_follows_last_flac_frame, _read_flac_streaminfo
 from pathlib import Path
+import hashlib
 import logging
 import re
 import soundfile as sf
 import threading
+import wave
 
 logger = logging.getLogger("aucdtect_wrapper")
 
@@ -67,6 +69,67 @@ def _normalized_ffmpeg_lines(stderr_text: str) -> list:
     return lines
 
 
+def _flac_pcm_md5_matches_streaminfo(
+    src: Path,
+    wav_path: Path,
+    source_frames: int,
+    source_rate: int,
+    source_channels: int,
+) -> bool:
+    """Verify a converted WAV against FLAC STREAMINFO without decoding again.
+
+    This deliberately supports only FLAC sources that need no PCM transformation:
+    16-bit, 44.1 kHz, stereo. The WAV must contain the exact same PCM format and
+    sample count. Only the WAV data chunk is hashed; RIFF headers and metadata are
+    excluded. Any unknown, transformed, incomplete or unreadable case is unproven.
+    """
+    streaminfo = _read_flac_streaminfo(src)
+    if streaminfo is None:
+        return False
+    sample_rate, channels, bits_per_sample, total_samples, expected_md5 = streaminfo
+    if (
+        sample_rate != TARGET_SR
+        or sample_rate != source_rate
+        or channels != TARGET_CHANNELS
+        or channels != source_channels
+        or bits_per_sample != 16
+        or total_samples <= 0
+        or expected_md5 == bytes(16)
+        or source_frames != total_samples
+    ):
+        return False
+
+    try:
+        with wave.open(str(wav_path), "rb") as pcm:
+            if (
+                pcm.getcomptype() != "NONE"
+                or pcm.getframerate() != sample_rate
+                or pcm.getnchannels() != channels
+                or pcm.getsampwidth() != 2
+                or pcm.getnframes() != total_samples
+            ):
+                return False
+
+            digest = hashlib.md5(usedforsecurity=False)
+            frames_read = 0
+            bytes_per_frame = channels * 2
+            while True:
+                chunk = pcm.readframes(262144)
+                if not chunk:
+                    break
+                if len(chunk) % bytes_per_frame:
+                    return False
+                frames_read += len(chunk) // bytes_per_frame
+                if frames_read > total_samples:
+                    return False
+                digest.update(chunk)
+
+            return frames_read == total_samples and digest.digest() == expected_md5
+    except (OSError, EOFError, ValueError, wave.Error) as exc:
+        logger.debug("FLAC PCM MD5 check could not read %s: %s", wav_path, exc)
+        return False
+
+
 def _flac_decode_diagnosis(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tuple[list, bool, str]:
     """Return (decode warning reasons, source metadata problem, information text).
 
@@ -76,20 +139,24 @@ def _flac_decode_diagnosis(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tup
     exposed by libsndfile. Unreadable or incomplete source metadata is reported
     separately from a decode warning.
 
-    There are three outcomes for FFmpeg's stderr: empty (nothing to report), one
-    of the two narrowly validated benign cases (information, no decode warning),
-    or anything else (warning, as before).
+    FFmpeg stderr is either empty, matches one of the narrowly validated benign
+    cases (information, no decode warning), or remains a warning. In addition to
+    the existing ID3v1 and empty-MIME cases, the known terminal sync diagnostic can
+    be informational when the temporary WAV's raw PCM matches the non-zero
+    STREAMINFO MD5. This MD5 path is limited to 16-bit / 44.1 kHz / stereo FLAC
+    whose PCM is passed through without resampling, bit-depth conversion or remixing.
 
     The trailing-ID3v1 case requires the tag at the very end of the file, directly
     after a complete CRC-verified FLAC frame, the exact known stderr lines, and
     a readable STREAMINFO with a known sample count. The missing-MIME PICTURE
     case requires exactly the known picture diagnostic and a structurally
     complete PICTURE block with an empty MIME field and non-empty image data.
-    Both cases also require the converted frame count to match the expected
+    All informational cases require the converted frame count to match the expected
     STREAMINFO count within _DECODE_FRAME_TOLERANCE, with no source metadata
-    problem. Foreign trailing bytes, unknown or additional diagnostics, a CRC
-    error, malformed picture metadata, or a frame-count mismatch keep the
-    warning. The trailing-ID3v1 CRC inspection is bounded by _FLAC_CRC_BUDGET.
+    problem. For the MD5 case, the STREAMINFO sample count must also be exact, its
+    MD5 must be non-zero, and every WAV PCM parameter must match the source before
+    the raw WAV data is hashed. Unknown or additional diagnostics, a failed or
+    unavailable checksum, and any unsupported conversion keep the warning.
     """
     reasons = []
     source_info_problem = False
@@ -142,9 +209,14 @@ def _flac_decode_diagnosis(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tup
                 and _has_flac_picture_without_mime(src)):
             info = _FLAC_PICTURE_MISSING_MIME_INFO
         elif (tuple(stderr_lines) == _FFMPEG_TRAILING_ID3V1_STDERR
-                and frames_match and not source_info_problem
-                and _id3v1_follows_last_flac_frame(src)):
-            info = _FLAC_TRAILING_ID3V1_INFO
+                and frames_match and not source_info_problem):
+            if _id3v1_follows_last_flac_frame(src):
+                info = _FLAC_TRAILING_ID3V1_INFO
+            elif _flac_pcm_md5_matches_streaminfo(
+                    src, wav_path, source_frames, source_rate, source_channels):
+                info = _FLAC_PCM_MD5_INFO
+            else:
+                reasons.insert(0, "FFmpeg reported a decoding error: " + ffmpeg_message)
         else:
             reasons.insert(0, "FFmpeg reported a decoding error: " + ffmpeg_message)
     return reasons, source_info_problem, info

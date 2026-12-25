@@ -73,6 +73,7 @@ Portable-версия использует `onedir` и штатный предв
 python -c "import pathlib, py_compile; [py_compile.compile(str(p), doraise=True) for p in [pathlib.Path('AW.py'), *pathlib.Path('.').glob('aw_*.py'), *pathlib.Path('tests').glob('*.py')]]"
 python tests/test_fa_abandoned_replan.py
 python tests/test_flac_id3v1_info.py
+python tests/test_flac_streaminfo_md5_info.py
 python tests/test_flac_picture_mime_info.py
 python tests/test_report_info_contract.py
 python tests/test_report_write_failure.py
@@ -87,6 +88,7 @@ python tests/test_decode_share_scope.py
 python tests/test_launcher_dialogs.py
 ```
 
+- `test_flac_streaminfo_md5_info.py` — MD5 из STREAMINFO сверяется с PCM временного WAV только при бит-в-бит совместимых параметрах; повреждённый или преобразованный PCM остаётся WARNING.
 - `test_folder_isolation.py` — сбой при обработке одной папки не отменяет обработку следующих, а итоговый код возврата сообщает об ошибке.
 - `test_report_write_failure.py` — ошибка записи отчёта не проглатывается и не портит прежний отчёт, временный `.part` не остаётся; нечитаемый файл списка путей даёт пустой список.
 

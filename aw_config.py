@@ -37,6 +37,13 @@ _FLAC_TRAILING_ID3V1_INFO = (
     "the decoded sample count matches STREAMINFO. This explains a container quirk and is not a "
     "statement about the integrity of the audio."
 )
+# FFmpeg's known terminal sync diagnostic is informational only when the exact
+# decoded PCM also matches a non-zero STREAMINFO MD5 (restricted to a bit-exact
+# 16-bit/44.1 kHz/stereo conversion).
+_FLAC_PCM_MD5_INFO = (
+    "FFmpeg reported a FLAC decoding error, but the temporary WAV PCM exactly matches "
+    "the non-zero MD5 stored in STREAMINFO."
+)
 # FFmpeg emits this diagnostic when a FLAC PICTURE block has an empty MIME field.
 # Treat it as informational only when the source metadata confirms that exact defect
 # and the converted audio frame count matches STREAMINFO.
