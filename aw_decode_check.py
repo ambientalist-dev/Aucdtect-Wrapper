@@ -26,6 +26,28 @@ _DECODE_INFO = {}
 _SOURCE_INFO_WARNINGS = set()
 
 
+def _get_decode_warning(task_id) -> list:
+    with _DECODE_WARNINGS_LOCK:
+        return list(_DECODE_WARNINGS.get(task_id, []))
+
+
+def _get_source_info_warning(task_id) -> bool:
+    with _DECODE_WARNINGS_LOCK:
+        return task_id in _SOURCE_INFO_WARNINGS
+
+
+def _get_decode_info(task_id) -> str:
+    with _DECODE_WARNINGS_LOCK:
+        return _DECODE_INFO.get(task_id, "")
+
+
+def _pop_decode_warning(task_id) -> list:
+    with _DECODE_WARNINGS_LOCK:
+        _SOURCE_INFO_WARNINGS.discard(task_id)
+        _DECODE_INFO.pop(task_id, None)
+        return _DECODE_WARNINGS.pop(task_id, [])
+
+
 def _is_known_source_frames(source_frames) -> bool:
     """Whether libsndfile's frame count is a real, usable positive sample count."""
     try:

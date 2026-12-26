@@ -156,6 +156,32 @@ def _musepack_sv8_stream_info(path: Path):
     return None
 
 
+# ------------------------------------------------------------------
+# Track title: filename prefix stripping
+# ------------------------------------------------------------------
+# Removes a leading track-numbering prefix from a filename stem to get the
+# display title. Only the very beginning of the name is ever examined; digits
+# inside the title are never touched. The file itself is never renamed.
+#
+# Recognised prefixes (case-insensitive where letters are involved):
+#   plain number    01 - Song | 01. Song | 01) Song | 01_Song | 01-Song | 01 Song
+#   bracketed       [01] Song | (01) Song | [01] - Song
+#   disc + track    CD2-05 Track | CD 1-05 Song | cd1-05 Song | Disc 2 - 05. Song
+#   vinyl           A1. Intro | B2 - Song  (side A-F; needs a punctuation separator)
+#
+# Ambiguity rules (a number can also be the first word of a real title):
+#   * 4+ digit numbers are never a track number ("2001 A Space Odyssey").
+#   * With punctuation after it, up to 3 digits are a track number ("100. Song").
+#   * With only whitespace after it, 1-2 digits, or 3 digits with a leading zero
+#     ("001 Song"), are a track number; "100 Days of Silence" is kept intact.
+#   * A tight separator followed directly by a digit is not a prefix
+#     ("3.14 Pi", "1-800 Song").
+#   * Exactly one separator is removed, so "01--Song" -> "-Song" (the second
+#     dash is assumed to belong to the title). "01-Song", "01 - Song" and
+#     "01 -Song" all give "Song".
+#   * If nothing would be left, the original name is returned.
+
+
 def _prefix_title_if_valid(sep: str, title: str):
     """Common guard: nothing left, or a tight separator glued to a digit."""
     title = title.strip()

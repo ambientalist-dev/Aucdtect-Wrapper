@@ -42,13 +42,7 @@ import datetime
 import subprocess
 import sys
 import tempfile
-import threading
 from pathlib import Path
-
-
-# ------------------------------------------------------------------
-# Matplotlib font cache and conditional import
-# ------------------------------------------------------------------
 
 
 # Sibling modules are found even when AW.py is loaded by file path.
@@ -70,7 +64,6 @@ from aw_console import (
     emit_protocol,
     logger,
 )
-from aw_config import MSG_INFO, MSG_WARNING
 from aw_frequency import (
     _frequency_length_tolerance,
     calculate_frequency_spectrum,
@@ -82,12 +75,10 @@ from aw_png import (
     run_encode_png,
     run_png_encoder_info,
     run_text_width_info,
-    write_png_atomic,
 )
 from aw_report import (
     _render_track_message_html,
     _wrap_track_message,
-    _wrap_track_warning,
     _write_report_atomic,
     write_final_log as _write_report,
 )
@@ -104,6 +95,8 @@ from aw_config import (
     PREVIEW_PROTOCOL_VERSION,
     RC_TIMEOUT,
     DEFAULT_CONVERSION_STR,
+    MSG_INFO,
+    MSG_WARNING,
     _FLAC_TRAILING_ID3V1_INFO,
     _LIGHT_MODES,
     _PATH_RETRY_MAX_SECONDS,
@@ -113,10 +106,11 @@ from aw_decode import (
     decode_progress_share,
 )
 from aw_decode_check import (
-    _DECODE_WARNINGS,
-    _DECODE_INFO,
-    _SOURCE_INFO_WARNINGS,
     _DECODE_WARNINGS_LOCK,
+    _get_decode_info,
+    _get_decode_warning,
+    _get_source_info_warning,
+    _pop_decode_warning,
     _expected_resampled_frames,
     _flac_decode_diagnosis,
     _flac_decode_warning_reasons,
@@ -125,7 +119,6 @@ from aw_media import (
     _SpectrogramAudioInfo,
 )
 from aw_process import (
-    _run_ffmpeg_with_progress,
     run_cmd,
 )
 from aw_spectrum import (
@@ -160,9 +153,7 @@ __all__ = [
     "_track_report_messages",
     "_render_track_message_html",
     "_wrap_track_message",
-    "_wrap_track_warning",
     "_write_report_atomic",
-    "write_png_atomic",
     "_FLAC_TRAILING_ID3V1_INFO",
     "_SF_UNKNOWN_FRAMES",
     "_expected_resampled_frames",
@@ -170,7 +161,6 @@ __all__ = [
     "_flac_decode_warning_reasons",
     "_has_flac_picture_without_mime",
     "_id3v1_follows_last_flac_frame",
-    "_run_ffmpeg_with_progress",
     "_frequency_length_tolerance",
     "PREVIEW_CHUNK_SAMPLES",
     "PREVIEW_PROTOCOL_VERSION",
@@ -193,6 +183,10 @@ __all__ = [
 import numpy as np
 import soundfile as sf
 
+# ------------------------------------------------------------------
+# Matplotlib font cache and conditional import
+# ------------------------------------------------------------------
+
 _NEEDS_MPL = not (len(sys.argv) > 1 and sys.argv[1] in _LIGHT_MODES)
 
 if _NEEDS_MPL:
@@ -207,9 +201,8 @@ if _NEEDS_MPL:
         register_unifont,
     )
     from aw_preview import (
-        _PreviewPipeClosed,
-        _preview_send_message,
         _run_spectro_preview as _run_preview_loop,
+        run_spectro_preview as _run_preview_command,
     )
     try:
         _MPL_VERSION = tuple(int(x) for x in matplotlib.__version__.split(".")[:2])
@@ -228,9 +221,8 @@ else:
 
 
 # ------------------------------------------------------------------
-# STFT helpers (NumPy replacement for librosa)
+# Console encoding
 # ------------------------------------------------------------------
-
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True, write_through=True)
@@ -243,34 +235,11 @@ except Exception:
         os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
 
-
 # ------------------------------------------------------------------
-# Decode diagnostics and track notes
+# Hash warnings (decode notes live in aw_decode_check.py)
 # ------------------------------------------------------------------
 
 _HASH_WARNINGS = set()
-
-
-def _get_decode_warning(task_id) -> list:
-    with _DECODE_WARNINGS_LOCK:
-        return list(_DECODE_WARNINGS.get(task_id, []))
-
-
-def _get_source_info_warning(task_id) -> bool:
-    with _DECODE_WARNINGS_LOCK:
-        return task_id in _SOURCE_INFO_WARNINGS
-
-
-def _get_decode_info(task_id) -> str:
-    with _DECODE_WARNINGS_LOCK:
-        return _DECODE_INFO.get(task_id, "")
-
-
-def _pop_decode_warning(task_id) -> list:
-    with _DECODE_WARNINGS_LOCK:
-        _SOURCE_INFO_WARNINGS.discard(task_id)
-        _DECODE_INFO.pop(task_id, None)
-        return _DECODE_WARNINGS.pop(task_id, [])
 
 
 def _get_hash_warning(task_id) -> bool:
@@ -296,13 +265,6 @@ else:
 
 
 LOG_DIR = _resolve_log_dir(BASE_PATH)
-
-
-# ------------------------------------------------------------------
-# Runtime configuration
-# ------------------------------------------------------------------
-# All CLI-settable run options live on CFG. It is mutated, never rebound,
-# so no function needs a `global` statement.
 
 
 # ------------------------------------------------------------------
@@ -377,40 +339,13 @@ FFPROBE_CMD = str(_resolve_tool("ffprobe.exe"))
 TAKC_CMD = str(_resolve_tool("Takc.exe"))
 
 
-_TAKC_REQUIRED_NOTICE_LOCK = threading.Lock()
-_TAKC_REQUIRED_NOTICE_SENT = False
+if _NEEDS_MPL:
+    register_unifont(BASE_PATH / "unifont.otf")
 
 
 def _notify_takc_required(src: Path) -> None:
-    """Notify the launcher once when FFmpeg explicitly rejects a TAK codec type.
-
-    Normal analysis uses the existing line protocol on stdout. The isolated
-    binary Preview uses stdout for AWSP, so its notification is sent on stderr.
-    """
-    global _TAKC_REQUIRED_NOTICE_SENT
-    if src.suffix.lower() != ".tak" or Path(TAKC_CMD).is_file():
-        return
-    with _TAKC_REQUIRED_NOTICE_LOCK:
-        if _TAKC_REQUIRED_NOTICE_SENT:
-            return
-        _TAKC_REQUIRED_NOTICE_SENT = True
-
-    source_path = str(src)
-    if CFG.protocol_enabled:
-        emit_protocol(f"@TAK_REQUIRED|{source_path}")
-    else:
-        try:
-            sys.stderr.write(f"AW_TAK_REQUIRED|{source_path}\n")
-            sys.stderr.flush()
-        except Exception:
-            logger.debug("Ignored error in _notify_takc_required", exc_info=True)
-    logger.warning(
-        "FFmpeg does not implement this TAK codec type and Takc.exe is missing: %s",
-        src,
-    )
-
-if _NEEDS_MPL:
-    register_unifont(BASE_PATH / "unifont.otf")
+    """aw_console.notify_takc_required() with the bundled Takc.exe path."""
+    _aw_console.notify_takc_required(src, TAKC_CMD, emit_protocol)
 
 
 def get_aucdtect_info(default_version: str = "unknown") -> tuple:
@@ -418,13 +353,9 @@ def get_aucdtect_info(default_version: str = "unknown") -> tuple:
     return _aw_aucdtect.get_aucdtect_info(default_version, path=AUCDTECT_PATH)
 
 
-# Shared by all worker threads; main() sets its slot budget from --spectro-jobs.
+# Shared by all worker threads; the entry point sets its slot budget from --spectro-jobs.
 _SPECTRO_GATE = _SpectrogramGate()
 
-
-# ------------------------------------------------------------------
-# Text formatting utilities
-# ------------------------------------------------------------------
 
 # ------------------------------------------------------------------
 # Subprocess helpers and Windows path fallbacks
@@ -628,15 +559,6 @@ def _probe_audio_info(src: Path, *, measure_packet_bitrate: bool = False) -> _Sp
 
 
 # ------------------------------------------------------------------
-# Spectrogram accumulation and zoom cache
-# ------------------------------------------------------------------
-
-
-# ------------------------------------------------------------------
-# Spectrogram plot layout
-# ------------------------------------------------------------------
-
-# ------------------------------------------------------------------
 # Real-Time preview (protocol and main loop live in aw_preview.py)
 # ------------------------------------------------------------------
 
@@ -666,48 +588,8 @@ def run_frequency_analysis(args) -> int:
 
 
 def run_spectro_preview(args, reduction: str = "max") -> int:
-    """Isolate stdout as binary before emitting the standard AWSP v6 preview protocol."""
-    out_stream = None
-    try:
-        try:
-            sys.stdout.flush()
-        except Exception:
-            logger.debug("Ignored error in run_spectro_preview", exc_info=True)
-        out_fd = os.dup(1)
-        if os.name == "nt":
-            import msvcrt
-            msvcrt.setmode(out_fd, os.O_BINARY)
-        os.dup2(2, 1)
-        out_stream = os.fdopen(out_fd, "wb", buffering=0)
-    except Exception as exc:
-        try:
-            print(f"Unable to initialise binary preview stdout: {exc}", file=sys.stderr)
-        except Exception:
-            logger.debug("Ignored error in run_spectro_preview", exc_info=True)
-        return 2
-
-    try:
-        preview_args = list(args)
-        unknown_flags = [a for a in preview_args if a.startswith("-")]
-        if len(preview_args) != 1 or unknown_flags:
-            raise ValueError("usage: AW.py --spectro-preview <audio file>")
-        return _run_spectro_preview(
-            Path(os.path.expanduser(preview_args[0])),
-            out_stream,
-            reduction=reduction,
-        )
-    except Exception as exc:
-        logger.warning("spectrogram preview setup failed: %s", exc)
-        try:
-            _preview_send_message(out_stream, 6, str(exc).encode("utf-8", errors="replace"))
-        except _PreviewPipeClosed:
-            pass
-        return 2
-    finally:
-        try:
-            out_stream.close()
-        except Exception:
-            logger.debug("Ignored error in run_spectro_preview", exc_info=True)
+    """aw_preview.run_spectro_preview() with the analyzer's own preview loop."""
+    return _run_preview_command(args, reduction, run_preview=_run_spectro_preview)
 
 
 # ------------------------------------------------------------------
@@ -748,42 +630,6 @@ def export_sc_spectrogram(
     )
     return _aw_export.export_sc_spectrogram(
         src, out_png, db_floor=db_floor, on_progress=on_progress, deps=deps)
-
-
-# ------------------------------------------------------------------
-# Folder name wrapping (shared by the TXT and HTML headers)
-# ------------------------------------------------------------------
-
-
-# ------------------------------------------------------------------
-# Report writer (HTML / TXT)
-# ------------------------------------------------------------------
-
-
-# ------------------------------------------------------------------
-# Track title: filename prefix stripping
-# ------------------------------------------------------------------
-# Removes a leading track-numbering prefix from a filename stem to get the
-# display title. Only the very beginning of the name is ever examined; digits
-# inside the title are never touched. The file itself is never renamed.
-#
-# Recognised prefixes (case-insensitive where letters are involved):
-#   plain number    01 - Song | 01. Song | 01) Song | 01_Song | 01-Song | 01 Song
-#   bracketed       [01] Song | (01) Song | [01] - Song
-#   disc + track    CD2-05 Track | CD 1-05 Song | cd1-05 Song | Disc 2 - 05. Song
-#   vinyl           A1. Intro | B2 - Song  (side A-F; needs a punctuation separator)
-#
-# Ambiguity rules (a number can also be the first word of a real title):
-#   * 4+ digit numbers are never a track number ("2001 A Space Odyssey").
-#   * With punctuation after it, up to 3 digits are a track number ("100. Song").
-#   * With only whitespace after it, 1-2 digits, or 3 digits with a leading zero
-#     ("001 Song"), are a track number; "100 Days of Silence" is kept intact.
-#   * A tight separator followed directly by a digit is not a prefix
-#     ("3.14 Pi", "1-800 Song").
-#   * Exactly one separator is removed, so "01--Song" -> "-Song" (the second
-#     dash is assumed to belong to the title). "01-Song", "01 - Song" and
-#     "01 -Song" all give "Song".
-#   * If nothing would be left, the original name is returned.
 
 
 # ------------------------------------------------------------------
@@ -921,8 +767,8 @@ def _build_arg_parser():
 if __name__ == "__main__":
     raw_args = sys.argv[1:]
 
-    # Standalone binary preview mode is dispatched before all normal CLI parsing.
-    # It never enters process_inputs(), the @TRACK_* protocol, or _SPECTRO_GATE.
+    # Service modes are dispatched before normal CLI parsing. They never enter
+    # process_inputs(), the @TRACK_* protocol, or _SPECTRO_GATE.
     if raw_args and raw_args[0] in ("--warm", "--warm-light"):
         sys.exit(run_warm_worker(raw_args[0] == "--warm-light"))
     if raw_args and raw_args[0] == "--frequency-analysis":

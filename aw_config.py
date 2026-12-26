@@ -109,6 +109,8 @@ class Config:
     optimize_png: bool = False
 
 
+# All CLI-settable run options live on CFG. It is mutated, never rebound,
+# so no function needs a `global` statement.
 CFG = Config()
 # FFmpeg's native TAK decoder uses avpriv_report_missing_feature() for codec
 # types it does not implement. This exact diagnostic distinguishes an

@@ -180,3 +180,40 @@ def emit_track_spectro(index: int, emit):
 def emit_track_report(path, emit):
     """Full path of the HTML report just written for a folder (the launcher offers one per folder)."""
     emit(f"@TRACK_REPORT|{path}")
+
+
+# ------------------------------------------------------------------
+# Takc.exe notice
+# ------------------------------------------------------------------
+
+_TAKC_REQUIRED_NOTICE_LOCK = threading.Lock()
+_TAKC_REQUIRED_NOTICE_SENT = False
+
+
+def notify_takc_required(src: Path, takc_cmd: str, emit) -> None:
+    """Notify the launcher once when FFmpeg explicitly rejects a TAK codec type.
+
+    Normal analysis uses the existing line protocol on stdout. The isolated
+    binary Preview uses stdout for AWSP, so its notification is sent on stderr.
+    """
+    global _TAKC_REQUIRED_NOTICE_SENT
+    if src.suffix.lower() != ".tak" or Path(takc_cmd).is_file():
+        return
+    with _TAKC_REQUIRED_NOTICE_LOCK:
+        if _TAKC_REQUIRED_NOTICE_SENT:
+            return
+        _TAKC_REQUIRED_NOTICE_SENT = True
+
+    source_path = str(src)
+    if CFG.protocol_enabled:
+        emit(f"@TAK_REQUIRED|{source_path}")
+    else:
+        try:
+            sys.stderr.write(f"AW_TAK_REQUIRED|{source_path}\n")
+            sys.stderr.flush()
+        except Exception:
+            logger.debug("Ignored error in _notify_takc_required", exc_info=True)
+    logger.warning(
+        "FFmpeg does not implement this TAK codec type and Takc.exe is missing: %s",
+        src,
+    )

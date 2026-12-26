@@ -13,6 +13,7 @@ import logging
 import os
 import queue
 import struct
+import sys
 import threading
 import time
 from pathlib import Path
@@ -673,3 +674,48 @@ def _run_spectro_preview(
                 preview_store.close()
             except Exception:
                 logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
+
+
+def run_spectro_preview(args, reduction: str = "max", *, run_preview) -> int:
+    """Isolate stdout as binary before emitting the standard AWSP v6 preview protocol."""
+    out_stream = None
+    try:
+        try:
+            sys.stdout.flush()
+        except Exception:
+            logger.debug("Ignored error in run_spectro_preview", exc_info=True)
+        out_fd = os.dup(1)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.setmode(out_fd, os.O_BINARY)
+        os.dup2(2, 1)
+        out_stream = os.fdopen(out_fd, "wb", buffering=0)
+    except Exception as exc:
+        try:
+            print(f"Unable to initialise binary preview stdout: {exc}", file=sys.stderr)
+        except Exception:
+            logger.debug("Ignored error in run_spectro_preview", exc_info=True)
+        return 2
+
+    try:
+        preview_args = list(args)
+        unknown_flags = [a for a in preview_args if a.startswith("-")]
+        if len(preview_args) != 1 or unknown_flags:
+            raise ValueError("usage: AW.py --spectro-preview <audio file>")
+        return run_preview(
+            Path(os.path.expanduser(preview_args[0])),
+            out_stream,
+            reduction=reduction,
+        )
+    except Exception as exc:
+        logger.warning("spectrogram preview setup failed: %s", exc)
+        try:
+            _preview_send_message(out_stream, 6, str(exc).encode("utf-8", errors="replace"))
+        except _PreviewPipeClosed:
+            pass
+        return 2
+    finally:
+        try:
+            out_stream.close()
+        except Exception:
+            logger.debug("Ignored error in run_spectro_preview", exc_info=True)

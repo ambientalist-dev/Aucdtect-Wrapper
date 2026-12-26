@@ -440,6 +440,47 @@ def check_warm_overrides(aw, failures) -> None:
             setattr(aw, name, value)
 
 
+def check_entry_overrides(aw, failures, tmp: pathlib.Path) -> None:
+    """The Takc notice and the preview entry point must use what is assigned on AW."""
+    def check(name, ok, detail=""):
+        print(("PASS " if ok else "FAIL ") + name + ("" if ok else f" {detail}"))
+        if not ok:
+            failures.append(name)
+
+    source = tmp / "a.tak"
+    lines = []
+    real_takc, real_emit, real_protocol = aw.TAKC_CMD, aw.emit_protocol, aw.CFG.protocol_enabled
+    try:
+        aw.TAKC_CMD = str(tmp / "missing-Takc.exe")
+        aw.emit_protocol, aw.CFG.protocol_enabled = lines.append, True
+        aw._aw_console._TAKC_REQUIRED_NOTICE_SENT = False
+        aw._notify_takc_required(source)
+        check("Takc notice uses AW.TAKC_CMD and AW.emit_protocol",
+              lines == [f"@TAK_REQUIRED|{source}"], repr(lines))
+    finally:
+        aw.TAKC_CMD, aw.emit_protocol, aw.CFG.protocol_enabled = real_takc, real_emit, real_protocol
+
+    calls = []
+
+    def fake_preview(path, stream, reduction="max"):
+        calls.append((path.name, reduction))
+        return 7
+
+    real_preview, saved_out = aw._run_spectro_preview, os.dup(1)
+    sys.stdout.flush()
+    try:
+        aw._run_spectro_preview = fake_preview
+        with open(os.devnull, "wb") as null:
+            os.dup2(null.fileno(), 1)  # hides an error message if the call fails
+            code = aw.run_spectro_preview(["song.flac"], reduction="mean")
+    finally:
+        aw._run_spectro_preview = real_preview
+        os.dup2(saved_out, 1)          # the entry point points fd 1 at stderr
+        os.close(saved_out)
+    check("preview entry uses AW._run_spectro_preview",
+          code == 7 and calls == [("song.flac", "mean")], f"code={code} calls={calls!r}")
+
+
 def main() -> int:
     aw = load_aw()
     aw.logger.disabled = True
@@ -511,6 +552,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp_name:
         check_batch_overrides(aw, failures, pathlib.Path(tmp_name))
     check_warm_overrides(aw, failures)
+    with tempfile.TemporaryDirectory() as tmp_name:
+        check_entry_overrides(aw, failures, pathlib.Path(tmp_name))
 
     if failures:
         print(f"\n{len(failures)} check(s) failed: {', '.join(failures)}")
