@@ -20,7 +20,7 @@ def _find_function(tree: ast.AST, name: str) -> ast.FunctionDef:
 
 def main() -> int:
     root = pathlib.Path(__file__).resolve().parents[1]
-    source_path = pathlib.Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root / "AW.py"
+    source_path = pathlib.Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root / "aw_batch.py"
     tree = ast.parse(source_path.read_text(encoding="utf-8"), filename=str(source_path))
     process = _find_function(tree, "process_single_track")
 

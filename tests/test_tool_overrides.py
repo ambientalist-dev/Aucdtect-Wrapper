@@ -6,6 +6,8 @@
 Nothing is executed: subprocess is replaced by a recorder, so no FFmpeg,
 FFprobe or Takc.exe is needed.
 """
+import contextlib
+import io
 import importlib.util
 import pathlib
 import subprocess
@@ -279,6 +281,113 @@ def check_export_overrides(aw, failures, tmp: pathlib.Path) -> None:
             setattr(aw, name, value)
 
 
+def check_batch_overrides(aw, failures, tmp: pathlib.Path) -> None:
+    """Functions assigned on AW must be the ones aw_batch calls."""
+    def check(name, ok, detail=""):
+        print(("PASS " if ok else "FAIL ") + name + ("" if ok else f" {detail}"))
+        if not ok:
+            failures.append(name)
+
+    calls = set()
+
+    def fake(name, result=None):
+        def run(*_args, **_kwargs):
+            calls.add(name)
+            return result
+        return run
+
+    def convert(_src, dst, **_kwargs):
+        calls.add("create_temp_wav")
+        dst.write_bytes(b"w")
+        return True
+
+    replacements = {
+        "AUCDTECT_CMD": "test-aucdtect", "FFMPEG_CMD": "test-ffmpeg", "FFPROBE_CMD": "test-ffprobe",
+        "check_tool_available": fake("check_tool_available", True),
+        "get_album_name_from_metadata": fake("get_album_name_from_metadata", "Album"),
+        "get_audio_duration_seconds": fake("get_audio_duration_seconds", 2.0),
+        "get_audio_format_for_resample_check": fake("get_audio_format_for_resample_check", (2, 44100, True)),
+        "sha256_file": fake("sha256_file", "a" * 64),
+        "create_temp_wav": convert,
+        "run_aucdtect_on_wav": fake("run_aucdtect_on_wav", ("MPEG", 90.0, False)),
+        "export_sc_spectrogram": fake("export_sc_spectrogram", True),
+        "write_final_log": fake("write_final_log", True),
+        "_SPECTRO_GATE": type("Gate", (), {"slots_total": 1})(),
+    }
+    for event in ("start", "progress", "warn", "done", "spectro", "report"):
+        replacements[f"emit_track_{event}"] = fake(f"emit_track_{event}")
+    for getter, value in (("_get_decode_warning", ["bad"]), ("_get_decode_info", ""),
+                          ("_get_source_info_warning", False), ("_pop_decode_warning", []),
+                          ("_get_hash_warning", False), ("_pop_hash_warning", False)):
+        replacements[getter] = fake(getter, value)
+
+    saved = {name: getattr(aw, name) for name in replacements}
+    saved_cfg = dict(vars(aw.CFG))
+    folder = tmp / "batch"
+    folder.mkdir()
+    (folder / "a.flac").write_bytes(b"x")
+    (folder / "Album.html").write_text("report", encoding="utf-8")
+    try:
+        for name, value in replacements.items():
+            setattr(aw, name, value)
+        aw.CFG.spectro_only_mode = aw.CFG.no_files_mode = aw.CFG.aucdtect_only_mode = False
+        aw.CFG.protocol_enabled = False
+        aw.CFG.jobs, aw.CFG.log_format = 1, "html"
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = aw.process_inputs([str(folder)])
+        missed = sorted(name for name, value in replacements.items()
+                        if callable(value) and name != "_SPECTRO_GATE" and name not in calls)
+        check("folder analysis calls the functions assigned on AW", rc == 0 and not missed,
+              f"rc={rc} missed={missed}")
+
+        def disk_full(_src, _dst, task_id=None, **_kwargs):
+            sys.modules["aw_decode"]._DISK_FULL_TASKS.add(task_id)
+            return False
+
+        class Recorder(set):
+            def add(self, item):
+                calls.add("hash_warning")
+                super().add(item)
+
+        real_hashes, real_gettempdir = aw._HASH_WARNINGS, aw.tempfile.gettempdir
+        aw._HASH_WARNINGS = Recorder()
+        aw.sha256_file = fake("sha256_file", "0" * 64)
+        aw.create_temp_wav = disk_full
+        aw.tempfile.gettempdir = lambda: "AW-test-temp"
+        output = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(output):
+                aw.process_inputs([str(folder)])
+        finally:
+            aw._HASH_WARNINGS, aw.tempfile.gettempdir = real_hashes, real_gettempdir
+        check("failed hash is recorded in AW._HASH_WARNINGS", "hash_warning" in calls)
+        check("disk full message uses AW.tempfile.gettempdir", "AW-test-temp" in output.getvalue())
+
+        seen = []
+        real_group = aw._process_group
+        aw._process_group = lambda root, files, offset: seen.append(root) or 0
+        try:
+            aw.process_inputs([str(folder)])
+        finally:
+            aw._process_group = real_group
+        check("process_inputs uses AW._process_group", seen == [folder], f"seen={seen}")
+
+        aw.CFG.spectro_only_mode = True
+        aw._SPECTRO_GATE = type("Gate", (), {"slots_total": "not a number"})()
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                aw._process_group(folder, [folder / "a.flac"])
+            used_gate = False
+        except TypeError:
+            used_gate = True
+        check("worker count uses AW._SPECTRO_GATE", used_gate)
+    finally:
+        for name, value in saved.items():
+            setattr(aw, name, value)
+        for name, value in saved_cfg.items():
+            setattr(aw.CFG, name, value)
+
+
 def main() -> int:
     aw = load_aw()
     aw.logger.disabled = True
@@ -347,6 +456,8 @@ def main() -> int:
         check_aucdtect_overrides(aw, failures, pathlib.Path(tmp_name))
     with tempfile.TemporaryDirectory() as tmp_name:
         check_export_overrides(aw, failures, pathlib.Path(tmp_name))
+    with tempfile.TemporaryDirectory() as tmp_name:
+        check_batch_overrides(aw, failures, pathlib.Path(tmp_name))
 
     if failures:
         print(f"\n{len(failures)} check(s) failed: {', '.join(failures)}")

@@ -360,7 +360,7 @@ def test_launcher_source_contract() -> None:
     check("C6 the old warning-only message collection is no longer used",
           ".Warnings" not in main_cs and ".Warnings" not in pm_cs)
 
-    aw_source = (PACKAGE_ROOT / "AW.py").read_text(encoding="utf-8")
+    aw_source = (PACKAGE_ROOT / "aw_batch.py").read_text(encoding="utf-8")
     info_branch_start = aw_source.find("elif decode_info:")
     info_branch_end = aw_source.find("source_info_warning =", info_branch_start)
     info_branch = aw_source[info_branch_start:info_branch_end] if info_branch_start >= 0 and info_branch_end > info_branch_start else ""
