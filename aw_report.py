@@ -152,13 +152,11 @@ def _report_timestamp() -> str:
         time_str = f"{hour12:02d}:{now:%M:%S} {meridiem}"
     else:
         time_str = now.strftime("%H:%M:%S")
-    timestamp = f"{_format_report_date(now)} {time_str} {tz_str}"
+    return f"{_format_report_date(now)} {time_str} {tz_str}"
 
-    aucdtect_version, aucdtect_banner = aucdtect_info()
 
-    # ------------------------------------------------------------------
-    # Source detection
-    # ------------------------------------------------------------------
+def _describe_sources(folder: Path, results: list, files: list | None, probe_stream) -> str:
+    """The "Source" header field: formats found on disk, with their shares."""
     types = {}
     for r in results:
         t = r.get("src", "FLAC")
@@ -270,7 +268,11 @@ def _track_entries(results: list) -> list:
             "decode_info": str(r.get("decode_info") or ""),
             "notes": list(r.get("notes") or []),
         })
+    return track_entries
 
+
+def _column_widths(track_entries: list) -> tuple[int, int, int, int]:
+    """Widths of the title, duration, kbps and file-number columns."""
     max_title_len = 0
     max_dur_len = 0
     max_kbps_len = 1
@@ -359,26 +361,69 @@ def _text_track_lines(track_entries: list, max_title_len: int, max_dur_len: int,
             lines.extend(_wrap_track_message(message_text, kind))
 
     lines.append("")
+    return lines
 
-    # ------------------------------------------------------------------
-    # Footer
-    # ------------------------------------------------------------------
-    cdda    = sum(1 for e in track_entries if e["label"] == "CDDA")
-    mpeg    = sum(1 for e in track_entries if e["label"] == "MPEG")
-    unknown = sum(1 for e in track_entries if e["label"] == "UNKNOWN")
-    errors  = sum(1 for e in track_entries if e["label"] == "error")
 
+def _fmt_frequency(hz: float) -> str:
+    if hz >= 1_000_000:
+        return f"{hz / 1_000_000:g} MHz"
+    if hz >= 1000:
+        return f"{hz / 1000:g} kHz"
+    return f"{hz:g} Hz"
+
+
+def _nyquist_text(pcm_sr_values: list, dsd_bit_rates: list) -> str:
+    """The "Nyquist" report line for the sample rates found by the scan."""
+    nyq_label = "Nyquist"
+    nyq_parts = []
+
+    if pcm_sr_values:
+        min_pcm_nyq = min(pcm_sr_values) / 2.0
+        max_pcm_nyq = max(pcm_sr_values) / 2.0
+        src_word = "source" if len(pcm_sr_values) == 1 else "sources"
+        if min_pcm_nyq == max_pcm_nyq:
+            if dsd_bit_rates:
+                pcm_part = f"{_fmt_frequency(max_pcm_nyq)} (PCM; from {src_word})"
+            else:
+                pcm_part = f"{_fmt_frequency(max_pcm_nyq)} (from {src_word})"
+        else:
+            pcm_range = f"{_fmt_frequency(min_pcm_nyq)} – {_fmt_frequency(max_pcm_nyq)}"
+            if dsd_bit_rates:
+                pcm_part = f"{pcm_range} (PCM Nyquist range)"
+            else:
+                nyq_label = "Nyquist range"
+                pcm_part = f"{pcm_range} (from sources)"
+        nyq_parts.append(pcm_part)
+
+    if dsd_bit_rates:
+        # Nyquist of the 1-bit stream, not a usable audio bandwidth
+        min_dsd_rate = min(dsd_bit_rates)
+        max_dsd_rate = max(dsd_bit_rates)
+        if min_dsd_rate == max_dsd_rate:
+            dsd_part = (
+                f"{_fmt_frequency(max_dsd_rate / 2.0)} "
+                f"(DSD bitstream Nyquist; bit rate {_fmt_frequency(max_dsd_rate)})"
+            )
+        else:
+            dsd_part = (
+                f"{_fmt_frequency(min_dsd_rate / 2.0)} – {_fmt_frequency(max_dsd_rate / 2.0)} "
+                f"(DSD bitstream Nyquist range; bit-rate range "
+                f"{_fmt_frequency(min_dsd_rate)} – {_fmt_frequency(max_dsd_rate)})"
+            )
+        nyq_parts.append(dsd_part)
+
+    if nyq_parts:
+        return f"    • {nyq_label}: " + " | ".join(nyq_parts)
+    else:
+        return "    • Nyquist: unknown (no readable sources)"
+
+
+def _nyquist_line(folder: Path, files: list | None, probe_stream) -> str:
+    """Scan the sources' sample rates and describe their Nyquist frequencies."""
     try:
         pcm_sr_values = []
         dsd_bit_rates = []
         _nyq_sources = list(files) if files is not None else sorted(folder.iterdir())
-
-        def _fmt_frequency(hz: float) -> str:
-            if hz >= 1_000_000:
-                return f"{hz / 1_000_000:g} MHz"
-            if hz >= 1000:
-                return f"{hz / 1000:g} kHz"
-            return f"{hz:g} Hz"
 
         for p in _nyq_sources:
             if p.suffix.lower() not in SUPPORTED_EXT or not p.is_file():
@@ -479,116 +524,13 @@ def _summary_and_analyzer_lines(cdda: int, mpeg: int, unknown: int, errors: int,
             analyzer_lines.append("    • Mode: All tracks")
 
         analyzer_lines.append(spectro_line)
+    return track_summary_lines, analyzer_lines
 
-    footer_lines = track_summary_lines + [""] + analyzer_lines + [""]
 
-    lines.extend(footer_lines)
-
-    pre_track_summary_header = "\n".join(track_summary_lines[:2])
-    pre_analyzer_footer = "\n".join(analyzer_lines)
-
-    log_body = "\n".join(lines) + "\n"
-    final_hash = sha256_text(log_body)
-
-    canonical_b64 = base64.b64encode(
-        log_body.encode("utf-8")
-    ).decode("ascii")
-
-    # ------------------------------------------------------------------
-    # HTML output
-    # ------------------------------------------------------------------
-    pre_intro_text = "\n".join(intro_lines)
-
-    def meta_value_html(first_line, extra_lines):
-        parts = [html.escape(first_line)]
-        parts.extend(html.escape(x) for x in extra_lines)
-        return "<br>".join(parts)
-
-    folder_first = folder_display[0]
-    folder_extra = folder_display[1:]
-
-    source_first = source_lines[0]
-    source_extra = source_lines[1:]
-
-    meta_rows = [
-        ("Folder", meta_value_html(folder_first, folder_extra)),
-        ("Source", meta_value_html(source_first, source_extra)),
-        ("Generated", html.escape(timestamp)),
-    ]
-
-    meta_rows.append(("Conversion", html.escape(conversion_str)))
-    meta_rows.append(("Bitrate", html.escape(BITRATE_NOTE)))
-
-    meta_rows_html = "\n".join(
-        f"<tr><td class='meta-key'>{html.escape(k)}</td>"
-        f"<td class='meta-colon'>:</td>"
-        f"<td class='meta-value'>{v}</td></tr>"
-        for k, v in meta_rows
-    )
-
-    track_summary_rows = [
-        ("CDDA", str(cdda)),
-        ("MPEG", str(mpeg)),
-        ("UNKNOWN", str(unknown)),
-    ]
-    # ERROR row is shown in the HTML report only when there actually were errors.
-    if errors > 0:
-        track_summary_rows.append(("ERROR", str(errors)))
-
-    track_summary_rows_html = "\n".join(
-        f"<tr><td class='summary-key'>{html.escape(k)}</td>"
-        f"<td class='summary-colon'>:</td>"
-        f"<td class='summary-value'>{html.escape(v)}</td></tr>"
-        for k, v in track_summary_rows
-    )
-
-    pre_tracklist_header = "\n".join(tracklist_header_lines)
-
-    track_rows_html = []
-    for e in track_entries:
-        idx = e["idx"]
-        title = e["title"]
-        label = e["label"]
-        conf = e["conf"]
-        dur = e["dur"].rjust(max_dur_len)
-        kbps_str = f"{str(e['kbps']).rjust(max_kbps_len)} kbps"
-
-        left = f"File {idx:0{max_idx_width}d}. {title}"
-
-        if label == "error":
-            right = f"error [{dur}]"
-        elif label == "UNKNOWN":
-            right = f"{label} [{dur}]"
-        else:
-            right = f"{conf:3d}% {label} [{dur}]"
-
-        track_rows_html.append((left, right, kbps_str, _track_report_messages(e)))
-
-    rows_html = "\n".join(
-        f"<tr>"
-        f"<td class='track-left'>{html.escape(l)}</td>"
-        f"<td class='track-dash'>-</td>"
-        f"<td class='track-right'>{html.escape(r)}</td>"
-        f"<td class='track-kbps'>{html.escape(k)}</td>"
-        f"</tr>"
-        + "".join(
-            _render_track_message_html(kind, message_text)
-            for kind, message_text in messages
-        )
-        for l, r, k, messages in track_rows_html
-    )
-
-    track_summary_block = (
-        f'<pre class="log-section-header">{html.escape(pre_track_summary_header)}</pre>\n'
-        f"\n"
-        f'<table class="summary">\n'
-        f"{track_summary_rows_html}\n"
-        f"</table>\n"
-        f"\n"
-    )
-
+def _html_palette(theme: str) -> tuple[str, str, str, str, str]:
+    """Page, selection and color-scheme values of the HTML report theme."""
     # Light: plain white page with near-black ink (like a printed log).
-    if CFG.report_theme == "light":
+    if theme == "light":
         page_bg, page_fg = "#ffffff", "#1a1a1a"
         sel_bg, sel_fg = "#cfe0f5", "#1a1a1a"
         color_scheme = "light"
@@ -733,7 +675,119 @@ table.summary td.summary-value {{
     color: #000000;
     padding: 0;
   }}
-}}
+}}"""
+
+
+def _render_html(*, album_name: str, intro_lines: list, folder_display: list, source_lines: list,
+                 timestamp: str, conversion_str: str,
+                 track_entries: list, max_dur_len: int, max_kbps_len: int, max_idx_width: int,
+                 cdda: int, mpeg: int, unknown: int, errors: int,
+                 track_summary_lines: list, analyzer_lines: list,
+                 final_hash: str, canonical_b64: str) -> str:
+    """The HTML report, with the canonical text log embedded as Base64."""
+    pre_track_summary_header = "\n".join(track_summary_lines[:2])
+    pre_analyzer_footer = "\n".join(analyzer_lines)
+    pre_intro_text = "\n".join(intro_lines)
+
+    def meta_value_html(first_line, extra_lines):
+        parts = [html.escape(first_line)]
+        parts.extend(html.escape(x) for x in extra_lines)
+        return "<br>".join(parts)
+
+    folder_first = folder_display[0]
+    folder_extra = folder_display[1:]
+
+    source_first = source_lines[0]
+    source_extra = source_lines[1:]
+
+    meta_rows = [
+        ("Folder", meta_value_html(folder_first, folder_extra)),
+        ("Source", meta_value_html(source_first, source_extra)),
+        ("Generated", html.escape(timestamp)),
+    ]
+
+    meta_rows.append(("Conversion", html.escape(conversion_str)))
+    meta_rows.append(("Bitrate", html.escape(BITRATE_NOTE)))
+
+    meta_rows_html = "\n".join(
+        f"<tr><td class='meta-key'>{html.escape(k)}</td>"
+        f"<td class='meta-colon'>:</td>"
+        f"<td class='meta-value'>{v}</td></tr>"
+        for k, v in meta_rows
+    )
+
+    track_summary_rows = [
+        ("CDDA", str(cdda)),
+        ("MPEG", str(mpeg)),
+        ("UNKNOWN", str(unknown)),
+    ]
+    # ERROR row is shown in the HTML report only when there actually were errors.
+    if errors > 0:
+        track_summary_rows.append(("ERROR", str(errors)))
+
+    track_summary_rows_html = "\n".join(
+        f"<tr><td class='summary-key'>{html.escape(k)}</td>"
+        f"<td class='summary-colon'>:</td>"
+        f"<td class='summary-value'>{html.escape(v)}</td></tr>"
+        for k, v in track_summary_rows
+    )
+
+    pre_tracklist_header = "\n".join(TRACKLIST_HEADER)
+
+    track_rows_html = []
+    for e in track_entries:
+        idx = e["idx"]
+        title = e["title"]
+        label = e["label"]
+        conf = e["conf"]
+        dur = e["dur"].rjust(max_dur_len)
+        kbps_str = f"{str(e['kbps']).rjust(max_kbps_len)} kbps"
+
+        left = f"File {idx:0{max_idx_width}d}. {title}"
+
+        if label == "error":
+            right = f"error [{dur}]"
+        elif label == "UNKNOWN":
+            right = f"{label} [{dur}]"
+        else:
+            right = f"{conf:3d}% {label} [{dur}]"
+
+        track_rows_html.append((left, right, kbps_str, _track_report_messages(e)))
+
+    rows_html = "\n".join(
+        f"<tr>"
+        f"<td class='track-left'>{html.escape(l)}</td>"
+        f"<td class='track-dash'>-</td>"
+        f"<td class='track-right'>{html.escape(r)}</td>"
+        f"<td class='track-kbps'>{html.escape(k)}</td>"
+        f"</tr>"
+        + "".join(
+            _render_track_message_html(kind, message_text)
+            for kind, message_text in messages
+        )
+        for l, r, k, messages in track_rows_html
+    )
+
+    track_summary_block = (
+        f'<pre class="log-section-header">{html.escape(pre_track_summary_header)}</pre>\n'
+        f"\n"
+        f'<table class="summary">\n'
+        f"{track_summary_rows_html}\n"
+        f"</table>\n"
+        f"\n"
+    )
+
+    page_bg, page_fg, sel_bg, sel_fg, color_scheme = _html_palette(CFG.report_theme)
+
+    html_doc = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="{color_scheme}">
+<title>{html.escape(album_name)}</title>
+<style>
+{_html_style(sel_bg, sel_fg, page_bg, page_fg, color_scheme)}
 </style>
 </head>
 <body>
@@ -794,3 +848,97 @@ def _save_report(folder: Path, safe_album: str, log_body: str, final_hash: str, 
         print(f"Failed to write HTML log: {e}", file=sys.stderr)
         return False
     return True
+
+
+def write_final_log(
+    folder: Path,
+    results: list,
+    album_name: str,
+    spectro_dir: Path,
+    new_spectrograms_count: int = 0,
+    conversion_str: str = DEFAULT_CONVERSION_STR,
+    files: list | None = None,
+    *,
+    aucdtect_info,
+    probe_stream,
+    sanitize,
+):
+    # --no-files: skip the whole report (including its heavy format probing).
+    # --spectro-only: spectrograms are the only output, there is no report.
+    if CFG.no_files_mode or CFG.spectro_only_mode:
+        return
+
+    aucdtect_only = bool(CFG.aucdtect_only_mode)
+
+    # The report header has no Mode field. Mode is documented in ANALYZER for
+    # auCDtect-only runs, or inside Spectrograms when all tracks get PNG exports.
+    spectro_all = bool(CFG.spectrogram_for_all) and not aucdtect_only
+
+    timestamp = _report_timestamp()
+    aucdtect_version, _ = aucdtect_info()
+
+    # ------------------------------------------------------------------
+    # Header
+    # ------------------------------------------------------------------
+    detailed_src_list = _describe_sources(folder, results, files, probe_stream)
+
+    folder_name = folder.name
+    folder_display = split_folder_name(folder_name)
+
+    intro_lines = [
+        WRAPPER_TITLE,
+        SEP_LONG,
+        f"— / {album_name}",
+    ]
+
+    MAX_SOURCE_LINE_LEN = 110
+
+    source_lines = wrap_delimited(
+        detailed_src_list,
+        delimiter=" | ",
+        max_len=MAX_SOURCE_LINE_LEN
+    )
+
+    # ------------------------------------------------------------------
+    # Canonical text log
+    # ------------------------------------------------------------------
+    track_entries = _track_entries(results)
+    max_title_len, max_dur_len, max_kbps_len, max_idx_width = _column_widths(track_entries)
+
+    lines = _text_header_lines(
+        intro_lines, folder_display, source_lines, timestamp, conversion_str)
+    lines.extend(_text_track_lines(
+        track_entries, max_title_len, max_dur_len, max_kbps_len, max_idx_width))
+
+    cdda    = sum(1 for e in track_entries if e["label"] == "CDDA")
+    mpeg    = sum(1 for e in track_entries if e["label"] == "MPEG")
+    unknown = sum(1 for e in track_entries if e["label"] == "UNKNOWN")
+    errors  = sum(1 for e in track_entries if e["label"] == "error")
+
+    nyq_line = _nyquist_line(folder, files, probe_stream)
+    track_summary_lines, analyzer_lines = _summary_and_analyzer_lines(
+        cdda, mpeg, unknown, errors, aucdtect_version, aucdtect_only, spectro_all,
+        nyq_line, new_spectrograms_count)
+    lines.extend(track_summary_lines + [""] + analyzer_lines + [""])
+
+    log_body = "\n".join(lines) + "\n"
+    final_hash = sha256_text(log_body)
+
+    canonical_b64 = base64.b64encode(
+        log_body.encode("utf-8")
+    ).decode("ascii")
+
+    html_doc = _render_html(
+        album_name=album_name, intro_lines=intro_lines, folder_display=folder_display,
+        source_lines=source_lines, timestamp=timestamp, conversion_str=conversion_str,
+        track_entries=track_entries,
+        max_dur_len=max_dur_len, max_kbps_len=max_kbps_len, max_idx_width=max_idx_width,
+        cdda=cdda, mpeg=mpeg, unknown=unknown, errors=errors,
+        track_summary_lines=track_summary_lines, analyzer_lines=analyzer_lines,
+        final_hash=final_hash, canonical_b64=canonical_b64)
+
+    # --no-files: the report is simply never written.
+    if CFG.no_files_mode:
+        return
+
+    return _save_report(folder, sanitize(album_name), log_body, final_hash, html_doc)
