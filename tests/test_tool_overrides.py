@@ -9,6 +9,7 @@ FFprobe or Takc.exe is needed.
 import contextlib
 import io
 import importlib.util
+import os
 import pathlib
 import subprocess
 import sys
@@ -388,6 +389,57 @@ def check_batch_overrides(aw, failures, tmp: pathlib.Path) -> None:
             setattr(aw.CFG, name, value)
 
 
+def check_warm_overrides(aw, failures) -> None:
+    """The warm worker must call the mode functions assigned on AW at call time."""
+    calls = []
+
+    def fake(name):
+        def mode(args, **kwargs):
+            calls.append((name, list(args), kwargs))
+            return 7
+        return mode
+
+    def run(light, command):
+        read_fd, write_fd = os.pipe()
+        os.write(write_fd, ("AWWARM1 " + command + "\n").encode("utf-8"))
+        os.close(write_fd)
+        saved_argv, saved_in, saved_out = sys.argv, os.dup(0), os.dup(1)
+        sys.stdout.flush()
+        try:
+            with open(os.devnull, "wb") as null:
+                os.dup2(read_fd, 0)
+                os.dup2(null.fileno(), 1)      # hides the ready preamble
+                return aw.run_warm_worker(light)
+        finally:
+            os.dup2(saved_in, 0)
+            os.dup2(saved_out, 1)
+            for fd in (read_fd, saved_in, saved_out):
+                os.close(fd)
+            sys.argv = saved_argv
+
+    names = ("run_frequency_analysis", "run_encode_png", "run_spectro_preview")
+    real = {name: getattr(aw, name) for name in names}
+    try:
+        for name in names:
+            setattr(aw, name, fake(name))
+        for light, command, expected in (
+            (True, "--frequency-analysis a 4096", ("run_frequency_analysis", ["a", "4096"], {})),
+            (True, "--encode-png 1 2 b", ("run_encode_png", ["1", "2", "b"], {})),
+            (False, "--spectro-preview c", ("run_spectro_preview", ["c"], {"reduction": "max"})),
+            (False, "--spectro-preview-average c", ("run_spectro_preview", ["c"], {"reduction": "mean"})),
+        ):
+            calls.clear()
+            code = run(light, command)
+            ok = code == 7 and calls == [expected]
+            label = f"warm worker runs {command.split()[0]} through AW"
+            print(("PASS " if ok else "FAIL ") + label + ("" if ok else f" code={code} calls={calls!r}"))
+            if not ok:
+                failures.append(label)
+    finally:
+        for name, value in real.items():
+            setattr(aw, name, value)
+
+
 def main() -> int:
     aw = load_aw()
     aw.logger.disabled = True
@@ -458,6 +510,7 @@ def main() -> int:
         check_export_overrides(aw, failures, pathlib.Path(tmp_name))
     with tempfile.TemporaryDirectory() as tmp_name:
         check_batch_overrides(aw, failures, pathlib.Path(tmp_name))
+    check_warm_overrides(aw, failures)
 
     if failures:
         print(f"\n{len(failures)} check(s) failed: {', '.join(failures)}")
