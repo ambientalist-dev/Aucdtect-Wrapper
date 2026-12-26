@@ -147,6 +147,138 @@ class SpectrogramPreviewStore:
         if self._handle is not None:
             self._handle.flush()
 
+    def _read_frames(self, first_frame: int, last_frame: int) -> np.ndarray:
+        """Stored [frame, frequency] magnitudes of one contiguous span."""
+        byte_count = (last_frame - first_frame) * self._row_bytes
+        self._handle.seek(first_frame * self._row_bytes, os.SEEK_SET)
+        raw = bytearray(byte_count)
+        raw_view = memoryview(raw)
+        read_offset = 0
+        while read_offset < byte_count:
+            chunk = self._handle.read(byte_count - read_offset)
+            if not chunk:
+                raise OSError(errno.EIO, "short read while rendering full-resolution preview")
+            raw_view[read_offset:read_offset + len(chunk)] = chunk
+            read_offset += len(chunk)
+        return np.frombuffer(raw, dtype=np.float32).reshape(-1, self.n_bins)
+
+    def _reduce_frames(self, first_frame: int, last_frame: int, reduction: str,
+                       quiet_amin: float, max_read_frames: int) -> np.ndarray:
+        """Read one time interval in bounded pieces and reduce per frequency bin."""
+        reduced = None
+        for read_first in range(first_frame, last_frame, max_read_frames):
+            read_last = min(last_frame, read_first + max_read_frames)
+            source_frames = self._read_frames(read_first, read_last)
+            if reduction == "mean":
+                # Spek accumulates the FFT's log-power values and divides
+                # by the number of time windows; AW expresses the same
+                # level as 20*log10(magnitude) relative to its track peak.
+                frame_db = _amplitude_to_db(source_frames, ref=1.0, amin=quiet_amin, top_db=None)
+                part_reduced = np.sum(frame_db, axis=0, dtype=np.float64)
+            else:
+                part_reduced = np.max(source_frames, axis=0)
+            if reduced is None:
+                reduced = part_reduced
+            elif reduction == "mean":
+                reduced += part_reduced
+            else:
+                np.maximum(reduced, part_reduced, out=reduced)
+        if reduced is None:
+            return np.zeros(self.n_bins, dtype=np.float32)
+        if reduction == "mean":
+            reduced = (reduced / max(1, last_frame - first_frame)).astype(np.float32)
+        return reduced
+
+    def _column_interval(self, pixel_x: int, expected: int, output_columns: int):
+        """Stored frame range [first, last) shown by one output column."""
+        if expected > output_columns:
+            # Downsampling: mirror SpectrogramAccumulator.feed(). Frame i
+            # belongs to column floor(i*C/E), so column x owns the frame
+            # interval [ceil(x*E/C), ceil((x+1)*E/C)).
+            first = -((-pixel_x * expected) // output_columns)
+            last = -((-(pixel_x + 1) * expected) // output_columns)
+        else:
+            # Upsampling (short tracks): the accumulator keeps one source
+            # frame per column and imshow expands those columns. Sample the
+            # same source column that nearest-neighbour rendering selects.
+            first = (pixel_x * expected) // output_columns
+            last = ((pixel_x + 1) * expected) // output_columns
+        if last <= first:
+            last = first + 1
+        first = min(first, max(0, expected - 1))
+        last = min(max(first + 1, last), expected)
+        return min(first, self.frame_count), min(last, self.frame_count)
+
+    def _fill_view_batch(self, out_store, valid_output, chunk_start: int, intervals,
+                         reduction: str, quiet_amin: float, max_read_frames: int) -> None:
+        """Reduce the frame intervals of one batch of output columns into out_store."""
+        valid_intervals = [item for item in intervals if item[1] > item[0]]
+        if not valid_intervals:
+            out_store[chunk_start:chunk_start + len(intervals), :] = 0.0
+            return
+
+        read_first = min(item[0] for item in valid_intervals)
+        read_last = max(item[1] for item in valid_intervals)
+        read_frames = read_last - read_first
+
+        # Adjacent output intervals share one contiguous source span. If it
+        # fits the byte budget, read it once and reduce each output column.
+        # Otherwise process this batch one pixel at a time, with _reduce_frames()
+        # splitting even a single very long interval into <=16 MiB pieces.
+        if read_frames <= max_read_frames:
+            source_frames = self._read_frames(read_first, read_last)
+            for offset, (available_first, available_last) in enumerate(intervals):
+                pixel_x = chunk_start + offset
+                if available_last <= available_first:
+                    # Store zero magnitude here; the shared dB conversion below
+                    # turns it into the configured floor without special-casing
+                    # a column after normalization.
+                    out_store[pixel_x, :] = 0.0
+                    continue
+                source_block = source_frames[
+                    available_first - read_first:available_last - read_first, :
+                ]
+                if reduction == "mean":
+                    source_db = _amplitude_to_db(source_block, ref=1.0, amin=quiet_amin, top_db=None)
+                    out_store[pixel_x, :] = np.mean(source_db, axis=0, dtype=np.float32)
+                else:
+                    out_store[pixel_x, :] = np.max(source_block, axis=0)
+                valid_output[pixel_x] = True
+        else:
+            for offset, (available_first, available_last) in enumerate(intervals):
+                pixel_x = chunk_start + offset
+                if available_last <= available_first:
+                    # Store zero magnitude here; the shared dB conversion below
+                    # turns it into the configured floor without special-casing
+                    # a column after normalization.
+                    out_store[pixel_x, :] = 0.0
+                    continue
+                out_store[pixel_x, :] = self._reduce_frames(
+                    available_first, available_last, reduction, quiet_amin, max_read_frames)
+                valid_output[pixel_x] = True
+
+    def _view_to_db(self, out_store, valid_output, reduction: str, quiet_amin: float) -> np.ndarray:
+        """Convert the reduced columns to dB relative to the track peak."""
+        normalization_reference = self.max_magnitude
+        if normalization_reference <= 0.0:
+            out_store[:, :] = CLIP_DB_MIN
+        elif reduction == "mean":
+            # out_store already contains the mean of each frame's dB values.
+            # Subtract the track-wide peak reference only after temporal averaging.
+            reference_db = 20.0 * np.log10(max(quiet_amin, normalization_reference))
+            out_store -= reference_db
+            np.clip(out_store, CLIP_DB_MIN, 0.0, out=out_store)
+            out_store[~valid_output, :] = CLIP_DB_MIN
+        else:
+            out_store = _amplitude_to_db(
+                out_store.T, ref=normalization_reference, amin=quiet_amin, top_db=None
+            ).T
+            np.clip(out_store, CLIP_DB_MIN, 0.0, out=out_store)
+            # When duration probing overestimates the decoded length, output
+            # columns beyond frame_count must stay at the explicit display floor.
+            out_store[~valid_output, :] = CLIP_DB_MIN
+        return out_store
+
     def db_view(
         self,
         output_columns: int,
@@ -178,147 +310,18 @@ class SpectrogramPreviewStore:
         )
         batch_columns = max(1, min(self.VIEW_CHUNK_COLUMNS, max_columns_by_bytes))
 
-        def read_bin_reduce(first_frame: int, last_frame: int) -> np.ndarray:
-            """Read one time interval in bounded pieces and reduce per frequency bin."""
-            reduced = None
-            for read_first in range(first_frame, last_frame, max_read_frames):
-                read_last = min(last_frame, read_first + max_read_frames)
-                byte_count = (read_last - read_first) * self._row_bytes
-                self._handle.seek(read_first * self._row_bytes, os.SEEK_SET)
-                raw = bytearray(byte_count)
-                raw_view = memoryview(raw)
-                read_offset = 0
-                while read_offset < byte_count:
-                    chunk = self._handle.read(byte_count - read_offset)
-                    if not chunk:
-                        raise OSError(errno.EIO, "short read while rendering full-resolution preview")
-                    raw_view[read_offset:read_offset + len(chunk)] = chunk
-                    read_offset += len(chunk)
-                source_frames = np.frombuffer(raw, dtype=np.float32).reshape(-1, rows)
-                if reduction == "mean":
-                    # Spek accumulates the FFT's log-power values and divides
-                    # by the number of time windows; AW expresses the same
-                    # level as 20*log10(magnitude) relative to its track peak.
-                    frame_db = _amplitude_to_db(source_frames, ref=1.0, amin=quiet_amin, top_db=None)
-                    part_reduced = np.sum(frame_db, axis=0, dtype=np.float64)
-                else:
-                    part_reduced = np.max(source_frames, axis=0)
-                if reduced is None:
-                    reduced = part_reduced
-                elif reduction == "mean":
-                    reduced += part_reduced
-                else:
-                    np.maximum(reduced, part_reduced, out=reduced)
-            if reduced is None:
-                return np.zeros(rows, dtype=np.float32)
-            if reduction == "mean":
-                reduced = (reduced / max(1, last_frame - first_frame)).astype(np.float32)
-            return reduced
-
         chunk_start = 0
         while chunk_start < output_columns:
             chunk_end = min(output_columns, chunk_start + batch_columns)
-            intervals = []
-            valid_intervals = []
-            for pixel_x in range(chunk_start, chunk_end):
-                if expected > output_columns:
-                    # Downsampling: mirror SpectrogramAccumulator.feed(). Frame i
-                    # belongs to column floor(i*C/E), so column x owns the frame
-                    # interval [ceil(x*E/C), ceil((x+1)*E/C)).
-                    first = -((-pixel_x * expected) // output_columns)
-                    last = -((-(pixel_x + 1) * expected) // output_columns)
-                else:
-                    # Upsampling (short tracks): the accumulator keeps one source
-                    # frame per column and imshow expands those columns. Sample the
-                    # same source column that nearest-neighbour rendering selects.
-                    first = (pixel_x * expected) // output_columns
-                    last = ((pixel_x + 1) * expected) // output_columns
-                if last <= first:
-                    last = first + 1
-                first = min(first, max(0, expected - 1))
-                last = min(max(first + 1, last), expected)
-                available_first = min(first, self.frame_count)
-                available_last = min(last, self.frame_count)
-                intervals.append((available_first, available_last))
-                if available_last > available_first:
-                    valid_intervals.append((available_first, available_last))
-
-            if not valid_intervals:
-                out_store[chunk_start:chunk_end, :] = 0.0
-                chunk_start = chunk_end
-                continue
-
-            read_first = min(item[0] for item in valid_intervals)
-            read_last = max(item[1] for item in valid_intervals)
-            read_frames = read_last - read_first
-
-            # Adjacent output intervals share one contiguous source span. If it
-            # fits the byte budget, read it once and reduce each output column.
-            # Otherwise process this batch one pixel at a time, with read_bin_max
-            # splitting even a single very long interval into <=16 MiB pieces.
-            if read_frames <= max_read_frames:
-                byte_count = read_frames * self._row_bytes
-                self._handle.seek(read_first * self._row_bytes, os.SEEK_SET)
-                raw = bytearray(byte_count)
-                raw_view = memoryview(raw)
-                read_offset = 0
-                while read_offset < byte_count:
-                    chunk = self._handle.read(byte_count - read_offset)
-                    if not chunk:
-                        raise OSError(errno.EIO, "short read while rendering full-resolution preview")
-                    raw_view[read_offset:read_offset + len(chunk)] = chunk
-                    read_offset += len(chunk)
-                source_frames = np.frombuffer(raw, dtype=np.float32).reshape(-1, rows)
-                for offset, (available_first, available_last) in enumerate(intervals):
-                    pixel_x = chunk_start + offset
-                    if available_last <= available_first:
-                        # Store zero magnitude here; the shared dB conversion below
-                        # turns it into the configured floor without special-casing
-                        # a column after normalization.
-                        out_store[pixel_x, :] = 0.0
-                        continue
-                    source_block = source_frames[
-                        available_first - read_first:available_last - read_first, :
-                    ]
-                    if reduction == "mean":
-                        source_db = _amplitude_to_db(source_block, ref=1.0, amin=quiet_amin, top_db=None)
-                        out_store[pixel_x, :] = np.mean(source_db, axis=0, dtype=np.float32)
-                    else:
-                        out_store[pixel_x, :] = np.max(source_block, axis=0)
-                    valid_output[pixel_x] = True
-            else:
-                for offset, (available_first, available_last) in enumerate(intervals):
-                    pixel_x = chunk_start + offset
-                    if available_last <= available_first:
-                        # Store zero magnitude here; the shared dB conversion below
-                        # turns it into the configured floor without special-casing
-                        # a column after normalization.
-                        out_store[pixel_x, :] = 0.0
-                        continue
-                    out_store[pixel_x, :] = read_bin_reduce(available_first, available_last)
-                    valid_output[pixel_x] = True
-
+            intervals = [
+                self._column_interval(pixel_x, expected, output_columns)
+                for pixel_x in range(chunk_start, chunk_end)
+            ]
+            self._fill_view_batch(
+                out_store, valid_output, chunk_start, intervals, reduction, quiet_amin, max_read_frames)
             chunk_start = chunk_end
 
-        normalization_reference = self.max_magnitude
-        if normalization_reference <= 0.0:
-            out_store[:, :] = CLIP_DB_MIN
-        elif reduction == "mean":
-            # out_store already contains the mean of each frame's dB values.
-            # Subtract the track-wide peak reference only after temporal averaging.
-            reference_db = 20.0 * np.log10(max(quiet_amin, normalization_reference))
-            out_store -= reference_db
-            np.clip(out_store, CLIP_DB_MIN, 0.0, out=out_store)
-            out_store[~valid_output, :] = CLIP_DB_MIN
-        else:
-            out_store = _amplitude_to_db(
-                out_store.T, ref=normalization_reference, amin=quiet_amin, top_db=None
-            ).T
-            np.clip(out_store, CLIP_DB_MIN, 0.0, out=out_store)
-            # When duration probing overestimates the decoded length, output
-            # columns beyond frame_count must stay at the explicit display floor.
-            out_store[~valid_output, :] = CLIP_DB_MIN
-
+        out_store = self._view_to_db(out_store, valid_output, reduction, quiet_amin)
         return out_store.T, ()
 
     def close(self):

@@ -5,7 +5,7 @@ Tool paths and the missing-Takc notice arrive as arguments from AW.py.
 from __future__ import annotations
 
 from aw_config import (FFMPEG_STDERR_MAX_LINES, FFMPEG_STREAM_TIMEOUT_SECONDS, FFMPEG_TERMINATE_GRACE_SECONDS)
-from aw_decode import (_ffmpeg_decode_loglevel, _is_unsupported_tak_codec_error)
+from aw_decode import (_ffmpeg_decode_loglevel, _is_unsupported_tak_codec_error, _start_stderr_drain)
 import logging
 import subprocess
 import threading
@@ -81,6 +81,181 @@ def ffmpeg_stream_stereo_f32(src: Path, sr: int, chunk_frames: int,
         )
 
 
+def _stop_process(proc) -> None:
+    """Terminate a child process, killing it if it does not exit within the grace time."""
+    try:
+        proc.terminate()
+    except OSError:
+        pass
+    try:
+        proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def _start_takc_source(src: Path, takc_cmd: str, stderr_tail: deque):
+    """Start Takc.exe writing a WAV stream to stdout; return (process, stderr thread)."""
+    if src.suffix.lower() != ".tak" or not Path(takc_cmd).is_file():
+        raise RuntimeError(f"Takc.exe is unavailable for TAK input: {src}")
+    try:
+        takc_proc = subprocess.Popen(
+            [takc_cmd, "-d", str(src), "-"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=0,
+        )
+    except OSError as exc:
+        raise RuntimeError(f"could not start Takc.exe for {src}: {exc}") from exc
+    return takc_proc, _start_stderr_drain(takc_proc, stderr_tail, "takc-stderr")
+
+
+def _abort_takc_source(takc_proc, stderr_thread) -> None:
+    """Clean up Takc.exe when FFmpeg could not be started."""
+    if takc_proc is not None and takc_proc.poll() is None:
+        try:
+            takc_proc.terminate()
+            takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
+        except Exception:
+            try:
+                takc_proc.kill()
+                takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
+            except Exception:
+                logger.debug("Ignored error in _ffmpeg_stream_pcm_f32_impl", exc_info=True)
+    if stderr_thread is not None:
+        stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
+    try:
+        if takc_proc is not None and takc_proc.stderr is not None:
+            takc_proc.stderr.close()
+    except OSError:
+        pass
+
+
+def _close_pcm_process(proc, stream_failed: bool) -> None:
+    """Stop FFmpeg after the read loop, whether it ended normally or not."""
+    # On normal EOF, give FFmpeg a moment to exit so a clean finish is not
+    # mistaken for a still-running process and terminated (rc != 0).
+    if not stream_failed and proc.poll() is None:
+        try:
+            proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            pass
+    # If the consumer abandons the generator early, don't leave FFmpeg
+    # running or blocked on a full stdout pipe.
+    if proc.poll() is None:
+        _stop_process(proc)
+
+
+def _finish_takc_source(takc_proc, stderr_thread, ffmpeg_succeeded: bool):
+    """Stop Takc.exe after FFmpeg has finished; return its exit code."""
+    if ffmpeg_succeeded and takc_proc.poll() is None:
+        try:
+            takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            pass
+    if takc_proc.poll() is None:
+        _stop_process(takc_proc)
+    returncode = takc_proc.returncode
+    if stderr_thread is not None:
+        stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
+    try:
+        if takc_proc.stderr and (stderr_thread is None or not stderr_thread.is_alive()):
+            takc_proc.stderr.close()
+    except OSError:
+        pass
+    return returncode
+
+
+def _raise_stream_failure(src: Path, timed_out: bool, returncode, stderr_tail, takc_used: bool,
+                          takc_returncode, takc_stderr_tail) -> None:
+    """Raise RuntimeError if a fully read stream ended in a timeout or a failed process."""
+    if timed_out:
+        raise RuntimeError(
+            f"ffmpeg timed out after {FFMPEG_STREAM_TIMEOUT_SECONDS}s for {src}"
+            + (f": {' | '.join(stderr_tail)}" if stderr_tail else "")
+        )
+    if returncode != 0:
+        detail = " | ".join(stderr_tail)
+        if takc_used:
+            takc_detail = " | ".join(takc_stderr_tail)
+            if takc_detail:
+                detail = (detail + " | " if detail else "") + "Takc: " + takc_detail
+            if takc_returncode is not None:
+                detail = (detail + " | " if detail else "") + f"Takc exit code {takc_returncode}"
+        raise RuntimeError(
+            f"ffmpeg exited with code {returncode} for {src}"
+            + (f": {detail}" if detail else "")
+        )
+    if takc_used and takc_returncode != 0:
+        detail = " | ".join(takc_stderr_tail)
+        raise RuntimeError(
+            f"Takc.exe exited with code {takc_returncode} for {src}"
+            + (f": {detail}" if detail else "")
+        )
+
+
+def _pcm_ffmpeg_command(ffmpeg_cmd: str, loglevel: str, input_arg: str, output_channels: int, sr: int) -> list:
+    return [
+        ffmpeg_cmd,
+        "-nostdin", "-v", loglevel,
+        "-i", input_arg,
+        "-map", "0:a:0",
+        "-vn", "-sn", "-dn",
+        "-f", "f32le",
+        "-acodec", "pcm_f32le",
+        "-ac", str(output_channels),
+        "-ar", str(sr),
+        "-"
+    ]
+
+
+def _spawn_pcm_ffmpeg(cmd: list, takc_proc, takc_stderr_thread):
+    """Start FFmpeg, reading Takc.exe's stdout when there is one."""
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdin=(takc_proc.stdout if takc_proc is not None else subprocess.DEVNULL),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            # Unbuffered: stdout.read(n) returns as soon as any bytes arrive, so progress stays visible.
+            bufsize=0,
+        )
+        # The child FFmpeg owns the read end now; close the parent's duplicate
+        # so Takc receives a broken pipe promptly if FFmpeg exits early.
+        if takc_proc is not None and takc_proc.stdout is not None:
+            takc_proc.stdout.close()
+    except Exception:
+        _abort_takc_source(takc_proc, takc_stderr_thread)
+        raise
+    return proc
+
+
+def _close_pcm_pipes(proc, stderr_thread) -> None:
+    """Close FFmpeg's pipes once it has exited."""
+    try:
+        if proc.stdout:
+            proc.stdout.close()
+    except OSError:
+        pass
+    # Let the drain thread hit EOF on its own (the child is dead, so the
+    # pipe closes). Never close proc.stderr while that thread may still be
+    # blocked in readline() on it; only close once the thread has exited.
+    stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
+    if not stderr_thread.is_alive():
+        try:
+            if proc.stderr:
+                proc.stderr.close()
+        except OSError:
+            pass
+
+
 def _ffmpeg_stream_pcm_f32_impl(
     src: Path,
     sr: int,
@@ -104,79 +279,11 @@ def _ffmpeg_stream_pcm_f32_impl(
     takc_stderr_tail = deque(maxlen=FFMPEG_STDERR_MAX_LINES)
     takc_stderr_thread = None
     if use_takc:
-        if src.suffix.lower() != ".tak" or not Path(takc_cmd).is_file():
-            raise RuntimeError(f"Takc.exe is unavailable for TAK input: {src}")
-        try:
-            takc_proc = subprocess.Popen(
-                [takc_cmd, "-d", str(src), "-"],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                bufsize=0,
-            )
-        except OSError as exc:
-            raise RuntimeError(f"could not start Takc.exe for {src}: {exc}") from exc
+        takc_proc, takc_stderr_thread = _start_takc_source(src, takc_cmd, takc_stderr_tail)
 
-        def _drain_takc_stderr():
-            try:
-                for raw_line in iter(takc_proc.stderr.readline, b""):
-                    line = raw_line.decode("utf-8", errors="replace").rstrip()
-                    if line:
-                        takc_stderr_tail.append(line)
-            except (OSError, ValueError):
-                pass
-
-        takc_stderr_thread = threading.Thread(
-            target=_drain_takc_stderr, name="takc-stderr", daemon=True
-        )
-        takc_stderr_thread.start()
-
-
-    cmd = [
-        ffmpeg_cmd,
-        "-nostdin", "-v", _ffmpeg_decode_loglevel(src, use_takc=use_takc),
-        "-i", input_arg,
-        "-map", "0:a:0",
-        "-vn", "-sn", "-dn",
-        "-f", "f32le",
-        "-acodec", "pcm_f32le",
-        "-ac", str(output_channels),
-        "-ar", str(sr),
-        "-"
-    ]
-
-    try:
-        proc = subprocess.Popen(
-            cmd,
-            stdin=(takc_proc.stdout if takc_proc is not None else subprocess.DEVNULL),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            # Unbuffered: stdout.read(n) returns as soon as any bytes arrive, so progress stays visible.
-            bufsize=0,
-        )
-        # The child FFmpeg owns the read end now; close the parent's duplicate
-        # so Takc receives a broken pipe promptly if FFmpeg exits early.
-        if takc_proc is not None and takc_proc.stdout is not None:
-            takc_proc.stdout.close()
-    except Exception:
-        if takc_proc is not None and takc_proc.poll() is None:
-            try:
-                takc_proc.terminate()
-                takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            except Exception:
-                try:
-                    takc_proc.kill()
-                    takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-                except Exception:
-                    logger.debug("Ignored error in _ffmpeg_stream_pcm_f32_impl", exc_info=True)
-        if takc_stderr_thread is not None:
-            takc_stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-        try:
-            if takc_proc is not None and takc_proc.stderr is not None:
-                takc_proc.stderr.close()
-        except OSError:
-            pass
-        raise
+    cmd = _pcm_ffmpeg_command(
+        ffmpeg_cmd, _ffmpeg_decode_loglevel(src, use_takc=use_takc), input_arg, output_channels, sr)
+    proc = _spawn_pcm_ffmpeg(cmd, takc_proc, takc_stderr_thread)
     if proc_sink is not None:
         # Hand the live Popen to the caller (early-start worker) so that a cancel
         # can terminate FFmpeg even while this generator is blocked in readinto().
@@ -189,16 +296,6 @@ def _ffmpeg_stream_pcm_f32_impl(
     finished = threading.Event()
     timed_out = threading.Event()
 
-    def _drain_stderr():
-        # Always drain stderr, but retain only the last few lines in memory.
-        try:
-            for raw_line in iter(proc.stderr.readline, b""):
-                line = raw_line.decode("utf-8", errors="replace").rstrip()
-                if line:
-                    stderr_tail.append(line)
-        except (OSError, ValueError):
-            pass
-
     def _watchdog():
         timeout = FFMPEG_STREAM_TIMEOUT_SECONDS
         poll = max(0.05, min(1.0, timeout / 4.0))
@@ -208,29 +305,12 @@ def _ffmpeg_stream_pcm_f32_impl(
             if time.monotonic() - last_progress > timeout:
                 break
         timed_out.set()
-        try:
-            proc.terminate()
-        except OSError:
-            pass
-        try:
-            proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-        except subprocess.TimeoutExpired:
-            try:
-                proc.kill()
-            except OSError:
-                pass
-            try:
-                proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            except subprocess.TimeoutExpired:
-                pass
+        _stop_process(proc)
 
-    stderr_thread = threading.Thread(
-        target=_drain_stderr, name="ffmpeg-stderr", daemon=True
-    )
+    stderr_thread = _start_stderr_drain(proc, stderr_tail, "ffmpeg-stderr")
     watchdog_thread = threading.Thread(
         target=_watchdog, name="ffmpeg-watchdog", daemon=True
     )
-    stderr_thread.start()
     watchdog_thread.start()
 
     chunk_frames = max(1, int(chunk_frames))
@@ -268,106 +348,21 @@ def _ffmpeg_stream_pcm_f32_impl(
         stream_error = exc
         raise
     finally:
-        # On normal EOF, give FFmpeg a moment to exit so a clean finish is not
-        # mistaken for a still-running process and terminated (rc != 0).
-        if stream_error is None and proc.poll() is None:
-            try:
-                proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            except subprocess.TimeoutExpired:
-                pass
-        # If the consumer abandons the generator early, don't leave FFmpeg
-        # running or blocked on a full stdout pipe.
-        if proc.poll() is None:
-            try:
-                proc.terminate()
-            except OSError:
-                pass
-            try:
-                proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            except subprocess.TimeoutExpired:
-                try:
-                    proc.kill()
-                except OSError:
-                    pass
-                try:
-                    proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-                except subprocess.TimeoutExpired:
-                    pass
+        _close_pcm_process(proc, stream_error is not None)
 
         finished.set()
-        try:
-            if proc.stdout:
-                proc.stdout.close()
-        except OSError:
-            pass
-        # Let the drain thread hit EOF on its own (the child is dead, so the
-        # pipe closes). Never close proc.stderr while that thread may still be
-        # blocked in readline() on it; only close once the thread has exited.
-        stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-        if not stderr_thread.is_alive():
-            try:
-                if proc.stderr:
-                    proc.stderr.close()
-            except OSError:
-                pass
+        _close_pcm_pipes(proc, stderr_thread)
         watchdog_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
 
         takc_returncode = None
         if takc_proc is not None:
-            if stream_error is None and proc.returncode == 0 and takc_proc.poll() is None:
-                try:
-                    takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-                except subprocess.TimeoutExpired:
-                    pass
-            if takc_proc.poll() is None:
-                try:
-                    takc_proc.terminate()
-                except OSError:
-                    pass
-                try:
-                    takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-                except subprocess.TimeoutExpired:
-                    try:
-                        takc_proc.kill()
-                    except OSError:
-                        pass
-                    try:
-                        takc_proc.wait(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-                    except subprocess.TimeoutExpired:
-                        pass
-            takc_returncode = takc_proc.returncode
-            if takc_stderr_thread is not None:
-                takc_stderr_thread.join(timeout=FFMPEG_TERMINATE_GRACE_SECONDS)
-            try:
-                if takc_proc.stderr and (takc_stderr_thread is None or not takc_stderr_thread.is_alive()):
-                    takc_proc.stderr.close()
-            except OSError:
-                pass
+            takc_returncode = _finish_takc_source(
+                takc_proc, takc_stderr_thread, stream_error is None and proc.returncode == 0)
 
         if stream_error is None:
-            if timed_out.is_set():
-                raise RuntimeError(
-                    f"ffmpeg timed out after {FFMPEG_STREAM_TIMEOUT_SECONDS}s for {src}"
-                    + (f": {' | '.join(stderr_tail)}" if stderr_tail else "")
-                )
-            if proc.returncode != 0:
-                detail = " | ".join(stderr_tail)
-                if takc_proc is not None:
-                    takc_detail = " | ".join(takc_stderr_tail)
-                    if takc_detail:
-                        detail = (detail + " | " if detail else "") + "Takc: " + takc_detail
-                    if takc_returncode is not None:
-                        detail = (detail + " | " if detail else "") + f"Takc exit code {takc_returncode}"
-                raise RuntimeError(
-                    f"ffmpeg exited with code {proc.returncode} for {src}"
-                    + (f": {detail}" if detail else "")
-                )
-            if takc_proc is not None and takc_returncode != 0:
-                detail = " | ".join(takc_stderr_tail)
-                raise RuntimeError(
-                    f"Takc.exe exited with code {takc_returncode} for {src}"
-                    + (f": {detail}" if detail else "")
-                )
+            _raise_stream_failure(
+                src, timed_out.is_set(), proc.returncode, stderr_tail,
+                takc_proc is not None, takc_returncode, takc_stderr_tail)
 
 
 class EarlyPcmStream:

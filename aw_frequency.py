@@ -87,6 +87,130 @@ def _frequency_length_mismatch(estimated_frames: int, decoded_frames: int) -> bo
     return abs(int(decoded_frames) - int(estimated_frames)) > _frequency_length_tolerance(decoded_frames)
 
 
+class _SpectrumSum:
+    """Accumulated L/R power spectrum of Hann-windowed FFT frames."""
+
+    def __init__(self, fft_size: int):
+        self.fft_size = fft_size
+        # Periodic Hann (same as the spectrogram STFT), the right choice for spectral analysis.
+        self.window = (0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(fft_size) / fft_size)).astype(np.float32)
+        window_sum = float(np.sum(self.window, dtype=np.float64))
+        if not math.isfinite(window_sum) or window_sum <= 0.0:
+            raise RuntimeError("could not construct the Hann window")
+        self.amplitude_scale = 2.0 / window_sum
+        self.power_sum = np.zeros((2, fft_size // 2 + 1), dtype=np.float64)
+        self.processed_windows = 0
+        # Reusable C-contiguous channel-first workspace. The decoded PCM remains
+        # interleaved as (frames, 2); each selected frame is windowed directly into
+        # this buffer so rfft can transform two contiguous channel rows along axis 1.
+        self.windowed = np.empty((2, fft_size), dtype=np.float32, order="C")
+
+    def add(self, frame: np.ndarray, frame_window: np.ndarray = None,
+            frame_amplitude_scale: float = None) -> None:
+        active_window = self.window if frame_window is None else frame_window
+        active_scale = self.amplitude_scale if frame_amplitude_scale is None else frame_amplitude_scale
+        # frame is interleaved (frames, channels). Write its windowed transpose
+        # into reusable C-order (channels, frames) storage before the FFT.
+        np.multiply(frame.T, active_window[None, :], out=self.windowed)
+        spectrum = np.fft.rfft(self.windowed, axis=1)
+        magnitude = np.abs(spectrum).astype(np.float64) * active_scale
+        # A real-valued one-sided spectrum does not double DC or Nyquist.
+        magnitude[:, 0] *= 0.5
+        if self.fft_size % 2 == 0:
+            magnitude[:, -1] *= 0.5
+        self.power_sum[:, :] += magnitude * magnitude
+        self.processed_windows += 1
+
+
+class _PcmTail:
+    """Ring buffer holding the most recent fft_size stereo frames.
+
+    The final analysis window is deliberately added at EOF from this buffer, so
+    small tolerated FFprobe padding errors cannot leave real end-of-file samples
+    outside the analysis. A fixed-size ring keeps memory and per-block work
+    bounded independently of track length (np.concatenate on every 16k PCM block
+    becomes expensive for long recordings at FFT=65536).
+    """
+
+    def __init__(self, fft_size: int):
+        self.size = fft_size
+        self.buffer = np.empty((fft_size, 2), dtype=np.float32)
+        self.write_pos = 0
+        self.count = 0
+
+    def push(self, block: np.ndarray) -> None:
+        size = self.size
+        block_frames = int(block.shape[0])
+        if block_frames >= size:
+            self.buffer[:, :] = block[-size:]
+            self.write_pos = 0
+            self.count = size
+        elif block_frames > 0:
+            first_count = min(block_frames, size - self.write_pos)
+            self.buffer[self.write_pos:self.write_pos + first_count, :] = block[:first_count]
+            remaining = block_frames - first_count
+            if remaining:
+                self.buffer[:remaining, :] = block[first_count:]
+            self.write_pos = (self.write_pos + block_frames) % size
+            self.count = min(size, self.count + block_frames)
+
+    def ordered(self) -> np.ndarray:
+        """The last fft_size frames in time order; valid only once the ring is full."""
+        if self.write_pos == 0:
+            return self.buffer
+        return np.concatenate((self.buffer[self.write_pos:], self.buffer[:self.write_pos]), axis=0)
+
+
+def _frequency_pcm_blocks(src: Path, sr: int, source_channels: int, stream_mono, stream_stereo):
+    """Stereo PCM blocks of src, whatever its channel count."""
+    if source_channels == 1:
+        # Avoid FFmpeg's default -ac 2 mono upmix attenuation. A mono source
+        # is duplicated at unity gain so the displayed dBFS level remains
+        # referenced to the original decoded signal.
+        return (
+            np.column_stack((block, block))
+            for block in stream_mono(src, sr, FREQUENCY_ANALYSIS_BLOCK_FRAMES)
+        )
+    # Stereo is preserved; multichannel sources use FFmpeg's normal
+    # stereo downmix before left/right power analysis.
+    return stream_stereo(src, sr, FREQUENCY_ANALYSIS_BLOCK_FRAMES)
+
+
+def _add_final_window(spectrum: _SpectrumSum, tail: _PcmTail, last_processed_start: int,
+                      decoded_frames: int) -> None:
+    """After EOF, add the window that ends at the real end of the track."""
+    fft_size = spectrum.fft_size
+    if decoded_frames >= fft_size:
+        # Always include a window ending at the actual EOF. This corrects small
+        # tolerated codec delay/padding differences in a single decode pass.
+        if tail.count != fft_size:
+            raise RuntimeError("the final frequency-analysis window is incomplete")
+        # If the last already-processed planned window happens to coincide with
+        # the actual EOF (for example, a file exactly one FFT long while the
+        # probe estimate is a few padding samples longer), do not count it twice.
+        if decoded_frames - fft_size != last_processed_start:
+            spectrum.add(tail.ordered())
+    elif decoded_frames > 0:
+        # Short files still get one centered, zero-padded window. Before the
+        # ring buffer fills it has not wrapped, so valid samples occupy [0:n].
+        frame = np.zeros((fft_size, 2), dtype=np.float32)
+        available = tail.buffer[:tail.count]
+        if len(available) == 0:
+            raise RuntimeError("no decoded audio samples were available")
+        offset = max(0, (fft_size - len(available)) // 2)
+        short_window = (
+            (0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(len(available)) / len(available))).astype(np.float32)
+            if len(available) >= 4 else np.ones(len(available), dtype=np.float32)
+        )
+        frame[offset:offset + len(available)] = available
+        padded_window = np.zeros(fft_size, dtype=np.float32)
+        padded_window[offset:offset + len(available)] = short_window
+        short_window_sum = float(np.sum(short_window, dtype=np.float64))
+        if short_window_sum <= 0.0:
+            raise RuntimeError("could not normalize the short audio window")
+        spectrum.add(frame, padded_window, 2.0 / short_window_sum)
+
+
 def _frequency_analysis_pass(
     src: Path,
     sr: int,
@@ -109,68 +233,15 @@ def _frequency_analysis_pass(
     threshold-crossing block despite its docstring describing an EOF drain.
     """
 
-    bins = fft_size // 2 + 1
-    # Periodic Hann (same as the spectrogram STFT), the right choice for spectral analysis.
-    window = (0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(fft_size) / fft_size)).astype(np.float32)
-    window_sum = float(np.sum(window, dtype=np.float64))
-    if not math.isfinite(window_sum) or window_sum <= 0.0:
-        raise RuntimeError("could not construct the Hann window")
-    amplitude_scale = 2.0 / window_sum
-    power_sum = np.zeros((2, bins), dtype=np.float64)
-    processed_windows = 0
-    # Reusable C-contiguous channel-first workspace. The decoded PCM remains
-    # interleaved as (frames, 2); each selected frame is windowed directly into
-    # this buffer so rfft can transform two contiguous channel rows along axis 1.
-    windowed = np.empty((2, fft_size), dtype=np.float32, order="C")
-
+    spectrum = _SpectrumSum(fft_size)
     pending = np.empty((0, 2), dtype=np.float32)
     pending_start = 0
-    # Keep only the most recent FFT-sized tail. The final analysis window is
-    # deliberately added at EOF from this buffer, so small tolerated FFprobe
-    # padding errors cannot leave real end-of-file samples outside the analysis.
-    # Fixed-size ring buffer: copying the rolling tail with np.concatenate on
-    # every 16k PCM block becomes expensive for long recordings at FFT=65536.
-    # This keeps memory and per-block work bounded independently of track length.
-    tail_buffer = np.empty((fft_size, 2), dtype=np.float32)
-    tail_write_pos = 0
-    tail_count = 0
+    tail = _PcmTail(fft_size)
     decoded_frames = 0
     next_index = 0
     abandoned = False
 
-    def add_frame(
-        frame: np.ndarray,
-        frame_window: np.ndarray = None,
-        frame_amplitude_scale: float = None,
-    ):
-        nonlocal processed_windows
-        active_window = window if frame_window is None else frame_window
-        active_scale = amplitude_scale if frame_amplitude_scale is None else frame_amplitude_scale
-        # frame is interleaved (frames, channels). Write its windowed transpose
-        # into reusable C-order (channels, frames) storage before the FFT.
-        np.multiply(frame.T, active_window[None, :], out=windowed)
-        spectrum = np.fft.rfft(windowed, axis=1)
-        magnitude = np.abs(spectrum).astype(np.float64) * active_scale
-        # A real-valued one-sided spectrum does not double DC or Nyquist.
-        magnitude[:, 0] *= 0.5
-        if fft_size % 2 == 0:
-            magnitude[:, -1] *= 0.5
-        power_sum[:, :] += magnitude * magnitude
-        processed_windows += 1
-
-    if source_channels == 1:
-        # Avoid FFmpeg's default -ac 2 mono upmix attenuation. A mono source
-        # is duplicated at unity gain so the displayed dBFS level remains
-        # referenced to the original decoded signal.
-        pcm_blocks = (
-            np.column_stack((block, block))
-            for block in stream_mono(src, sr, FREQUENCY_ANALYSIS_BLOCK_FRAMES)
-        )
-    else:
-        # Stereo is preserved; multichannel sources use FFmpeg's normal
-        # stereo downmix before left/right power analysis.
-        pcm_blocks = stream_stereo(src, sr, FREQUENCY_ANALYSIS_BLOCK_FRAMES)
-
+    pcm_blocks = _frequency_pcm_blocks(src, sr, source_channels, stream_mono, stream_stereo)
     block_iter = iter(pcm_blocks)
     exhausted = False
     try:
@@ -188,19 +259,7 @@ def _frequency_analysis_pass(
                 # caller can re-plan from the true decoded length.
                 decoded_frames += int(block.shape[0])
                 continue
-            block_frames = int(block.shape[0])
-            if block_frames >= fft_size:
-                tail_buffer[:, :] = block[-fft_size:]
-                tail_write_pos = 0
-                tail_count = fft_size
-            elif block_frames > 0:
-                first_count = min(block_frames, fft_size - tail_write_pos)
-                tail_buffer[tail_write_pos:tail_write_pos + first_count, :] = block[:first_count]
-                remaining = block_frames - first_count
-                if remaining:
-                    tail_buffer[:remaining, :] = block[first_count:]
-                tail_write_pos = (tail_write_pos + block_frames) % fft_size
-                tail_count = min(fft_size, tail_count + block_frames)
+            tail.push(block)
             if pending.size == 0:
                 pending = block
                 pending_start = decoded_frames
@@ -224,7 +283,7 @@ def _frequency_analysis_pass(
                 offset = frame_start - pending_start
                 if offset < 0 or offset + fft_size > len(pending):
                     raise RuntimeError("frequency-analysis frame fell outside the decode buffer")
-                add_frame(pending[offset:offset + fft_size])
+                spectrum.add(pending[offset:offset + fft_size])
                 next_index += 1
 
             keep_from = int(starts[next_index]) if next_index < max(1, len(starts) - 1) else decoded_frames
@@ -248,46 +307,11 @@ def _frequency_analysis_pass(
             except Exception:
                 logger.debug("Ignored error in _frequency_analysis_pass", exc_info=True)
 
-    if abandoned:
-        return power_sum, processed_windows, decoded_frames, True
-
-    if decoded_frames >= fft_size:
-        # Always include a window ending at the actual EOF. This corrects small
-        # tolerated codec delay/padding differences in a single decode pass.
-        if tail_count != fft_size:
-            raise RuntimeError("the final frequency-analysis window is incomplete")
-        final_start = decoded_frames - fft_size
-        # If the last already-processed planned window happens to coincide with
-        # the actual EOF (for example, a file exactly one FFT long while the
-        # probe estimate is a few padding samples longer), do not count it twice.
+    if not abandoned:
         last_processed_start = int(starts[next_index - 1]) if next_index > 0 else -1
-        if final_start != last_processed_start:
-            if tail_write_pos == 0:
-                final_tail = tail_buffer
-            else:
-                final_tail = np.concatenate((tail_buffer[tail_write_pos:], tail_buffer[:tail_write_pos]), axis=0)
-            add_frame(final_tail)
-    elif decoded_frames > 0:
-        # Short files still get one centered, zero-padded window. Before the
-        # ring buffer fills it has not wrapped, so valid samples occupy [0:n].
-        frame = np.zeros((fft_size, 2), dtype=np.float32)
-        available = tail_buffer[:tail_count]
-        if len(available) == 0:
-            raise RuntimeError("no decoded audio samples were available")
-        offset = max(0, (fft_size - len(available)) // 2)
-        short_window = (
-            (0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(len(available)) / len(available))).astype(np.float32)
-            if len(available) >= 4 else np.ones(len(available), dtype=np.float32)
-        )
-        frame[offset:offset + len(available)] = available
-        padded_window = np.zeros(fft_size, dtype=np.float32)
-        padded_window[offset:offset + len(available)] = short_window
-        short_window_sum = float(np.sum(short_window, dtype=np.float64))
-        if short_window_sum <= 0.0:
-            raise RuntimeError("could not normalize the short audio window")
-        add_frame(frame, padded_window, 2.0 / short_window_sum)
+        _add_final_window(spectrum, tail, last_processed_start, decoded_frames)
 
-    return power_sum, processed_windows, decoded_frames, False
+    return spectrum.power_sum, spectrum.processed_windows, decoded_frames, abandoned
 
 
 def calculate_frequency_spectrum(src: Path, fft_size: int, *, probe_audio_info, stream_mono, stream_stereo):

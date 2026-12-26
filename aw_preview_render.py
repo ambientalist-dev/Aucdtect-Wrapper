@@ -153,6 +153,168 @@ def _trim_isolated_ends(indices: np.ndarray) -> np.ndarray:
     return idx
 
 
+def _preview_search_region(fig, ax, crop: Bbox):
+    """Pixel box that limits the sentinel search, as (x0, x1, y0, y1)."""
+    dpi = fig.dpi
+    # The known axes bbox only limits the search. The actual replaceable rect is
+    # discovered from rendered sentinel colours, excluding the overlaid spines.
+    crop_left_px = crop.x0 * dpi
+    crop_top_px = crop.y1 * dpi
+    search_x0 = max(0, int(math.floor(ax.bbox.x0 - crop_left_px)) - 2)
+    search_x1 = min(
+        int(round((crop.x1 - crop.x0) * dpi)),
+        int(math.ceil(ax.bbox.x1 - crop_left_px)) + 2,
+    )
+    search_y0 = max(0, int(math.floor(crop_top_px - ax.bbox.y1)) - 2)
+    search_y1 = min(
+        int(round((crop.y1 - crop.y0) * dpi)),
+        int(math.ceil(crop_top_px - ax.bbox.y0)) + 2,
+    )
+    return search_x0, search_x1, search_y0, search_y1
+
+
+def _preview_locate_plot(valid, region):
+    """Bounding box of the valid sentinel pixels inside the search region."""
+    search_x0, search_x1, search_y0, search_y1 = region
+    region_valid = valid[search_y0:search_y1, search_x0:search_x1]
+    ys, xs = np.where(region_valid)
+    if len(xs) == 0:
+        raise RuntimeError("could not locate the rendered plot area from sentinel pixels")
+    rx0, ry0 = int(xs.min()), int(ys.min())
+    rx1, ry1 = int(xs.max()) + 1, int(ys.max()) + 1
+    plot_rect = {
+        "x": search_x0 + rx0,
+        "y": search_y0 + ry0,
+        "width": rx1 - rx0,
+        "height": ry1 - ry0,
+    }
+    return plot_rect, rx0, ry0, rx1, ry1
+
+
+def _preview_single_pass_mapping(fig, ax, img, crop: Bbox, region, source_rows: int, source_columns: int):
+    """One combined row/column sentinel render; raises RuntimeError if it cannot be decoded."""
+    search_x0, search_x1, search_y0, search_y1 = region
+    dpi = fig.dpi
+    crop_left_px = crop.x0 * dpi
+    crop_top_px = crop.y1 * dpi
+    pair_count = int(source_rows) * int(source_columns)
+    # Encode (row * source_columns + column + 1) into RGB. Zero remains
+    # reserved for the black background/spines outside the image. Alpha
+    # stays fully opaque, so Agg does not blend or alter the marker bytes.
+    row_ids = np.arange(source_rows, dtype=np.uint32)[:, None]
+    col_ids = np.arange(source_columns, dtype=np.uint32)[None, :]
+    packed = row_ids * np.uint32(source_columns) + col_ids + np.uint32(1)
+    sentinel_rgba = np.empty((source_rows, source_columns, 4), dtype=np.uint8)
+    sentinel_rgba[:, :, 0] = packed & 0xFF
+    sentinel_rgba[:, :, 1] = (packed >> 8) & 0xFF
+    sentinel_rgba[:, :, 2] = (packed >> 16) & 0xFF
+    sentinel_rgba[:, :, 3] = 255
+
+    img.set_data(sentinel_rgba)
+    raw = _preview_raw_rgba(fig, crop)
+    decoded, valid = _preview_decode_sentinel(raw, pair_count)
+
+    # Find each edge along the middle of the opposite axis. This avoids
+    # treating antialiased spine pixels as marker codes while keeping
+    # the exact integer bounds of the rendered image interior.
+    sample_x = int(round((ax.bbox.x0 + ax.bbox.x1) * 0.5 - crop_left_px))
+    sample_y = int(round(crop_top_px - (ax.bbox.y0 + ax.bbox.y1) * 0.5))
+    if not (search_x0 <= sample_x < search_x1 and search_y0 <= sample_y < search_y1):
+        raise RuntimeError("plot center is outside the sentinel search region")
+    valid_y = np.flatnonzero(valid[search_y0:search_y1, sample_x])
+    valid_x = np.flatnonzero(valid[sample_y, search_x0:search_x1])
+    if valid_y.size == 0 or valid_x.size == 0:
+        raise RuntimeError("could not locate the rendered plot area from sentinel center lines")
+    # A combined marker space of ~10^6 values lets an isolated dark antialiased
+    # fringe pixel (e.g. the tip of a tick on the centre line) pass as a marker.
+    # The image interior is contiguous, so drop isolated pixels at either end.
+    valid_y = _trim_isolated_ends(valid_y)
+    valid_x = _trim_isolated_ends(valid_x)
+    y0, y1 = search_y0 + int(valid_y[0]), search_y0 + int(valid_y[-1]) + 1
+    x0, x1 = search_x0 + int(valid_x[0]), search_x0 + int(valid_x[-1]) + 1
+    plot_rect = {
+        "x": x0,
+        "y": y0,
+        "width": x1 - x0,
+        "height": y1 - y0,
+    }
+    region_decoded = decoded[y0:y1, x0:x1]
+    region_valid = valid[y0:y1, x0:x1]
+    # A thin antialiased axis/grid mark can cross a center scanline.
+    # Each row carries the same row ID across X, and each column carries
+    # the same column ID across Y, so the median of valid pixels recovers
+    # the exact ID without another render.
+    row_map = np.empty(y1 - y0, dtype=np.int32)
+    for py in range(y1 - y0):
+        values = region_decoded[py, region_valid[py]]
+        if values.size == 0:
+            raise RuntimeError("row/column sentinel was obscured across a plot row")
+        row_map[py] = int(np.median(values // source_columns))
+
+    col_map = np.empty(x1 - x0, dtype=np.int32)
+    for px in range(x1 - x0):
+        values = region_decoded[region_valid[:, px], px]
+        if values.size == 0:
+            raise RuntimeError("row/column sentinel was obscured across a plot column")
+        col_map[px] = int(np.median(values % source_columns))
+    if (np.any(row_map < 0) or np.any(row_map >= source_rows)
+            or np.any(col_map < 0) or np.any(col_map >= source_columns)):
+        raise RuntimeError("combined row/column sentinel decoded outside source bounds")
+    return plot_rect, row_map, col_map
+
+
+def _preview_two_pass_mapping(fig, img, crop: Bbox, region, source_rows: int, source_columns: int):
+    """Separate row and column sentinel renders."""
+    search_x0, _search_x1, search_y0, _search_y1 = region
+
+    def draw_sentinel(test_values, count):
+        sentinel_cmap, sentinel_norm = _preview_sentinel_cmap(count)
+        img.set_data(test_values)
+        img.set_cmap(sentinel_cmap)
+        img.set_norm(sentinel_norm)
+        raw = _preview_raw_rgba(fig, crop)
+        decoded, valid = _preview_decode_sentinel(raw, count)
+        plot_rect, rx0, ry0, rx1, ry1 = _preview_locate_plot(valid, region)
+        return decoded, plot_rect, rx0, ry0, rx1, ry1
+
+    row_test = np.broadcast_to(
+        np.arange(source_rows, dtype=np.int32)[:, None],
+        (source_rows, max(1, min(source_columns, 4))),
+    ).copy()
+    decoded_rows, plot_rect, rx0, ry0, rx1, ry1 = draw_sentinel(
+        row_test, source_rows
+    )
+    plot_w = rx1 - rx0
+    plot_h = ry1 - ry0
+    sample_x = search_x0 + rx0 + plot_w // 2
+    row_map = np.empty(plot_h, dtype=np.int32)
+    for py in range(plot_h):
+        value = int(decoded_rows[search_y0 + ry0 + py, sample_x])
+        if value < 0 or value >= source_rows:
+            raise RuntimeError("row sentinel was obscured inside the plot interior")
+        row_map[py] = value
+
+    col_test = np.broadcast_to(
+        np.arange(source_columns, dtype=np.int32)[None, :],
+        (source_rows, source_columns),
+    ).copy()
+    decoded_cols, rect2, cx0, cy0, cx1, cy1 = draw_sentinel(
+        col_test, source_columns
+    )
+    if rect2 != plot_rect:
+        raise RuntimeError(
+            f"empirical plot rect changed between sentinels: {plot_rect} vs {rect2}"
+        )
+    col_map = np.empty(plot_w, dtype=np.int32)
+    sample_y = search_y0 + ry0 + plot_h // 2
+    for px in range(plot_w):
+        value = int(decoded_cols[sample_y, search_x0 + rx0 + px])
+        if value < 0 or value >= source_columns:
+            raise RuntimeError("column sentinel was obscured inside the plot interior")
+        col_map[px] = value
+    return plot_rect, row_map, col_map
+
+
 def _preview_empirical_plot_mapping(
     fig,
     canvas,
@@ -174,163 +336,27 @@ def _preview_empirical_plot_mapping(
     original_data = np.asarray(img.get_array()).copy()
     original_cmap = img.get_cmap()
     original_norm = img.norm
-    dpi = fig.dpi
-
-    # The known axes bbox only limits the search. The actual replaceable rect is
-    # discovered from rendered sentinel colours, excluding the overlaid spines.
-    crop_left_px = crop.x0 * dpi
-    crop_top_px = crop.y1 * dpi
-    search_x0 = max(0, int(math.floor(ax.bbox.x0 - crop_left_px)) - 2)
-    search_x1 = min(
-        int(round((crop.x1 - crop.x0) * dpi)),
-        int(math.ceil(ax.bbox.x1 - crop_left_px)) + 2,
-    )
-    search_y0 = max(0, int(math.floor(crop_top_px - ax.bbox.y1)) - 2)
-    search_y1 = min(
-        int(round((crop.y1 - crop.y0) * dpi)),
-        int(math.ceil(crop_top_px - ax.bbox.y0)) + 2,
-    )
-
-    def locate_plot(decoded, valid):
-        region_valid = valid[search_y0:search_y1, search_x0:search_x1]
-        ys, xs = np.where(region_valid)
-        if len(xs) == 0:
-            raise RuntimeError("could not locate the rendered plot area from sentinel pixels")
-        rx0, ry0 = int(xs.min()), int(ys.min())
-        rx1, ry1 = int(xs.max()) + 1, int(ys.max()) + 1
-        plot_rect = {
-            "x": search_x0 + rx0,
-            "y": search_y0 + ry0,
-            "width": rx1 - rx0,
-            "height": ry1 - ry0,
-        }
-        return plot_rect, rx0, ry0, rx1, ry1
+    region = _preview_search_region(fig, ax, crop)
 
     try:
         # Sentinel passes inspect only the image axes. Hiding the colorbar avoids
         # rebuilding its ticks while the image temporarily contains marker data.
         cbar.ax.set_visible(False)
 
-        pair_count = int(source_rows) * int(source_columns)
-        combined_ok = False
-        if source_rows <= 2049 and pair_count < 0xFFFFFF:
+        mapping = None
+        if source_rows <= 2049 and int(source_rows) * int(source_columns) < 0xFFFFFF:
             try:
-                # Encode (row * source_columns + column + 1) into RGB. Zero remains
-                # reserved for the black background/spines outside the image. Alpha
-                # stays fully opaque, so Agg does not blend or alter the marker bytes.
-                row_ids = np.arange(source_rows, dtype=np.uint32)[:, None]
-                col_ids = np.arange(source_columns, dtype=np.uint32)[None, :]
-                packed = row_ids * np.uint32(source_columns) + col_ids + np.uint32(1)
-                sentinel_rgba = np.empty((source_rows, source_columns, 4), dtype=np.uint8)
-                sentinel_rgba[:, :, 0] = packed & 0xFF
-                sentinel_rgba[:, :, 1] = (packed >> 8) & 0xFF
-                sentinel_rgba[:, :, 2] = (packed >> 16) & 0xFF
-                sentinel_rgba[:, :, 3] = 255
-
-                img.set_data(sentinel_rgba)
-                raw = _preview_raw_rgba(fig, crop)
-                decoded, valid = _preview_decode_sentinel(raw, pair_count)
-
-                # Find each edge along the middle of the opposite axis. This avoids
-                # treating antialiased spine pixels as marker codes while keeping
-                # the exact integer bounds of the rendered image interior.
-                sample_x = int(round((ax.bbox.x0 + ax.bbox.x1) * 0.5 - crop_left_px))
-                sample_y = int(round(crop_top_px - (ax.bbox.y0 + ax.bbox.y1) * 0.5))
-                if not (search_x0 <= sample_x < search_x1 and search_y0 <= sample_y < search_y1):
-                    raise RuntimeError("plot center is outside the sentinel search region")
-                valid_y = np.flatnonzero(valid[search_y0:search_y1, sample_x])
-                valid_x = np.flatnonzero(valid[sample_y, search_x0:search_x1])
-                if valid_y.size == 0 or valid_x.size == 0:
-                    raise RuntimeError("could not locate the rendered plot area from sentinel center lines")
-                # A combined marker space of ~10^6 values lets an isolated dark antialiased
-                # fringe pixel (e.g. the tip of a tick on the centre line) pass as a marker.
-                # The image interior is contiguous, so drop isolated pixels at either end.
-                valid_y = _trim_isolated_ends(valid_y)
-                valid_x = _trim_isolated_ends(valid_x)
-                y0, y1 = search_y0 + int(valid_y[0]), search_y0 + int(valid_y[-1]) + 1
-                x0, x1 = search_x0 + int(valid_x[0]), search_x0 + int(valid_x[-1]) + 1
-                plot_rect = {
-                    "x": x0,
-                    "y": y0,
-                    "width": x1 - x0,
-                    "height": y1 - y0,
-                }
-                region_decoded = decoded[y0:y1, x0:x1]
-                region_valid = valid[y0:y1, x0:x1]
-                # A thin antialiased axis/grid mark can cross a center scanline.
-                # Each row carries the same row ID across X, and each column carries
-                # the same column ID across Y, so the median of valid pixels recovers
-                # the exact ID without another render.
-                row_map = np.empty(y1 - y0, dtype=np.int32)
-                for py in range(y1 - y0):
-                    values = region_decoded[py, region_valid[py]]
-                    if values.size == 0:
-                        raise RuntimeError("row/column sentinel was obscured across a plot row")
-                    row_map[py] = int(np.median(values // source_columns))
-
-                col_map = np.empty(x1 - x0, dtype=np.int32)
-                for px in range(x1 - x0):
-                    values = region_decoded[region_valid[:, px], px]
-                    if values.size == 0:
-                        raise RuntimeError("row/column sentinel was obscured across a plot column")
-                    col_map[px] = int(np.median(values % source_columns))
-                if (np.any(row_map < 0) or np.any(row_map >= source_rows)
-                        or np.any(col_map < 0) or np.any(col_map >= source_columns)):
-                    raise RuntimeError("combined row/column sentinel decoded outside source bounds")
-
-                combined_ok = True
+                mapping = _preview_single_pass_mapping(
+                    fig, ax, img, crop, region, source_rows, source_columns)
             except RuntimeError as exc:
                 # Never turn a faster-path failure into a failed preview: fall back to the
                 # two-pass sentinel method below.
                 logger.warning("single-pass sentinel mapping failed (%s); using two-pass mapping", exc)
-        if not combined_ok:
+        if mapping is None:
             # Two-pass method: used when the dimensions do not fit in the
             # 24-bit combined marker, or when the single pass failed.
-            def draw_sentinel(test_values, count):
-                sentinel_cmap, sentinel_norm = _preview_sentinel_cmap(count)
-                img.set_data(test_values)
-                img.set_cmap(sentinel_cmap)
-                img.set_norm(sentinel_norm)
-                raw = _preview_raw_rgba(fig, crop)
-                decoded, valid = _preview_decode_sentinel(raw, count)
-                plot_rect, rx0, ry0, rx1, ry1 = locate_plot(decoded, valid)
-                return decoded, plot_rect, rx0, ry0, rx1, ry1
-
-            row_test = np.broadcast_to(
-                np.arange(source_rows, dtype=np.int32)[:, None],
-                (source_rows, max(1, min(source_columns, 4))),
-            ).copy()
-            decoded_rows, plot_rect, rx0, ry0, rx1, ry1 = draw_sentinel(
-                row_test, source_rows
-            )
-            plot_w = rx1 - rx0
-            plot_h = ry1 - ry0
-            sample_x = search_x0 + rx0 + plot_w // 2
-            row_map = np.empty(plot_h, dtype=np.int32)
-            for py in range(plot_h):
-                value = int(decoded_rows[search_y0 + ry0 + py, sample_x])
-                if value < 0 or value >= source_rows:
-                    raise RuntimeError("row sentinel was obscured inside the plot interior")
-                row_map[py] = value
-
-            col_test = np.broadcast_to(
-                np.arange(source_columns, dtype=np.int32)[None, :],
-                (source_rows, source_columns),
-            ).copy()
-            decoded_cols, rect2, cx0, cy0, cx1, cy1 = draw_sentinel(
-                col_test, source_columns
-            )
-            if rect2 != plot_rect:
-                raise RuntimeError(
-                    f"empirical plot rect changed between sentinels: {plot_rect} vs {rect2}"
-                )
-            col_map = np.empty(plot_w, dtype=np.int32)
-            sample_y = search_y0 + ry0 + plot_h // 2
-            for px in range(plot_w):
-                value = int(decoded_cols[sample_y, search_x0 + rx0 + px])
-                if value < 0 or value >= source_columns:
-                    raise RuntimeError("column sentinel was obscured inside the plot interior")
-                col_map[px] = value
+            mapping = _preview_two_pass_mapping(fig, img, crop, region, source_rows, source_columns)
+        plot_rect, row_map, col_map = mapping
 
         if np.any(np.diff(row_map) > 0):
             raise RuntimeError("empirical row map is not top-to-bottom monotonic")
