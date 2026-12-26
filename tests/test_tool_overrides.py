@@ -233,6 +233,52 @@ def check_aucdtect_overrides(aw, failures, tmp: pathlib.Path) -> None:
             setattr(aw, name, value)
 
 
+def check_export_overrides(aw, failures, tmp: pathlib.Path) -> None:
+    """Functions and the gate assigned on AW must be the ones aw_export uses."""
+    def check(name, ok, detail=""):
+        print(("PASS " if ok else "FAIL ") + name + ("" if ok else f" {detail}"))
+        if not ok:
+            failures.append(name)
+
+    names = ("_probe_audio_info", "_ffmpeg_stream_mono_f32", "_SPECTRO_GATE", "_create_spectrogram_canvas",
+             "_configure_spectrogram_plot", "_spectrogram_crop_bbox", "_preview_raw_rgba")
+    saved = {n: getattr(aw, n) for n in names}
+    calls = []
+
+    class Gate:
+        def acquire(self, sr):
+            calls.append("acquire")
+            return "token"
+
+        def release(self, token):
+            calls.append(f"release {token}")
+
+    def record(name, result):
+        def fake(*_args, **_kwargs):
+            calls.append(name)
+            return result
+        return fake
+
+    try:
+        info = type("Info", (), {"sample_rate": 8000, "total_frames": 8000})()
+        aw._SPECTRO_GATE = Gate()
+        aw._probe_audio_info = record("probe", info)
+        aw._ffmpeg_stream_mono_f32 = record("stream", iter(()))
+        aw._create_spectrogram_canvas = record("canvas", (object(), None, None, None, 16))
+        aw._configure_spectrogram_plot = record("plot", (None, None))
+        aw._spectrogram_crop_bbox = record("crop", None)
+        aw._preview_raw_rgba = record("rgba", aw.np.zeros((2, 2, 4), dtype=aw.np.uint8))
+        png = tmp / "a.png"
+        ok = aw.export_sc_spectrogram(tmp / "a.wav", png)
+        check("PNG export uses the functions and the gate assigned on AW",
+              ok and png.is_file() and calls == ["probe", "acquire", "canvas", "stream", "plot",
+                                                 "crop", "rgba", "release token"],
+              f"ok={ok} calls={calls!r}")
+    finally:
+        for name, value in saved.items():
+            setattr(aw, name, value)
+
+
 def main() -> int:
     aw = load_aw()
     aw.logger.disabled = True
@@ -299,6 +345,8 @@ def main() -> int:
         check_probe_overrides(aw, failures, pathlib.Path(tmp_name))
     with tempfile.TemporaryDirectory() as tmp_name:
         check_aucdtect_overrides(aw, failures, pathlib.Path(tmp_name))
+    with tempfile.TemporaryDirectory() as tmp_name:
+        check_export_overrides(aw, failures, pathlib.Path(tmp_name))
 
     if failures:
         print(f"\n{len(failures)} check(s) failed: {', '.join(failures)}")

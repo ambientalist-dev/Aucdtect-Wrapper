@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Move the PNG spectrogram export and the CPU/RAM gate from `AW.py` into `aw_export.py`; behaviour is unchanged. `test_tool_overrides.py` also covers the values passed to the new module.
 - Move the auCDtect runner, stereo retry and version lookup from `AW.py` into `aw_aucdtect.py`; behaviour is unchanged. `test_tool_overrides.py` also covers the values passed to the new module.
 - Move audio probing (FFprobe and libsndfile queries, codec names, duration, album tags) from `AW.py` into `aw_probe.py` and split `_probe_audio_info` into steps; behaviour is unchanged. `test_tool_overrides.py` also covers the functions passed to the new module.
 - Move the console table, launcher protocol lines and logging setup from `AW.py` into `aw_console.py`; behaviour is unchanged. `test_tool_overrides.py` also checks that track events go through `AW.emit_protocol`.
