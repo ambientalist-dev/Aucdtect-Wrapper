@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Split the report writer in `aw_report.py` into smaller functions; the TXT and HTML output is unchanged.
+- Add `test_tool_overrides.py`: it fails when an FFmpeg, FFprobe or Takc path set on `AW` does not reach the launched command.
 - Verify the decoded PCM against a non-zero FLAC STREAMINFO MD5 before downgrading the known terminal FFmpeg sync diagnostic to INFO; enable this only for bit-exact 16-bit / 44.1 kHz / stereo WAV conversion. Keep all unsupported or unproven cases as WARNING.
 - Treat FFmpeg's missing-MIME diagnostic for a structurally valid FLAC PICTURE block as informational when the decoded audio frame count matches STREAMINFO. Keep it as a warning if other diagnostics are present or the frame count does not match.
 - Split FLAC checks, text layout and auCDtect output parsing into sibling Python modules; extend regression coverage and release-build syntax checks for the extracted modules.

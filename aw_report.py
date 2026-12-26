@@ -132,37 +132,17 @@ def _write_report_atomic(path: Path, text: str, newline=None) -> None:
         raise
 
 
-def write_final_log(
-    folder: Path,
-    results: list,
-    album_name: str,
-    spectro_dir: Path,
-    new_spectrograms_count: int = 0,
-    conversion_str: str = DEFAULT_CONVERSION_STR,
-    files: list | None = None,
-    *,
-    aucdtect_info,
-    probe_stream,
-    sanitize,
-):
-    # --no-files: skip the whole report (including its heavy format probing).
-    # --spectro-only: spectrograms are the only output, there is no report.
-    if CFG.no_files_mode or CFG.spectro_only_mode:
-        return
+WRAPPER_TITLE = "Aucdtect Wrapper 0.7.5 (CD-Quality Verifier)"
+SEP_LONG = "————————————————————————————————————————————————————————————————————————"
+SEP_SHORT = "——————————————————————————"
+FIELD_LABEL_WIDTH = 17
+# What the per-track kbps figure means (file size / duration, so tags and cover art count).
+BITRATE_NOTE = "file size / duration (incl. tags and cover art)"
+TRACKLIST_HEADER = ("TRACK LIST", SEP_SHORT)
 
-    aucdtect_only = bool(CFG.aucdtect_only_mode)
 
-    # The report header has no Mode field. Mode is documented in ANALYZER for
-    # auCDtect-only runs, or inside Spectrograms when all tracks get PNG exports.
-    spectro_all = bool(CFG.spectrogram_for_all) and not aucdtect_only
-
-    WRAPPER_TITLE = "Aucdtect Wrapper 0.7.5 (CD-Quality Verifier)"
-    SEP_LONG = "————————————————————————————————————————————————————————————————————————"
-    SEP_SHORT = "——————————————————————————"
-    FIELD_LABEL_WIDTH = 17
-    # What the per-track kbps figure means (file size / duration, so tags and cover art count).
-    BITRATE_NOTE = "file size / duration (incl. tags and cover art)"
-
+def _report_timestamp() -> str:
+    """Local date, time (12h or 24h as the OS shows it) and UTC offset."""
     now = datetime.datetime.now(datetime.timezone.utc).astimezone()
     tz_offset = now.strftime('%z')
     tz_str = f"UTC{tz_offset[:3]}:{tz_offset[3:]}"
@@ -254,69 +234,18 @@ def write_final_log(
             detailed_src_list = " | ".join(sort_source_types(detected))
     else:
         detailed_src_list = src_list
+    return detailed_src_list
 
-    # ------------------------------------------------------------------
-    # Header
-    # ------------------------------------------------------------------
-    folder_name = folder.name
-    folder_display = split_folder_name(folder_name)
 
-    intro_lines = [
-        WRAPPER_TITLE,
-        SEP_LONG,
-        f"— / {album_name}",
-    ]
-
-    FOLDER_PREFIX = f"{'Folder':<{FIELD_LABEL_WIDTH}}: "
-
-    header_lines = list(intro_lines) + [
-        "",
-        f"{FOLDER_PREFIX}{folder_display[0]}",
-    ]
-
-    for folder_line in folder_display[1:]:
-        header_lines.append(
-            f"{' ' * len(FOLDER_PREFIX)}{folder_line}"
-        )
-
-    SOURCE_PREFIX = f"{'Source':<{FIELD_LABEL_WIDTH}}: "
-    SOURCE_INDENT = " " * len(SOURCE_PREFIX)
-    MAX_SOURCE_LINE_LEN = 110
-
-    source_lines = wrap_delimited(
-        detailed_src_list,
-        delimiter=" | ",
-        max_len=MAX_SOURCE_LINE_LEN
+def _has_rtl(s: str) -> bool:
+    return any(
+        unicodedata.bidirectional(ch) in ("R", "AL", "AN")
+        for ch in s
     )
 
-    header_lines.append(f"{SOURCE_PREFIX}{source_lines[0]}")
 
-    for line in source_lines[1:]:
-        header_lines.append(f"{SOURCE_INDENT}{line}")
-
-    header_lines.append(
-        f"{'Generated':<{FIELD_LABEL_WIDTH}}: {timestamp}"
-    )
-
-    header_lines.append(
-        f"{'Conversion':<{FIELD_LABEL_WIDTH}}: {conversion_str}"
-    )
-    header_lines.append(
-        f"{'Bitrate':<{FIELD_LABEL_WIDTH}}: {BITRATE_NOTE}"
-    )
-
-    tracklist_header_lines = [
-        "TRACK LIST",
-        SEP_SHORT,
-    ]
-
-    header_lines.extend(
-        [""] + tracklist_header_lines + [""]
-    )
-
-    # ------------------------------------------------------------------
-    # Track list data
-    # ------------------------------------------------------------------
+def _track_entries(results: list) -> list:
+    """Normalise the analysis results into the rows both report formats print."""
     track_entries = []
     for r in results:
         idx = r.get("index", 0)
@@ -360,16 +289,51 @@ def write_final_log(
     # so the title column stays aligned with more than 99 tracks. No minimum title width:
     # the dash follows the longest actual title.
     max_idx_width = max(2, max((len(str(int(e["idx"] or 0))) for e in track_entries), default=2))
+    return max_title_len, max_dur_len, max_kbps_len, max_idx_width
 
-    lines = []
-    lines.extend(header_lines)
 
-    def _has_rtl(s: str) -> bool:
-        return any(
-            unicodedata.bidirectional(ch) in ("R", "AL", "AN")
-            for ch in s
+def _text_header_lines(intro_lines: list, folder_display: list, source_lines: list,
+                       timestamp: str, conversion_str: str) -> list:
+    """Everything above the track list in the canonical text log."""
+    FOLDER_PREFIX = f"{'Folder':<{FIELD_LABEL_WIDTH}}: "
+
+    header_lines = list(intro_lines) + [
+        "",
+        f"{FOLDER_PREFIX}{folder_display[0]}",
+    ]
+
+    for folder_line in folder_display[1:]:
+        header_lines.append(
+            f"{' ' * len(FOLDER_PREFIX)}{folder_line}"
         )
+    SOURCE_PREFIX = f"{'Source':<{FIELD_LABEL_WIDTH}}: "
+    SOURCE_INDENT = " " * len(SOURCE_PREFIX)
+    header_lines.append(f"{SOURCE_PREFIX}{source_lines[0]}")
 
+    for line in source_lines[1:]:
+        header_lines.append(f"{SOURCE_INDENT}{line}")
+
+    header_lines.append(
+        f"{'Generated':<{FIELD_LABEL_WIDTH}}: {timestamp}"
+    )
+
+    header_lines.append(
+        f"{'Conversion':<{FIELD_LABEL_WIDTH}}: {conversion_str}"
+    )
+    header_lines.append(
+        f"{'Bitrate':<{FIELD_LABEL_WIDTH}}: {BITRATE_NOTE}"
+    )
+
+    header_lines.extend(
+        ["", *TRACKLIST_HEADER, ""]
+    )
+    return header_lines
+
+
+def _text_track_lines(track_entries: list, max_title_len: int, max_dur_len: int,
+                      max_kbps_len: int, max_idx_width: int) -> list:
+    """Track rows of the text log, each followed by its warnings and notes."""
+    lines = []
     for e in track_entries:
         idx = e["idx"]
         label = e["label"]
@@ -456,53 +420,17 @@ def write_final_log(
             except Exception as e:
                 logger.debug("Nyquist scan: could not read sample rate for %s: %s", p, e)
 
-        nyq_label = "Nyquist"
-        nyq_parts = []
-
-        if pcm_sr_values:
-            min_pcm_nyq = min(pcm_sr_values) / 2.0
-            max_pcm_nyq = max(pcm_sr_values) / 2.0
-            src_word = "source" if len(pcm_sr_values) == 1 else "sources"
-            if min_pcm_nyq == max_pcm_nyq:
-                if dsd_bit_rates:
-                    pcm_part = f"{_fmt_frequency(max_pcm_nyq)} (PCM; from {src_word})"
-                else:
-                    pcm_part = f"{_fmt_frequency(max_pcm_nyq)} (from {src_word})"
-            else:
-                pcm_range = f"{_fmt_frequency(min_pcm_nyq)} – {_fmt_frequency(max_pcm_nyq)}"
-                if dsd_bit_rates:
-                    pcm_part = f"{pcm_range} (PCM Nyquist range)"
-                else:
-                    nyq_label = "Nyquist range"
-                    pcm_part = f"{pcm_range} (from sources)"
-            nyq_parts.append(pcm_part)
-
-        if dsd_bit_rates:
-            # Nyquist of the 1-bit stream, not a usable audio bandwidth
-            min_dsd_rate = min(dsd_bit_rates)
-            max_dsd_rate = max(dsd_bit_rates)
-            if min_dsd_rate == max_dsd_rate:
-                dsd_part = (
-                    f"{_fmt_frequency(max_dsd_rate / 2.0)} "
-                    f"(DSD bitstream Nyquist; bit rate {_fmt_frequency(max_dsd_rate)})"
-                )
-            else:
-                dsd_part = (
-                    f"{_fmt_frequency(min_dsd_rate / 2.0)} – {_fmt_frequency(max_dsd_rate / 2.0)} "
-                    f"(DSD bitstream Nyquist range; bit-rate range "
-                    f"{_fmt_frequency(min_dsd_rate)} – {_fmt_frequency(max_dsd_rate)})"
-                )
-            nyq_parts.append(dsd_part)
-
-        if nyq_parts:
-            nyq_line = f"    • {nyq_label}: " + " | ".join(nyq_parts)
-        else:
-            nyq_line = "    • Nyquist: unknown (no readable sources)"
+        return _nyquist_text(pcm_sr_values, dsd_bit_rates)
 
     except Exception as e:
         logger.debug("Nyquist source scan failed: %s", e)
-        nyq_line = "    • Nyquist: unknown (source scan failed)"
+        return "    • Nyquist: unknown (source scan failed)"
 
+
+def _summary_and_analyzer_lines(cdda: int, mpeg: int, unknown: int, errors: int,
+                                aucdtect_version: str, aucdtect_only: bool, spectro_all: bool,
+                                nyq_line: str, new_spectrograms_count: int) -> tuple[list, list]:
+    """The TRACK SUMMARY and ANALYZER blocks under the track list."""
     num_spec = int(new_spectrograms_count)
 
     if num_spec == 0:
@@ -668,16 +596,12 @@ def write_final_log(
         page_bg, page_fg = "#111111", "#e7e7e7"
         sel_bg, sel_fg = "#33485a", "#ffffff"
         color_scheme = "dark"
+    return page_bg, page_fg, sel_bg, sel_fg, color_scheme
 
-    html_doc = f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="{color_scheme}">
-<title>{html.escape(album_name)}</title>
-<style>
-html {{
+
+def _html_style(sel_bg: str, sel_fg: str, page_bg: str, page_fg: str, color_scheme: str) -> str:
+    """The style sheet of the HTML report."""
+    return f"""html {{
   color-scheme: {color_scheme};
 }}
 ::selection {{
@@ -848,11 +772,11 @@ table.summary td.summary-value {{
 </html>
 """
 
-    # --no-files: the report is simply never written.
-    if CFG.no_files_mode:
-        return
+    return html_doc
 
-    safe_album = sanitize(album_name)
+
+def _save_report(folder: Path, safe_album: str, log_body: str, final_hash: str, html_doc: str) -> bool:
+    """Write the TXT or HTML report atomically; False when it could not be written."""
     if CFG.log_format == "txt":
         # Plain-text canonical log. The hash line at the bottom is the same SHA-256 (over the
         # log body above it) that the HTML report prints.

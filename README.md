@@ -118,6 +118,7 @@ python tests/test_report_write_failure.py
 python tests/test_mapping_fallback.py
 python tests/test_folder_isolation.py
 python tests/test_takc_resolution.py
+python tests/test_tool_overrides.py
 python tests/test_preview_live_reference.py
 python tests/test_takc_progress.py
 python tests/test_license_notice_localization.py
