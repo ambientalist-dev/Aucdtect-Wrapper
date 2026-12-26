@@ -157,6 +157,524 @@ def _preview_drain_control_commands(control_queue):
     return latest_view, latest_average_mode
 
 
+class _PreviewRender:
+    """The base figure, its pixel maps and the palette of one preview."""
+
+    fig = canvas = ax = cax = img = cbar = crop = None
+    visual_columns = source_columns = raw_source_rows = 0
+    plot_rect = row_map = col_map = final_col_map = None
+    background_bgra = palette_bgra = None
+    background_width = background_height = 0
+
+    def release_figure(self) -> None:
+        """Drop the base figure; full-resolution zoom renders its own."""
+        try:
+            if self.fig is not None:
+                self.fig.clear()
+        except Exception:
+            logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
+        self.fig = self.canvas = self.ax = self.cax = self.img = self.cbar = self.crop = None
+
+
+class _PreviewSession:
+    """Everything the stages of one preview job share."""
+
+    def __init__(self, stream, audio_path: Path, reduction: str):
+        self.stream = stream
+        self.audio_path = audio_path
+        self.audio_info = None
+        self.total_columns = 0
+        self.render = _PreviewRender()
+        self.preview_store = None
+        self.accumulator = None
+        self.sequence = 0
+        self.control_queue = queue.Queue()
+        self.control_closed = threading.Event()
+        self.has_control_pipe = False
+        self.active_view_request = None
+        self.initial_reduction = "mean" if str(reduction).lower() in ("mean", "average") else "max"
+        self.reset_average()
+        self.zoom_unavailable_notified = False
+
+    def send(self, message_type: int, payload: bytes = b"") -> None:
+        _preview_send_message(self.stream, message_type, payload)
+
+    def send_parts(self, message_type: int, payload_parts) -> None:
+        _preview_send_message_parts(self.stream, message_type, payload_parts)
+
+    def set_average(self, enabled: bool) -> None:
+        self.average_mode_enabled = enabled
+        self.active_reduction = "mean" if enabled else "max"
+
+    def reset_average(self) -> None:
+        """Back to the reduction the accumulator was started with."""
+        self.average_mode_enabled = self.initial_reduction == "mean"
+        self.active_reduction = self.initial_reduction
+
+    def take_controls(self):
+        """Drain the queued commands; a new viewport request becomes the active one."""
+        view_request, average_request = _preview_drain_control_commands(self.control_queue)
+        if view_request is not None:
+            self.active_view_request = view_request
+        return view_request, average_request
+
+    def disable_zoom(self, reason: str) -> None:
+        """Drop the optional raw cache but keep the ordinary live preview running."""
+        if self.accumulator is not None:
+            self.accumulator.full_resolution_store = None
+        if self.preview_store is not None:
+            try:
+                self.preview_store.close()
+            except Exception:
+                logger.debug("Ignored error in disable_preview_zoom", exc_info=True)
+            self.preview_store = None
+        self.active_view_request = None
+        # Average mode and native zoom both depend on the same raw STFT cache.
+        # Without that cache, retain the accumulator's initial reduction; it
+        # cannot be changed retroactively from its already-rendered columns.
+        self.reset_average()
+        if not self.zoom_unavailable_notified:
+            detail = (reason or "temporary storage is unavailable").strip()
+            logger.warning(
+                "full-resolution preview zoom disabled for %s: %s",
+                self.audio_path,
+                detail,
+            )
+            self.send(12, detail.encode("utf-8", errors="replace")[:4096])
+            self.zoom_unavailable_notified = True
+
+    def disable_zoom_if_store_failed(self) -> None:
+        if self.preview_store is not None and not self.preview_store.available:
+            self.disable_zoom(self.preview_store.failure_reason)
+
+    def send_view(self) -> bool:
+        """Render and send the active viewport; False if zoom had to be disabled."""
+        view_id, view_scale = self.active_view_request
+        self.send(11, struct.pack("<If", int(view_id), float(view_scale)))
+        try:
+            view_prefix, view_pixels = _preview_render_full_resolution(
+                self.audio_path, self.audio_info, self.preview_store,
+                request_id=view_id, scale=view_scale,
+                expected_total_columns=max(1, self.total_columns),
+                reduction=self.active_reduction,
+            )
+        except (OSError, MemoryError) as exc:
+            self.disable_zoom(str(exc))
+            return False
+        self.send_parts(10, (view_prefix, view_pixels))
+        return True
+
+    def stored_db(self):
+        """The dB matrix of the active reduction, rebuilt from the raw STFT store."""
+        final_db, _db_owners = self.preview_store.db_view(
+            output_columns=self.render.source_columns,
+            expected_total_columns=max(1, self.total_columns),
+            reduction=self.active_reduction,
+        )
+        return final_db
+
+
+def _preview_start_control_reader(session: _PreviewSession) -> None:
+    # The launcher redirects stdin to a control pipe. Do not consume an
+    # interactive user's console input when preview is run manually.
+    try:
+        session.has_control_pipe = not os.isatty(0)
+    except OSError:
+        session.has_control_pipe = False
+    if session.has_control_pipe:
+        threading.Thread(
+            target=_preview_read_control_commands,
+            args=(session.control_queue, session.control_closed, 0),
+            name="spectrogram-preview-control",
+            daemon=True,
+        ).start()
+
+
+def _preview_start_packet_probe(audio_path: Path, audio_info, probe_packet_stats):
+    """(thread, result, start time) of the packet bitrate pass, or None if not needed.
+
+    The packet pass (FLAC, Vorbis and streams without bit_rate) reads every
+    audio packet of the file. Run it beside the canvas/sentinel renders.
+    It is optional metadata: neither a failure nor a timeout may stop the
+    preview or leave a nominal Vorbis header rate looking measured.
+    """
+    if audio_info.bitrate_basis == "pcm" or not (
+        audio_info.stream_bitrate_kbps is None
+        or audio_info.codec_name.lower() == "vorbis"
+    ):
+        return None
+    packet_result = {}
+    packet_duration = float(audio_info.duration_sec)
+    packet_started = time.monotonic()
+
+    def _measure_packet_bitrate():
+        try:
+            packet_result["stats"] = probe_packet_stats(
+                audio_path,
+                packet_duration,
+                timeout_sec=PACKET_PROBE_WAIT_SECONDS,
+            )
+        except Exception as exc:
+            packet_result["error"] = exc
+
+    packet_thread = threading.Thread(
+        target=_measure_packet_bitrate,
+        name="preview-packet-bitrate",
+        daemon=True,
+    )
+    packet_thread.start()
+    return packet_thread, packet_result, packet_started
+
+
+def _preview_finish_packet_probe(audio_path: Path, audio_info, probe):
+    """audio_info with the measured bitrate, or with the fallback if there is none."""
+    packet_thread, packet_result, packet_started = probe
+    packet_join_budget = max(
+        0.0,
+        PACKET_PROBE_DEADLINE_SECONDS - (time.monotonic() - packet_started),
+    )
+    packet_thread.join(packet_join_budget)
+    stats = None
+    fallback_detail = None
+    if packet_thread.is_alive():
+        # run_cmd(timeout=...) already killed FFprobe; this is a rare
+        # scheduling tail. Do not hold the preview any longer.
+        fallback_detail = (
+            "worker still running after %.0fs" % packet_join_budget
+        )
+    elif "error" in packet_result:
+        fallback_detail = "probe raised: %s" % packet_result["error"]
+    else:
+        stats = packet_result.get("stats")
+    rate = stats[1] if stats is not None else None
+    if rate is not None:
+        return dataclasses.replace(
+            audio_info,
+            stream_bitrate_kbps=rate,
+            bitrate_basis="packets",
+        )
+    # run_cmd() normally reports missing ffprobe / non-zero exit /
+    # timeout as (None, None), not as a Python exception. Log the
+    # fallback here as well, so every unavailable measurement is
+    # visible in AW_debug.log, regardless of how it failed.
+    if fallback_detail is None:
+        fallback_detail = "ffprobe returned no packet bitrate"
+    logger.warning(
+        "preview packet bitrate unavailable for %s (%s); "
+        "using fallback bitrate",
+        audio_path, fallback_detail,
+    )
+    if audio_info.codec_name.lower() == "vorbis":
+        audio_info = dataclasses.replace(
+            audio_info,
+            stream_bitrate_kbps=None,
+            bitrate_basis="file",
+        )
+    return audio_info
+
+
+def _preview_build_render(session: _PreviewSession) -> None:
+    """Draw the base figure and derive the pixel maps, background and palette."""
+    render = session.render
+    total_columns = session.total_columns
+    # One empirical map is sufficient: the preview and final image use
+    # the same full-resolution FFT rows.
+    (render.fig, render.canvas, render.ax, render.cax,
+     render.visual_columns) = _create_spectrogram_canvas()
+    visual_columns = render.visual_columns
+    render.source_columns = max(1, min(total_columns, visual_columns)) if total_columns <= visual_columns else visual_columns
+    initial_db = np.full((FFT_N // 2 + 1, render.source_columns), CLIP_DB_MIN, dtype=np.float32)
+    render.img, render.cbar = _configure_spectrogram_plot(
+        render.fig, render.canvas, render.ax, render.cax,
+        session.audio_path, session.audio_info, initial_db, CLIP_DB_MIN
+    )
+    render.crop = _spectrogram_crop_bbox(
+        render.fig, render.canvas, render.ax, render.cax, session.audio_path)
+    render.raw_source_rows = FFT_N // 2 + 1
+    render.plot_rect, render.row_map, render.col_map = _preview_empirical_plot_mapping(
+        render.fig, render.canvas, render.ax, render.img, render.cbar, render.crop,
+        render.raw_source_rows,
+        render.source_columns,
+    )
+    plot_rect = render.plot_rect
+    if plot_rect["width"] != len(render.col_map) or plot_rect["height"] != len(render.row_map):
+        raise RuntimeError("empirical plot map dimensions do not match the plot rectangle")
+
+    # Reuse the same figure for the background. _preview_empirical_plot_mapping
+    # restores the original data/cmap/norm; savefig performs the necessary draw.
+    background_rgba = _preview_raw_rgba(render.fig, render.crop)
+    bg_h, bg_w = background_rgba.shape[:2]
+    x0, y0 = plot_rect["x"], plot_rect["y"]
+    pw, ph = plot_rect["width"], plot_rect["height"]
+    if x0 < 0 or y0 < 0 or x0 + pw > bg_w or y0 + ph > bg_h:
+        raise RuntimeError(f"plot rect is outside background bitmap: {plot_rect}, background={bg_w}x{bg_h}")
+    background_rgba[y0:y0 + ph, x0:x0 + pw, :3] = 0
+    background_rgba[y0:y0 + ph, x0:x0 + pw, 3] = 255
+    render.background_bgra = np.ascontiguousarray(background_rgba[:, :, [2, 1, 0, 3]])
+    render.background_width, render.background_height = bg_w, bg_h
+
+    cmap, palette_rgba, render.palette_bgra = _preview_build_palette()
+    _preview_verify_lut_mapping(cmap, palette_rgba, CLIP_DB_MIN)
+
+
+def _preview_create_store(total_columns: int):
+    """(zoom cache, "") or (None, why there is no cache)."""
+    def _make_preview_store():
+        return SpectrogramPreviewStore(
+            expected_frames=max(1, total_columns),
+            n_bins=FFT_N // 2 + 1,
+        )
+
+    try:
+        return _make_preview_store(), ""
+    except (OSError, MemoryError) as exc:
+        # Caches left by killed runs can hold exactly the free space this
+        # store needs. Reclaim them here (not on the first-frame path) and
+        # retry once, so full-resolution zoom is not lost needlessly.
+        reclaimed = False
+        if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+            try:
+                cleanup_stale_preview_stores()
+                cleanup_stale_mpl_dirs()
+                reclaimed = True
+            except Exception:
+                logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
+        if reclaimed:
+            try:
+                return _make_preview_store(), ""
+            except (OSError, MemoryError) as exc2:
+                return None, str(exc2) or "temporary preview cache could not be created"
+        return None, str(exc) or "temporary preview cache could not be created"
+
+
+def _preview_header(session: _PreviewSession) -> dict:
+    audio_info = session.audio_info
+    render = session.render
+    return {
+        "protocol_version": PREVIEW_PROTOCOL_VERSION,
+        "file_name": session.audio_path.name,
+        "sample_rate": audio_info.sample_rate,
+        "duration_sec": audio_info.duration_sec,
+        "channels": audio_info.channels,
+        "format_ext": audio_info.format_ext,
+        "bit_depth": audio_info.bit_depth,
+        "codec_name": audio_info.codec_name,
+        "stream_bitrate_kbps": (float(audio_info.stream_bitrate_kbps)
+                                 if audio_info.stream_bitrate_kbps is not None else -1.0),
+        "file_bitrate_kbps": (float(audio_info.file_bitrate_kbps)
+                              if audio_info.file_bitrate_kbps is not None else -1.0),
+        "bitrate_basis": audio_info.bitrate_basis,
+        "db_floor": CLIP_DB_MIN,
+        "total_columns": session.total_columns,
+        "background_width": render.background_width,
+        "background_height": render.background_height,
+        "plot_rect": render.plot_rect,
+        "guide_rect": _preview_guide_rect(render.ax, render.crop),
+        "plot_mapping": "pixel",
+        "palette_format": "BGRA32",
+        "frame_format": "Indexed8",
+        "frame_edge_required": True,
+        "frame_edge_format": "BGRA32",
+        "frame_edge_thickness_px": 1,
+        "full_resolution_zoom": bool(session.preview_store is not None),
+        "full_resolution_max_scale": 4.0,
+        "full_resolution_format": "BGRA32",
+    }
+
+
+def _preview_send_opening(session: _PreviewSession) -> None:
+    """HEADER, palette and background."""
+    render = session.render
+    header = _preview_header(session)
+    session.send(1, json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    session.send(2, render.palette_bgra.tobytes())
+    session.send(3, struct.pack("<II", render.background_width, render.background_height)
+                 + render.background_bgra.tobytes())
+    render.background_bgra = render.palette_bgra = None
+
+
+def _preview_decode(session: _PreviewSession, audio_stream) -> None:
+    """Feed the decoded PCM to the accumulator, sending live frames and views."""
+    render = session.render
+    total_columns = session.total_columns
+    last_frame_time = 0.0
+    last_view_render_time = 0.0
+
+    # This protocol can render full-resolution VIEW requests during the decode loop,
+    # but the WPF launcher intentionally gates CanInteractWithZoom() until the
+    # initial analysis completes. Keep that gate: live frames below use
+    # PREVIEW_LIVE_REFERENCE_FLOOR, while preview_store.db_view() normalizes a
+    # full-resolution VIEW against the currently decoded maximum. If live zoom
+    # is ever enabled, pass the same live reference floor into that render path
+    # before relaxing the WPF gate, or the two views can differ in brightness.
+    if session.preview_store is not None:
+        estimated_store_bytes = max(1, total_columns) * (FFT_N // 2 + 1) * 4
+        live_view_refresh_interval = min(
+            12.0, max(0.75, estimated_store_bytes / (128 * 1024 * 1024))
+        )
+    else:
+        live_view_refresh_interval = 0.75
+    for y_chunk in audio_stream:
+        columns_processed = session.accumulator.feed(y_chunk)
+        session.disable_zoom_if_store_failed()
+
+        view_request, average_request = session.take_controls()
+        if average_request is not None:
+            session.set_average(average_request)
+        now = time.monotonic()
+        if (session.active_view_request is not None and session.preview_store is not None and
+                (view_request is not None or now - last_view_render_time >= live_view_refresh_interval)):
+            if session.send_view():
+                last_view_render_time = time.monotonic()
+        if now - last_frame_time >= PREVIEW_FRAME_INTERVAL_SECONDS:
+            x_filled, pixels = _preview_make_frame_pixels(
+                session.accumulator, render.row_map, render.col_map, CLIP_DB_MIN, final=False
+            )
+            if x_filled > 0:
+                if total_columns > 0:
+                    percent = min(98, int(columns_processed * 98 / total_columns))
+                else:
+                    percent = 98
+                frame_prefix = struct.pack("<IBBHI", session.sequence, percent, 0, 0, x_filled)
+                session.send(4, frame_prefix + pixels)
+                session.sequence += 1
+                last_frame_time = now
+
+
+def _preview_final_db(session: _PreviewSession):
+    if session.active_reduction == session.initial_reduction:
+        # The accumulator has been maintaining this reduction from the
+        # beginning. For Peak Hold this is the same final dB matrix used by
+        # ordinary export. Reading the raw preview store for the same mode
+        # can introduce tiny dtype and normalization differences.
+        return session.accumulator.snapshot_db()
+    if session.preview_store is not None and session.preview_store.available:
+        # Only a reduction changed during preview needs to be reconstructed
+        # from the raw STFT store (for example Peak Hold -> Average).
+        return session.stored_db()
+    # Without the raw cache, the alternate reduction cannot be rebuilt.
+    # Keep the UI state aligned with the accumulator's initial mode.
+    session.reset_average()
+    return session.accumulator.snapshot_db()
+
+
+def _preview_send_full_frame(session: _PreviewSession, message_type: int, pixels) -> None:
+    frame_prefix = struct.pack("<IBBHI", session.sequence, 100, 1, 0, session.render.plot_rect["width"])
+    session.send(message_type, frame_prefix + pixels)
+
+
+def _preview_send_final(session: _PreviewSession) -> None:
+    """The final frame, its edge and the DONE message."""
+    render = session.render
+    session.accumulator.finish()
+    session.disable_zoom_if_store_failed()
+
+    # Honour one last queued zoom request before the final frame.
+    _, average_request = session.take_controls()
+    if average_request is not None:
+        session.set_average(average_request)
+
+    final_db = _preview_final_db(session)
+    final_columns = max(1, final_db.shape[1])
+    if final_columns != render.source_columns:
+        plot_rect2, row_map2, col_map2 = _preview_empirical_plot_mapping(
+            render.fig, render.canvas, render.ax, render.img, render.cbar, render.crop,
+            render.raw_source_rows,
+            final_columns,
+        )
+        if plot_rect2 != render.plot_rect or not np.array_equal(row_map2, render.row_map):
+            raise RuntimeError("final empirical plot geometry differs from initial mapping")
+        render.final_col_map = col_map2
+    else:
+        render.final_col_map = render.col_map
+    x_filled, pixels = _preview_make_frame_pixels(
+        session.accumulator, render.row_map, render.final_col_map, CLIP_DB_MIN,
+        final=True, snapshot=final_db
+    )
+    pw, ph = render.plot_rect["width"], render.plot_rect["height"]
+    if x_filled != pw or len(pixels) != ph * pw:
+        raise RuntimeError(
+            f"final frame dimensions are invalid: x={x_filled}, bytes={len(pixels)}, expected={pw}x{ph}"
+        )
+    # Publish the complete spectrogram immediately. The antialiased 1-px
+    # plot rim requires a separate Matplotlib render; do not make the user
+    # wait for that cosmetic step before the final image columns appear.
+    _preview_send_full_frame(session, 4, pixels)
+    edge_payload = _preview_final_edge_payload(
+        render.fig, render.img, render.crop, final_db, render.plot_rect, session.sequence
+    )
+    session.send(7, edge_payload)
+    session.sequence += 1
+    session.send(5, b"")
+
+
+def _preview_start_stale_cleanup() -> None:
+    def _cleanup_stale_preview_dirs():
+        try:
+            cleanup_stale_preview_stores()
+            cleanup_stale_mpl_dirs()
+        except Exception:
+            logger.debug("Ignored error in _cleanup_stale_preview_dirs", exc_info=True)
+
+    threading.Thread(
+        target=_cleanup_stale_preview_dirs,
+        name="preview-cleanup",
+        daemon=True,
+    ).start()
+
+
+def _preview_send_mode_replacement(session: _PreviewSession) -> None:
+    """Redraw the finished image after an Average toggle."""
+    render = session.render
+    if session.preview_store is None or not session.preview_store.available:
+        # No raw cache: the accumulator is locked to its startup
+        # reduction. Do not report a mode that the pixels cannot show.
+        session.reset_average()
+        return
+    try:
+        if session.active_reduction == session.initial_reduction:
+            replacement_db = session.accumulator.snapshot_db()
+        else:
+            replacement_db = session.stored_db()
+        replacement_x, replacement_pixels = _preview_make_frame_pixels(
+            session.accumulator, render.row_map, render.final_col_map, CLIP_DB_MIN,
+            final=True, snapshot=replacement_db,
+        )
+        pw, ph = render.plot_rect["width"], render.plot_rect["height"]
+        if replacement_x != pw or len(replacement_pixels) != ph * pw:
+            raise RuntimeError("preview-mode replacement frame has invalid dimensions")
+        _preview_send_full_frame(session, 13, replacement_pixels)
+        session.sequence += 1
+    except (OSError, MemoryError) as exc:
+        session.disable_zoom(str(exc))
+
+
+def _preview_serve_requests(session: _PreviewSession) -> None:
+    """Answer VIEW and AVG commands until the control pipe closes."""
+    while not session.control_closed.is_set():
+        session.control_closed.wait(0.10)
+        _, average_request = session.take_controls()
+
+        if average_request is not None and average_request != session.average_mode_enabled:
+            session.set_average(average_request)
+            _preview_send_mode_replacement(session)
+
+        if (session.preview_store is not None and session.active_view_request is not None and
+                session.preview_store.frame_count > 0):
+            if session.send_view():
+                session.active_view_request = None
+
+
+def _preview_close(session: _PreviewSession, audio_stream) -> None:
+    for resource, method in ((audio_stream, "close"), (session.render.fig, "clear"),
+                             (session.preview_store, "close")):
+        if resource is not None:
+            try:
+                getattr(resource, method)()
+            except Exception:
+                logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
+
+
 def _run_spectro_preview(
     audio_path: Path,
     stream,
@@ -167,484 +685,61 @@ def _run_spectro_preview(
     open_pcm_stream,
 ) -> int:
     """Run one isolated AWSP v6 preview job and keep its raw STFT cache for zoom requests."""
-    def _send_message(message_type: int, payload: bytes = b"") -> None:
-        _preview_send_message(stream, message_type, payload)
-
-    def _send_message_parts(message_type: int, payload_parts) -> None:
-        _preview_send_message_parts(stream, message_type, payload_parts)
+    session = _PreviewSession(stream, audio_path, reduction)
     audio_stream = None
-    fig = None
-    control_queue = queue.Queue()
-    control_closed = threading.Event()
-    control_thread = None
-    preview_store = None
-    accumulator = None
-    active_view_request = None
-    last_view_render_time = 0.0
-    average_mode_enabled = str(reduction).lower() in ("mean", "average")
-    active_reduction = "mean" if average_mode_enabled else "max"
-    initial_reduction = active_reduction
-    zoom_unavailable_notified = False
-
-    def disable_preview_zoom(reason: str):
-        """Drop the optional raw cache but keep the ordinary live preview running."""
-        nonlocal preview_store, active_view_request, zoom_unavailable_notified
-        nonlocal average_mode_enabled, active_reduction
-        if accumulator is not None:
-            accumulator.full_resolution_store = None
-        if preview_store is not None:
-            try:
-                preview_store.close()
-            except Exception:
-                logger.debug("Ignored error in disable_preview_zoom", exc_info=True)
-            preview_store = None
-        active_view_request = None
-        # Average mode and native zoom both depend on the same raw STFT cache.
-        # Without that cache, retain the accumulator's initial reduction; it
-        # cannot be changed retroactively from its already-rendered columns.
-        average_mode_enabled = initial_reduction == "mean"
-        active_reduction = initial_reduction
-        if not zoom_unavailable_notified:
-            detail = (reason or "temporary storage is unavailable").strip()
-            logger.warning(
-                "full-resolution preview zoom disabled for %s: %s",
-                audio_path,
-                detail,
-            )
-            _send_message(
-                12, detail.encode("utf-8", errors="replace")[:4096],
-            )
-            zoom_unavailable_notified = True
-
     try:
-        # The launcher redirects stdin to a control pipe. Do not consume an
-        # interactive user's console input when preview is run manually.
-        try:
-            has_control_pipe = not os.isatty(0)
-        except OSError:
-            has_control_pipe = False
-        if has_control_pipe:
-            control_thread = threading.Thread(
-                target=_preview_read_control_commands,
-                args=(control_queue, control_closed, 0),
-                name="spectrogram-preview-control",
-                daemon=True,
-            )
-            control_thread.start()
-
+        _preview_start_control_reader(session)
         if not audio_path.is_file():
             raise FileNotFoundError(f"audio file not found: {audio_path}")
-        # The packet pass (FLAC, Vorbis and streams without bit_rate) reads every
-        # audio packet of the file. Run it beside the canvas/sentinel renders.
-        # It is optional metadata: neither a failure nor a timeout may stop the
-        # preview or leave a nominal Vorbis header rate looking measured.
-        audio_info = probe_audio_info(audio_path, measure_packet_bitrate=False)
-        packet_thread = None
-        packet_result = {}
-        if audio_info.bitrate_basis != "pcm" and (
-            audio_info.stream_bitrate_kbps is None
-            or audio_info.codec_name.lower() == "vorbis"
-        ):
-            packet_duration = float(audio_info.duration_sec)
-            packet_started = time.monotonic()
-
-            def _measure_packet_bitrate():
-                try:
-                    packet_result["stats"] = probe_packet_stats(
-                        audio_path,
-                        packet_duration,
-                        timeout_sec=PACKET_PROBE_WAIT_SECONDS,
-                    )
-                except Exception as exc:
-                    packet_result["error"] = exc
-
-            packet_thread = threading.Thread(
-                target=_measure_packet_bitrate,
-                name="preview-packet-bitrate",
-                daemon=True,
-            )
-            packet_thread.start()
-        sr = audio_info.sample_rate
-        total_frames = audio_info.total_frames
-        duration_sec = audio_info.duration_sec
-        total_columns = (total_frames - FFT_N) // HOP + 1
+        session.audio_info = probe_audio_info(audio_path, measure_packet_bitrate=False)
+        packet_probe = _preview_start_packet_probe(audio_path, session.audio_info, probe_packet_stats)
+        session.total_columns = (session.audio_info.total_frames - FFT_N) // HOP + 1
 
         # Start decoding now: FFmpeg runs while the figure, background and palette
         # below are built. audio_stream is assigned before start() so that any error
         # on the way to the decode loop still reaches the finally block, whose
         # close() terminates FFmpeg. AW_EARLY_FFMPEG=0 keeps the old start time
         # (the stream is then started by the first iteration of the loop).
-        audio_stream = open_pcm_stream(audio_path, sr, PREVIEW_CHUNK_SAMPLES)
+        audio_stream = open_pcm_stream(audio_path, session.audio_info.sample_rate, PREVIEW_CHUNK_SAMPLES)
         if (os.environ.get("AW_EARLY_FFMPEG") or "").strip() != "0":
             audio_stream.start()
-
-        # One empirical map is sufficient: the preview and final image use
-        # the same full-resolution FFT rows.
-        fig, canvas, ax, cax, visual_columns = _create_spectrogram_canvas()
-        source_columns = max(1, min(total_columns, visual_columns)) if total_columns <= visual_columns else visual_columns
-        initial_db = np.full((FFT_N // 2 + 1, source_columns), CLIP_DB_MIN, dtype=np.float32)
-        img, cbar = _configure_spectrogram_plot(
-            fig, canvas, ax, cax, audio_path, audio_info, initial_db, CLIP_DB_MIN
-        )
-        crop = _spectrogram_crop_bbox(fig, canvas, ax, cax, audio_path)
-        raw_source_rows = FFT_N // 2 + 1
-        plot_rect, row_map, col_map = _preview_empirical_plot_mapping(
-            fig, canvas, ax, img, cbar, crop,
-            raw_source_rows,
-            source_columns,
-        )
-        if plot_rect["width"] != len(col_map) or plot_rect["height"] != len(row_map):
-            raise RuntimeError("empirical plot map dimensions do not match the plot rectangle")
-
-        # Reuse the same figure for the background. _preview_empirical_plot_mapping
-        # restores the original data/cmap/norm; savefig performs the necessary draw.
-        background_rgba = _preview_raw_rgba(fig, crop)
-        bg_h, bg_w = background_rgba.shape[:2]
-        x0, y0 = plot_rect["x"], plot_rect["y"]
-        pw, ph = plot_rect["width"], plot_rect["height"]
-        if x0 < 0 or y0 < 0 or x0 + pw > bg_w or y0 + ph > bg_h:
-            raise RuntimeError(f"plot rect is outside background bitmap: {plot_rect}, background={bg_w}x{bg_h}")
-        background_rgba[y0:y0 + ph, x0:x0 + pw, :3] = 0
-        background_rgba[y0:y0 + ph, x0:x0 + pw, 3] = 255
-        background_bgra = np.ascontiguousarray(background_rgba[:, :, [2, 1, 0, 3]])
-
-        cmap, palette_rgba, palette_bgra = _preview_build_palette()
-        _preview_verify_lut_mapping(cmap, palette_rgba, CLIP_DB_MIN)
+        _preview_build_render(session)
 
         # Create the optional zoom cache before HEADER so the initial capability
         # flag is accurate.  The store performs a conservative free-space check,
         # then uses ordinary writes; a later ENOSPC is handled the same way.
         zoom_unavailable_reason = ""
-        if has_control_pipe:
-            def _make_preview_store():
-                return SpectrogramPreviewStore(
-                    expected_frames=max(1, total_columns),
-                    n_bins=FFT_N // 2 + 1,
-                )
-            try:
-                preview_store = _make_preview_store()
-            except (OSError, MemoryError) as exc:
-                # Caches left by killed runs can hold exactly the free space this
-                # store needs. Reclaim them here (not on the first-frame path) and
-                # retry once, so full-resolution zoom is not lost needlessly.
-                reclaimed = False
-                if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
-                    try:
-                        cleanup_stale_preview_stores()
-                        cleanup_stale_mpl_dirs()
-                        reclaimed = True
-                    except Exception:
-                        logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
-                if reclaimed:
-                    try:
-                        preview_store = _make_preview_store()
-                    except (OSError, MemoryError) as exc2:
-                        preview_store = None
-                        zoom_unavailable_reason = str(exc2) or "temporary preview cache could not be created"
-                else:
-                    preview_store = None
-                    zoom_unavailable_reason = str(exc) or "temporary preview cache could not be created"
-
-        if packet_thread is not None:
-            packet_join_budget = max(
-                0.0,
-                PACKET_PROBE_DEADLINE_SECONDS - (time.monotonic() - packet_started),
-            )
-            packet_thread.join(packet_join_budget)
-            stats = None
-            fallback_detail = None
-            if packet_thread.is_alive():
-                # run_cmd(timeout=...) already killed FFprobe; this is a rare
-                # scheduling tail. Do not hold the preview any longer.
-                fallback_detail = (
-                    "worker still running after %.0fs" % packet_join_budget
-                )
-            elif "error" in packet_result:
-                fallback_detail = "probe raised: %s" % packet_result["error"]
-            else:
-                stats = packet_result.get("stats")
-            rate = stats[1] if stats is not None else None
-            if rate is not None:
-                audio_info = dataclasses.replace(
-                    audio_info,
-                    stream_bitrate_kbps=rate,
-                    bitrate_basis="packets",
-                )
-            else:
-                # run_cmd() normally reports missing ffprobe / non-zero exit /
-                # timeout as (None, None), not as a Python exception. Log the
-                # fallback here as well, so every unavailable measurement is
-                # visible in AW_debug.log, regardless of how it failed.
-                if fallback_detail is None:
-                    fallback_detail = "ffprobe returned no packet bitrate"
-                logger.warning(
-                    "preview packet bitrate unavailable for %s (%s); "
-                    "using fallback bitrate",
-                    audio_path, fallback_detail,
-                )
-                if audio_info.codec_name.lower() == "vorbis":
-                    audio_info = dataclasses.replace(
-                        audio_info,
-                        stream_bitrate_kbps=None,
-                        bitrate_basis="file",
-                    )
-        header = {
-            "protocol_version": PREVIEW_PROTOCOL_VERSION,
-            "file_name": audio_path.name,
-            "sample_rate": sr,
-            "duration_sec": duration_sec,
-            "channels": audio_info.channels,
-            "format_ext": audio_info.format_ext,
-            "bit_depth": audio_info.bit_depth,
-            "codec_name": audio_info.codec_name,
-            "stream_bitrate_kbps": (float(audio_info.stream_bitrate_kbps)
-                                     if audio_info.stream_bitrate_kbps is not None else -1.0),
-            "file_bitrate_kbps": (float(audio_info.file_bitrate_kbps)
-                                  if audio_info.file_bitrate_kbps is not None else -1.0),
-            "bitrate_basis": audio_info.bitrate_basis,
-            "db_floor": CLIP_DB_MIN,
-            "total_columns": total_columns,
-            "background_width": bg_w,
-            "background_height": bg_h,
-            "plot_rect": plot_rect,
-            "guide_rect": _preview_guide_rect(ax, crop),
-            "plot_mapping": "pixel",
-            "palette_format": "BGRA32",
-            "frame_format": "Indexed8",
-            "frame_edge_required": True,
-            "frame_edge_format": "BGRA32",
-            "frame_edge_thickness_px": 1,
-            "full_resolution_zoom": bool(preview_store is not None),
-            "full_resolution_max_scale": 4.0,
-            "full_resolution_format": "BGRA32",
-        }
-        _send_message(1, json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-        _send_message(2, palette_bgra.tobytes())
-        background_payload = struct.pack("<II", bg_w, bg_h) + background_bgra.tobytes()
-        _send_message(3, background_payload)
-
-        if has_control_pipe and preview_store is None:
-            disable_preview_zoom(zoom_unavailable_reason)
+        if session.has_control_pipe:
+            session.preview_store, zoom_unavailable_reason = _preview_create_store(session.total_columns)
+        if packet_probe is not None:
+            session.audio_info = _preview_finish_packet_probe(audio_path, session.audio_info, packet_probe)
+        _preview_send_opening(session)
+        if session.has_control_pipe and session.preview_store is None:
+            session.disable_zoom(zoom_unavailable_reason)
 
         # No _SPECTRO_GATE: one isolated preview process, one track only.
         # Keep every raw FFT bin in the on-disk store for full-resolution zoom.
-        accumulator = SpectrogramAccumulator(
-            total_columns=total_columns,
-            visual_columns=visual_columns,
+        session.accumulator = SpectrogramAccumulator(
+            total_columns=session.total_columns,
+            visual_columns=session.render.visual_columns,
             db_floor=CLIP_DB_MIN,
-            full_resolution_store=preview_store,
+            full_resolution_store=session.preview_store,
             reduction=reduction,
         )
-        last_frame_time = 0.0
-        sequence = 0
-
-        # This protocol can render full-resolution VIEW requests during the decode loop,
-        # but the WPF launcher intentionally gates CanInteractWithZoom() until the
-        # initial analysis completes. Keep that gate: live frames below use
-        # PREVIEW_LIVE_REFERENCE_FLOOR, while preview_store.db_view() normalizes a
-        # full-resolution VIEW against the currently decoded maximum. If live zoom
-        # is ever enabled, pass the same live reference floor into that render path
-        # before relaxing the WPF gate, or the two views can differ in brightness.
-        if preview_store is not None:
-            estimated_store_bytes = max(1, total_columns) * (FFT_N // 2 + 1) * 4
-            live_view_refresh_interval = min(
-                12.0, max(0.75, estimated_store_bytes / (128 * 1024 * 1024))
-            )
-        else:
-            live_view_refresh_interval = 0.75
-        for y_chunk in audio_stream:
-            columns_processed = accumulator.feed(y_chunk)
-            if preview_store is not None and not preview_store.available:
-                disable_preview_zoom(preview_store.failure_reason)
-
-            view_request, average_request = _preview_drain_control_commands(control_queue)
-            if view_request is not None:
-                active_view_request = view_request
-            if average_request is not None:
-                average_mode_enabled = average_request
-                active_reduction = "mean" if average_mode_enabled else "max"
-            now = time.monotonic()
-            if (active_view_request is not None and preview_store is not None and
-                    (view_request is not None or now - last_view_render_time >= live_view_refresh_interval)):
-                view_id, view_scale = active_view_request
-                _send_message(11, struct.pack("<If", int(view_id), float(view_scale)))
-                try:
-                    view_prefix, view_pixels = _preview_render_full_resolution(
-                        audio_path, audio_info, preview_store,
-                        request_id=view_id, scale=view_scale,
-                        expected_total_columns=max(1, total_columns),
-                        reduction=active_reduction,
-                    )
-                except (OSError, MemoryError) as exc:
-                    disable_preview_zoom(str(exc))
-                else:
-                    _send_message_parts(10, (view_prefix, view_pixels))
-                    last_view_render_time = time.monotonic()
-            if now - last_frame_time >= PREVIEW_FRAME_INTERVAL_SECONDS:
-                x_filled, pixels = _preview_make_frame_pixels(
-                    accumulator, row_map, col_map, CLIP_DB_MIN, final=False
-                )
-                if x_filled > 0:
-                    if total_columns > 0:
-                        percent = min(98, int(columns_processed * 98 / total_columns))
-                    else:
-                        percent = 98
-                    frame_prefix = struct.pack("<IBBHI", sequence, percent, 0, 0, x_filled)
-                    _send_message(4, frame_prefix + pixels)
-                    sequence += 1
-                    last_frame_time = now
-
-        accumulator.finish()
-        if preview_store is not None and not preview_store.available:
-            disable_preview_zoom(preview_store.failure_reason)
-
-        # Honour one last queued zoom request before the final frame.
-        view_request, average_request = _preview_drain_control_commands(control_queue)
-        if view_request is not None:
-            active_view_request = view_request
-        if average_request is not None:
-            average_mode_enabled = average_request
-            active_reduction = "mean" if average_mode_enabled else "max"
-
-        if active_reduction == initial_reduction:
-            # The accumulator has been maintaining this reduction from the
-            # beginning. For Peak Hold this is the same final dB matrix used by
-            # ordinary export. Reading the raw preview store for the same mode
-            # can introduce tiny dtype and normalization differences.
-            final_db = accumulator.snapshot_db()
-        elif preview_store is not None and preview_store.available:
-            # Only a reduction changed during preview needs to be reconstructed
-            # from the raw STFT store (for example Peak Hold -> Average).
-            final_db, _db_owners = preview_store.db_view(
-                output_columns=source_columns,
-                expected_total_columns=max(1, total_columns),
-                reduction=active_reduction,
-            )
-        else:
-            # Without the raw cache, the alternate reduction cannot be rebuilt.
-            # Keep the UI state aligned with the accumulator's initial mode.
-            average_mode_enabled = initial_reduction == "mean"
-            active_reduction = initial_reduction
-            final_db = accumulator.snapshot_db()
-        final_columns = max(1, final_db.shape[1])
-        if final_columns != source_columns:
-            plot_rect2, row_map2, col_map2 = _preview_empirical_plot_mapping(
-                fig, canvas, ax, img, cbar, crop,
-                raw_source_rows,
-                final_columns,
-            )
-            if plot_rect2 != plot_rect or not np.array_equal(row_map2, row_map):
-                raise RuntimeError("final empirical plot geometry differs from initial mapping")
-            final_col_map = col_map2
-        else:
-            final_col_map = col_map
-        x_filled, pixels = _preview_make_frame_pixels(
-            accumulator, row_map, final_col_map, CLIP_DB_MIN,
-            final=True, snapshot=final_db
-        )
-        if x_filled != pw or len(pixels) != ph * pw:
-            raise RuntimeError(
-                f"final frame dimensions are invalid: x={x_filled}, bytes={len(pixels)}, expected={pw}x{ph}"
-            )
-        frame_prefix = struct.pack("<IBBHI", sequence, 100, 1, 0, pw)
-        # Publish the complete spectrogram immediately. The antialiased 1-px
-        # plot rim requires a separate Matplotlib render; do not make the user
-        # wait for that cosmetic step before the final image columns appear.
-        _send_message(4, frame_prefix + pixels)
-        edge_payload = _preview_final_edge_payload(
-            fig, img, crop, final_db, plot_rect, sequence
-        )
-        _send_message(7, edge_payload)
-        sequence += 1
-        _send_message(5, b"")
-        if has_control_pipe:
-            def _cleanup_stale_preview_dirs():
-                try:
-                    cleanup_stale_preview_stores()
-                    cleanup_stale_mpl_dirs()
-                except Exception:
-                    logger.debug("Ignored error in _cleanup_stale_preview_dirs", exc_info=True)
-
-            threading.Thread(
-                target=_cleanup_stale_preview_dirs,
-                name="preview-cleanup",
-                daemon=True,
-            ).start()
+        _preview_decode(session, audio_stream)
+        _preview_send_final(session)
+        if session.has_control_pipe:
+            _preview_start_stale_cleanup()
         # The interactive loop below only needs the accumulator, the raw STFT
-        # store and the pixel maps. Drop the render buffers and the base figure
-        # so an open preview window does not keep them alive for hours;
-        # full-resolution zoom renders its own figure.
-        try:
-            if fig is not None:
-                fig.clear()
-        except Exception:
-            logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
-        fig = canvas = ax = cax = img = cbar = crop = None
-        background_rgba = background_bgra = background_payload = None
-        initial_db = final_db = edge_payload = pixels = None
-        view_prefix = view_pixels = None
-        replacement_db = replacement_pixels = None
+        # store and the pixel maps. Drop the base figure so an open preview
+        # window does not keep it alive for hours.
+        session.render.release_figure()
 
         # Keep the process and disk-backed raw STFT history alive for interactive
         # zoom requests. Closing the WPF input pipe ends the loop and removes the
         # cache; the decoder itself has already exited.
-        if has_control_pipe:
-            while not control_closed.is_set():
-                control_closed.wait(0.10)
-                view_request, average_request = _preview_drain_control_commands(control_queue)
-                if view_request is not None:
-                    active_view_request = view_request
-
-                mode_changed = False
-                if average_request is not None and average_request != average_mode_enabled:
-                    average_mode_enabled = average_request
-                    active_reduction = "mean" if average_mode_enabled else "max"
-                    mode_changed = True
-
-                if mode_changed:
-                    if preview_store is not None and preview_store.available:
-                        try:
-                            if active_reduction == initial_reduction:
-                                replacement_db = accumulator.snapshot_db()
-                            else:
-                                replacement_db, _db_owners = preview_store.db_view(
-                                    output_columns=source_columns,
-                                    expected_total_columns=max(1, total_columns),
-                                    reduction=active_reduction,
-                                )
-                            replacement_x, replacement_pixels = _preview_make_frame_pixels(
-                                accumulator, row_map, final_col_map, CLIP_DB_MIN,
-                                final=True, snapshot=replacement_db,
-                            )
-                            if replacement_x != pw or len(replacement_pixels) != ph * pw:
-                                raise RuntimeError("preview-mode replacement frame has invalid dimensions")
-                            replacement_prefix = struct.pack("<IBBHI", sequence, 100, 1, 0, pw)
-                            _send_message(13, replacement_prefix + replacement_pixels)
-                            sequence += 1
-                        except (OSError, MemoryError) as exc:
-                            disable_preview_zoom(str(exc))
-                    else:
-                        # No raw cache: the accumulator is locked to its startup
-                        # reduction. Do not report a mode that the pixels cannot show.
-                        average_mode_enabled = initial_reduction == "mean"
-                        active_reduction = initial_reduction
-
-                if (preview_store is not None and active_view_request is not None and
-                        preview_store.frame_count > 0):
-                    view_id, view_scale = active_view_request
-                    _send_message(11, struct.pack("<If", int(view_id), float(view_scale)))
-                    try:
-                        view_prefix, view_pixels = _preview_render_full_resolution(
-                            audio_path, audio_info, preview_store,
-                            request_id=view_id, scale=view_scale,
-                            expected_total_columns=max(1, total_columns),
-                            reduction=active_reduction,
-                        )
-                    except (OSError, MemoryError) as exc:
-                        disable_preview_zoom(str(exc))
-                    else:
-                        _send_message_parts(10, (view_prefix, view_pixels))
-                        active_view_request = None
+        if session.has_control_pipe:
+            _preview_serve_requests(session)
         return 0
 
     except _PreviewPipeClosed:
@@ -654,26 +749,12 @@ def _run_spectro_preview(
     except Exception as exc:
         logger.warning("spectrogram preview failed for %s: %s", audio_path, exc)
         try:
-            _send_message(6, str(exc).encode("utf-8", errors="replace"))
+            session.send(6, str(exc).encode("utf-8", errors="replace"))
         except _PreviewPipeClosed:
             pass
         return 1
     finally:
-        if audio_stream is not None:
-            try:
-                audio_stream.close()
-            except Exception:
-                logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
-        if fig is not None:
-            try:
-                fig.clear()
-            except Exception:
-                logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
-        if preview_store is not None:
-            try:
-                preview_store.close()
-            except Exception:
-                logger.debug("Ignored error in _run_spectro_preview", exc_info=True)
+        _preview_close(session, audio_stream)
 
 
 def run_spectro_preview(args, reduction: str = "max", *, run_preview) -> int:

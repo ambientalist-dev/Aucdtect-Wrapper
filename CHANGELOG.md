@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Split the Real-Time preview loop in `aw_preview.py` (`_run_spectro_preview`) into a session object and one function per stage; behaviour is unchanged.
 - Clean up `AW.py`: move the decode note getters to `aw_decode_check.py`, the Takc.exe notice to `aw_console.py`, the preview command line entry to `aw_preview.py` and the track prefix comment to `aw_media.py`; remove empty sections and unused re-exports. Behaviour is unchanged. `test_tool_overrides.py` also covers the values passed by the two new wrappers.
 - Move the warm worker (`--warm` / `--warm-light`) from `AW.py` into `aw_warm.py`; behaviour is unchanged. `test_tool_overrides.py` also covers the mode functions passed to the new module.
 - Move the processing of inputs, folders and tracks from `AW.py` into `aw_batch.py`; behaviour is unchanged. `test_decode_share_scope.py` and the INFO check of `test_report_info_contract.py` now read `aw_batch.py`; `test_tool_overrides.py` also covers the functions passed to the new module.
