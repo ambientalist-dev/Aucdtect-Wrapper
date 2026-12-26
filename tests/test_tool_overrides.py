@@ -89,6 +89,75 @@ def check_helper_overrides(aw, failures) -> None:
             setattr(aw, name, value)
 
 
+def check_probe_overrides(aw, failures, tmp: pathlib.Path) -> None:
+    """Functions assigned on AW must be the ones aw_probe calls."""
+    def check(name, ok, detail=""):
+        print(("PASS " if ok else "FAIL ") + name + ("" if ok else f" {detail}"))
+        if not ok:
+            failures.append(name)
+
+    source = tmp / "probe.wav"
+    source.write_bytes(b"x" * 8)
+    names = ("run_cmd_try_extended", "read_album_from_opus", "_probe_audio_packet_stats",
+             "_measure_decoded_audio_frames", "_ffmpeg_stream_mono_f32", "probe_audio_stream")
+    saved = {n: getattr(aw, n) for n in names}
+    real_info, real_soundfile = aw.sf.info, aw.sf.SoundFile
+    seen = []
+
+    def no_library(_path):
+        raise RuntimeError("no libsndfile in this check")
+
+    try:
+        aw.sf.info = aw.sf.SoundFile = no_library
+        stream = '{"streams": [{"sample_rate": "8000", "channels": 1, "codec_name": "shorten"}]}'
+        aw.run_cmd_try_extended = lambda *a, **k: (0, stream, "")
+
+        aw.read_album_from_opus = lambda path: "from AW"
+        check("album lookup uses AW.read_album_from_opus",
+              aw.get_album_name_from_metadata(tmp, [tmp / "a.opus"]) == "from AW")
+
+        aw._probe_audio_packet_stats = lambda path, *a: (2.5, 100.0)
+        check("duration uses AW._probe_audio_packet_stats",
+              aw.get_audio_duration_seconds(source) == 2.5)
+        info = aw._probe_audio_info(source, measure_packet_bitrate=True)
+        check("spectrogram probe uses AW._probe_audio_packet_stats",
+              (info.duration_sec, info.stream_bitrate_kbps) == (2.5, 100.0), f"info={info!r}")
+
+        aw._probe_audio_packet_stats = lambda path, *a: (None, None)
+        aw._measure_decoded_audio_frames = lambda path, rate: (8000, 1.0)
+        shn = tmp / "a.shn"
+        shn.write_bytes(b"x")
+        check("duration uses AW._measure_decoded_audio_frames",
+              aw.get_audio_duration_seconds(shn) == 1.0)
+        check("spectrogram probe uses AW._measure_decoded_audio_frames",
+              aw._probe_audio_info(shn).total_frames == 8000)
+
+        aw._measure_decoded_audio_frames = saved["_measure_decoded_audio_frames"]
+        aw._ffmpeg_stream_mono_f32 = lambda *a: iter([[0.0] * 4000])
+        check("frame count uses AW._ffmpeg_stream_mono_f32",
+              aw._measure_decoded_audio_frames(shn, 8000) == (4000, 0.5))
+
+        class Aiff:
+            frames, samplerate, channels, subtype = 8, 8000, 1, "PCM_16"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+        aw.sf.SoundFile = lambda _path: Aiff()
+        aw.probe_audio_stream = lambda path: (seen.append(path), {"raw_codec_name": "pcm_s16be"})[1]
+        aiff = tmp / "a.aiff"
+        aiff.write_bytes(b"x")
+        check("AIFF byte order uses AW.probe_audio_stream",
+              aw._probe_audio_info(aiff).codec_name == "pcm_s16be" and seen == [aiff])
+    finally:
+        aw.sf.info, aw.sf.SoundFile = real_info, real_soundfile
+        for name, value in saved.items():
+            setattr(aw, name, value)
+
+
 def main() -> int:
     aw = load_aw()
     aw.logger.disabled = True
@@ -151,6 +220,8 @@ def main() -> int:
         subprocess.Popen, subprocess.run = real_popen, real_run
 
     check_helper_overrides(aw, failures)
+    with tempfile.TemporaryDirectory() as tmp_name:
+        check_probe_overrides(aw, failures, pathlib.Path(tmp_name))
 
     if failures:
         print(f"\n{len(failures)} check(s) failed: {', '.join(failures)}")
