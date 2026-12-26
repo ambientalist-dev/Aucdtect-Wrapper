@@ -158,6 +158,81 @@ def check_probe_overrides(aw, failures, tmp: pathlib.Path) -> None:
             setattr(aw, name, value)
 
 
+def check_aucdtect_overrides(aw, failures, tmp: pathlib.Path) -> None:
+    """Values and functions assigned on AW must be the ones aw_aucdtect uses."""
+    def check(name, ok, detail=""):
+        print(("PASS " if ok else "FAIL ") + name + ("" if ok else f" {detail}"))
+        if not ok:
+            failures.append(name)
+
+    names = ("AUCDTECT_CMD", "AUCDTECT_PATH", "FFMPEG_CMD", "run_cmd_try_extended", "probe_audio_stream",
+             "_get_short_path", "run_aucdtect_on_wav", "_retry_aucdtect_with_stereo_downmix")
+    saved = {n: getattr(aw, n) for n in names}
+    real_popen, real_platform = aw.subprocess.Popen, sys.platform
+    launched, commands, nested = [], [], []
+
+    class Crashed:
+        stdout = iter(())
+        returncode = 0xC0000005
+
+        def wait(self):
+            pass
+
+    def crash(cmd, **_kwargs):
+        launched.append(list(cmd))
+        return Crashed()
+
+    def fake_run(cmd, timeout=300, progress=None):
+        commands.append(list(cmd))
+        pathlib.Path(cmd[-1]).write_bytes(b"0" * 4096)
+        return 0, "", ""
+
+    wav = tmp / "a.wav"
+    wav.write_bytes(b"x")
+    try:
+        aw.subprocess.Popen = crash
+        aw.AUCDTECT_CMD, aw.FFMPEG_CMD = "test-aucdtect", "test-ffmpeg"
+        aw.CFG.skip_path_fallbacks = False
+        aw.run_cmd_try_extended = fake_run
+        aw.probe_audio_stream = lambda path: {"channels": 6}
+        aw._get_short_path = lambda path: "SHORT"
+
+        sys.platform = "win32"  # path variants and the crash retry are Windows only
+        result = aw.run_aucdtect_on_wav(wav)
+        sys.platform = real_platform
+        check("auCDtect runner uses AW.AUCDTECT_CMD", bool(launched) and launched[0][0] == "test-aucdtect")
+        check("auCDtect path fallback uses AW._get_short_path",
+              any("SHORT" in c for c in launched), f"launched={launched!r}")
+        check("stereo retry uses AW.FFMPEG_CMD and AW.run_cmd_try_extended",
+              bool(commands) and commands[0][0] == "test-ffmpeg", f"commands={commands!r} result={result!r}")
+
+        def nested_run(path, **_kwargs):
+            nested.append(path.name)
+            return "CDDA", 99.0, False
+
+        aw.run_aucdtect_on_wav = nested_run
+        check("stereo retry uses AW.run_aucdtect_on_wav",
+              aw._retry_aucdtect_with_stereo_downmix(wav, 1.0, None) == ("CDDA", 99.0, True)
+              and nested == ["a_stereo_fallback.wav"], f"nested={nested!r}")
+
+        aw.run_aucdtect_on_wav = saved["run_aucdtect_on_wav"]
+        aw._retry_aucdtect_with_stereo_downmix = lambda *a, **k: ("MPEG", 1.0, True)
+        sys.platform = "win32"
+        result = aw.run_aucdtect_on_wav(wav)
+        sys.platform = real_platform
+        check("runner uses AW._retry_aucdtect_with_stereo_downmix",
+              result == ("MPEG", 1.0, True), f"result={result!r}")
+
+        binary = tmp / "auCDtect.exe"
+        binary.write_bytes(b"auCDtect: CD records authenticity detector, version 9.9")
+        aw.AUCDTECT_PATH = binary
+        check("version lookup uses AW.AUCDTECT_PATH", aw.get_aucdtect_info()[0] == "9.9")
+    finally:
+        aw.subprocess.Popen, sys.platform = real_popen, real_platform
+        for name, value in saved.items():
+            setattr(aw, name, value)
+
+
 def main() -> int:
     aw = load_aw()
     aw.logger.disabled = True
@@ -222,6 +297,8 @@ def main() -> int:
     check_helper_overrides(aw, failures)
     with tempfile.TemporaryDirectory() as tmp_name:
         check_probe_overrides(aw, failures, pathlib.Path(tmp_name))
+    with tempfile.TemporaryDirectory() as tmp_name:
+        check_aucdtect_overrides(aw, failures, pathlib.Path(tmp_name))
 
     if failures:
         print(f"\n{len(failures)} check(s) failed: {', '.join(failures)}")
