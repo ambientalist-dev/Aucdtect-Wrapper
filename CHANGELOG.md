@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Split the per-folder processing loop in `AW.py` (`_process_group`) into module-level functions; behaviour is unchanged.
 - Split the report writer in `aw_report.py` into smaller functions; the TXT and HTML output is unchanged.
 - Add `test_tool_overrides.py`: it fails when an FFmpeg, FFprobe or Takc path set on `AW` does not reach the launched command.
 - Verify the decoded PCM against a non-zero FLAC STREAMINFO MD5 before downgrading the known terminal FFmpeg sync diagnostic to INFO; enable this only for bit-exact 16-bit / 44.1 kHz / stereo WAV conversion. Keep all unsupported or unproven cases as WARNING.
