@@ -41,7 +41,7 @@ def check_helper_overrides(aw, failures) -> None:
         return "SHORT"
 
     saved = {n: getattr(aw, n) for n in
-             ("run_cmd", "_get_short_path", "emit_track_warn", "TOOLS_PATH")}
+             ("run_cmd", "_get_short_path", "emit_track_warn", "emit_protocol", "TOOLS_PATH")}
     real_platform = sys.platform
     try:
         with tempfile.TemporaryDirectory() as tmp_name:
@@ -69,6 +69,20 @@ def check_helper_overrides(aw, failures) -> None:
 
             check("tool lookup uses AW.TOOLS_PATH",
                   aw._resolve_tool("tool.exe") == tmp / "tool.exe")
+
+            lines = []
+            aw.emit_protocol = lines.append
+            aw.emit_track_warn = saved["emit_track_warn"]
+            aw.emit_track_start(1, "a.flac")
+            aw.emit_track_progress(1, 5)
+            aw.emit_track_warn(1, "HASH")
+            aw.emit_track_done(1, "CDDA", 99.6)
+            aw.emit_track_spectro(1)
+            aw.emit_track_report("r.html")
+            check("track events go through AW.emit_protocol",
+                  lines == ["@TRACK_START|1|a.flac", "@TRACK_PROGRESS|1|5", "@TRACK_WARN|1|HASH",
+                            "@TRACK_DONE|1|CDDA|100", "@TRACK_SPECTRO|1", "@TRACK_REPORT|r.html"],
+                  f"lines={lines!r}")
     finally:
         sys.platform = real_platform
         for name, value in saved.items():
