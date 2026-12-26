@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Move tool lookup, the path-fallback command runner, short paths, file hashing and file names from `AW.py` into `aw_tools.py`; behaviour is unchanged. `test_tool_overrides.py` also covers the helpers passed to the new module.
 - Split the per-folder processing loop in `AW.py` (`_process_group`) into module-level functions; behaviour is unchanged.
 - Split the report writer in `aw_report.py` into smaller functions; the TXT and HTML output is unchanged.
 - Add `test_tool_overrides.py`: it fails when an FFmpeg, FFprobe or Takc path set on `AW` does not reach the launched command.

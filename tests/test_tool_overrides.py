@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Tool paths assigned on AW must be the ones that actually get launched.
+"""Tool paths and helpers assigned on AW must be the ones that actually get used.
 
     python tests/test_tool_overrides.py
 
@@ -21,6 +21,58 @@ def load_aw():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def check_helper_overrides(aw, failures) -> None:
+    """The aw_tools helpers must receive what is assigned on AW at call time."""
+    def check(name, ok, detail=""):
+        print(("PASS " if ok else "FAIL ") + name + ("" if ok else f" {detail}"))
+        if not ok:
+            failures.append(name)
+
+    commands, short_calls, warnings = [], [], []
+
+    def fake_run(cmd, timeout=300, progress=None):
+        commands.append(list(cmd))
+        return 1, "", "fails on purpose"
+
+    def fake_short(path):
+        short_calls.append(path)
+        return "SHORT"
+
+    saved = {n: getattr(aw, n) for n in
+             ("run_cmd", "_get_short_path", "emit_track_warn", "TOOLS_PATH")}
+    real_platform = sys.platform
+    try:
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = pathlib.Path(tmp_name)
+            source = tmp / "a.wav"
+            source.write_bytes(b"x")
+            (tmp / "tool.exe").write_bytes(b"")
+            aw.run_cmd, aw._get_short_path = fake_run, fake_short
+            aw.emit_track_warn = lambda index, code: warnings.append((index, code))
+            aw.TOOLS_PATH = tmp
+            aw.CFG.skip_path_fallbacks = False
+
+            sys.platform = "win32"  # path fallbacks run on Windows only
+            aw.run_cmd_try_extended(["tool", str(source)])
+            sys.platform = real_platform
+            check("command runner uses AW.run_cmd", bool(commands))
+            check("path fallback uses AW._get_short_path",
+                  bool(short_calls) and any("SHORT" in c for c in commands),
+                  f"calls={short_calls!r} commands={commands!r}")
+
+            digest = aw.sha256_file(tmp / "missing.flac", task_id=7)
+            check("hash failure reaches AW.emit_track_warn",
+                  digest == "0" * 64 and warnings == [(7, "HASH")], f"warnings={warnings!r}")
+            check("hash failure is recorded for the track", aw._pop_hash_warning(7))
+
+            check("tool lookup uses AW.TOOLS_PATH",
+                  aw._resolve_tool("tool.exe") == tmp / "tool.exe")
+    finally:
+        sys.platform = real_platform
+        for name, value in saved.items():
+            setattr(aw, name, value)
 
 
 def main() -> int:
@@ -83,6 +135,8 @@ def main() -> int:
                   ["test-ffmpeg", takc])
     finally:
         subprocess.Popen, subprocess.run = real_popen, real_run
+
+    check_helper_overrides(aw, failures)
 
     if failures:
         print(f"\n{len(failures)} check(s) failed: {', '.join(failures)}")

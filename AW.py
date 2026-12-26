@@ -40,12 +40,9 @@ os.environ["NUMEXPR_NUM_THREADS"] = "1"
 
 import ctypes
 import datetime
-import hashlib
 import json
 import logging
 import math
-import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -70,6 +67,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import aw_decode as _aw_decode
 import aw_pcm as _aw_pcm
 import aw_spectrum as _aw_spectrum
+import aw_tools as _aw_tools
 from aw_config import MSG_INFO, MSG_WARNING
 from aw_frequency import (
     _frequency_length_tolerance,
@@ -195,6 +193,13 @@ from aw_flac import (
     _has_flac_picture_without_mime,
     _id3v1_follows_last_flac_frame,
 )
+from aw_tools import (
+    _get_short_path,
+    build_spectrogram_names,
+    check_tool_available,
+    safe_mkdir,
+    sanitize_filename,
+)
 from aw_textlayout import (
     _truncate_visible,
     pad_unicode,
@@ -232,6 +237,7 @@ __all__ = [
     "DECODE_PROGRESS_SHARE_MIN",
     "DECODE_SHARE_LONG_S",
     "DECODE_SHARE_SHORT_S",
+    "RC_TIMEOUT",
 ]
 
 import numpy as np
@@ -522,17 +528,8 @@ TOOLS_PATH = BASE_PATH / "tools"
 
 
 def _resolve_tool(file_name: str) -> Path:
-    """Locate one external helper: tools\\<file_name> first, then next to AW.exe.
-    Every tool is resolved on its own. When it is in neither place, the tools\\ path
-    is returned, so a "missing" message names the recommended location."""
-    for folder in (TOOLS_PATH, BASE_PATH):
-        candidate = folder / file_name
-        try:
-            if candidate.is_file():
-                return candidate
-        except OSError:
-            pass
-    return TOOLS_PATH / file_name
+    """aw_tools._resolve_tool() for the folders of this installation."""
+    return _aw_tools._resolve_tool(file_name, TOOLS_PATH, BASE_PATH)
 
 
 AUCDTECT_PATH = _resolve_tool("auCDtect.exe")
@@ -776,70 +773,14 @@ def _display_codec_name(raw_codec_name: str | None, profile: str | None = None) 
 # ------------------------------------------------------------------
 
 
-def _get_short_path(s: str) -> str:
-    """8.3 short path (Windows only). The buffer is sized with a first call, so
-    paths longer than 260 chars are converted too."""
-    try:
-        if not s or os.name != "nt":
-            return s
-        f = ctypes.windll.kernel32.GetShortPathNameW
-        f.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint]
-        f.restype = ctypes.c_uint
-        src = _to_extended_windows_path(s) if len(s) >= 240 else s
-        need = f(src, None, 0)
-        if not need:
-            return s
-        buf = ctypes.create_unicode_buffer(need + 1)
-        res = f(src, buf, need + 1)
-        if res and res <= need:
-            out = buf.value
-            if len(out) < 240:
-                if out.startswith("\\\\?\\UNC\\"):
-                    out = "\\\\" + out[8:]
-                elif out.startswith("\\\\?\\"):
-                    out = out[4:]
-            return out
-    except Exception:
-        logger.debug("Ignored error in _get_short_path", exc_info=True)
-    return s
-
-
 def run_cmd_try_extended(cmd_list, timeout=300, progress=None):
-    if CFG.skip_path_fallbacks or sys.platform != "win32":
-        return run_cmd(cmd_list, timeout=timeout, progress=progress)
-
-    t0 = time.monotonic()
-    rc, out, err = run_cmd(cmd_list, timeout=timeout, progress=progress)
-    if rc == 0:
-        return rc, out, err
-
-    logger.debug("run_cmd_try_extended: plain path failed (rc=%s): %s", rc, cmd_list)
-
-    if rc == RC_TIMEOUT or (time.monotonic() - t0) > _PATH_RETRY_MAX_SECONDS:
-        return rc, out, err
-
-    last = (rc, out, err)
-    for name, build in (("extended-length", _to_extended_windows_path),
-                        ("8.3 short", _get_short_path)):
-        try:
-            new_cmd, changed = _rewrite_path_args(cmd_list, build)
-            if not changed:
-                continue
-            t1 = time.monotonic()
-            rc2, out2, err2 = run_cmd(new_cmd, timeout=timeout, progress=progress)
-            if rc2 == 0:
-                logger.debug("run_cmd_try_extended: %s path fallback succeeded", name)
-                return rc2, out2, err2
-            last = (rc2, out2, err2)
-            # A timeout, or any attempt that ran for a while, means the
-            # failure is not a path problem: stop, and report THIS result
-            # (so a timeout is reported as a timeout).
-            if rc2 == RC_TIMEOUT or (time.monotonic() - t1) > _PATH_RETRY_MAX_SECONDS:
-                break
-        except Exception as e:
-            logger.debug("run_cmd_try_extended: %s path fallback errored: %s", name, e)
-
-    return last
+    """aw_tools.run_cmd_try_extended() with the analyzer's own runner and short paths."""
+    return _aw_tools.run_cmd_try_extended(
+        cmd_list, timeout=timeout, progress=progress,
+        run_cmd=run_cmd,
+        get_short_path=_get_short_path,
+        retry_max_seconds=_PATH_RETRY_MAX_SECONDS,
+    )
 
 def read_album_from_opus(path: Path) -> str | None:
     rc, out, err = run_cmd_try_extended(
@@ -871,14 +812,6 @@ def read_album_from_opus(path: Path) -> str | None:
 
     return None
 
-def check_tool_available(name_or_path):
-    try:
-        p = Path(name_or_path)
-        if p.exists():
-            return True
-        return shutil.which(str(name_or_path)) is not None
-    except Exception:
-        return False
 
 def probe_audio_stream(path: Path):
     """Probe the first audio stream. For DSD, sample_rate is the bit rate / 8."""
@@ -939,80 +872,19 @@ def probe_audio_stream(path: Path):
 
 
 # ------------------------------------------------------------------
-# Hashing, dates and file names
+# File hashing
 # ------------------------------------------------------------------
 
 
+def _note_hash_failure(task_id) -> None:
+    with _DECODE_WARNINGS_LOCK:
+        _HASH_WARNINGS.add(task_id)
+    emit_track_warn(task_id, "HASH")
+
+
 def sha256_file(path: Path, task_id=None) -> str:
-    h = hashlib.sha256()
-    try:
-        with open(path, "rb") as f:
-            for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                h.update(chunk)
-        return h.hexdigest().upper()
-    except Exception as e:
-        # An unhashable file gets an all-zero digest instead of aborting the batch.
-        logger.warning("sha256_file: could not hash %s, using sentinel digest: %s", path, e)
-        if task_id is not None:
-            with _DECODE_WARNINGS_LOCK:
-                _HASH_WARNINGS.add(task_id)
-            emit_track_warn(task_id, "HASH")
-        return "0"*64
-
-def safe_mkdir(p: Path):
-    try:
-        p.mkdir(parents=True, exist_ok=True)
-    except Exception as e:
-        logger.debug("safe_mkdir: could not create %s: %s", p, e)
-
-def sanitize_filename(name: str, max_len: int = 240, replace_char: str = "_") -> str:
-    # None is treated like an empty name (-> "unnamed").
-    if name is None:
-        name = ""
-    name = unicodedata.normalize("NFKC", str(name))
-    name = re.sub(r'[ ]+$', '', name)
-    name = re.sub(r'\.+$', replace_char, name)
-    name = re.sub(r'[<>:"/\\\\|?*\x00-\x1F]', replace_char, name)
-    name = re.sub(r'\s+', ' ', name)
-    name = re.sub(rf'{re.escape(replace_char)}+', replace_char, name)
-    name = name.strip()
-    if not name:
-        return "unnamed"
-    if len(name) > max_len:
-        name = name[:max_len]
-    return name
-
-
-def build_spectrogram_names(files: list) -> dict:
-    """Map each source file to a unique PNG file name.
-
-    Files that share a stem but differ in extension (e.g. "01 - Song.flac"
-    and "01 - Song.mp3") must not overwrite each other's PNG. A stem that is
-    unique within the batch keeps the plain "<stem>.png"; a colliding stem gets
-    the source extension appended to every member of the group:
-    "<stem> (FLAC).png", "<stem> (MP3).png".
-    Comparison is case-insensitive because Windows file names are.
-    """
-    groups = {}
-    for p in files:
-        groups.setdefault(p.stem.lower(), []).append(p)
-
-    names = {}
-    used = set()
-    for group in groups.values():
-        for p in group:
-            if len(group) == 1:
-                name = f"{p.stem}.png"
-            else:
-                name = f"{p.stem} ({p.suffix.lstrip('.').upper()}).png"
-            # Last-resort guard (e.g. "a.FLAC" and "a.flac" in one batch)
-            candidate, n = name, 2
-            while candidate.lower() in used:
-                candidate = f"{Path(name).stem} #{n}.png"
-                n += 1
-            used.add(candidate.lower())
-            names[p] = candidate
-    return names
+    """aw_tools.sha256_file() that records a failure as the track's hash warning."""
+    return _aw_tools.sha256_file(path, task_id=task_id, on_hash_failed=_note_hash_failure)
 
 
 # ------------------------------------------------------------------
