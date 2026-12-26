@@ -14,7 +14,7 @@ GPL разрешает коммерческое использование. Он
 
 ## Состав проекта
 
-- `AW.py` — анализатор и CLI
+- `AW.py` и `aw_*.py` — анализатор и CLI (см. «Модули анализатора»)
 - `AWLauncher/` — WPF-лаунчер (.NET Framework 4.7.2); `MainWindow.Core.cs` содержит основную логику окна, а `LauncherShared.cs` — общие типы и компоненты Preview/Frequency Analysis.
 - `AWLauncher.Package/` — проект MSIX для Microsoft Store
 - `tests/` — регрессионные тесты
@@ -22,6 +22,30 @@ GPL разрешает коммерческое использование. Он
 - `tools/ffmpeg-build/` — скрипт сборки FFmpeg и сведения о происхождении сборки
 
 Готовых EXE и сторонних бинарников в Git-репозитории нет; portable-архив для GitHub Release формируется отдельным шагом сборки.
+
+### Модули анализатора
+
+| Модуль | Содержимое |
+| --- | --- |
+| `AW.py` | запуск и аргументы, общее состояние и тонкие обёртки, передающие модулям пути и функции |
+| `aw_config.py` | настройки и константы |
+| `aw_batch.py` | обработка входных путей, папок и треков |
+| `aw_warm.py` | тёплый процесс (`--warm`, `--warm-light`) |
+| `aw_tools.py` | поиск программ, запасные пути, хеш, имена файлов |
+| `aw_process.py`, `aw_winargs.py` | запуск внешних программ, пути и командные строки Windows |
+| `aw_console.py` | консольная таблица, строки протокола лаунчера, логи |
+| `aw_cleanup.py` | файлы, оставшиеся после аварийного завершения |
+| `aw_probe.py`, `aw_media.py`, `aw_flac.py` | сведения о файле, формат источника, метаданные FLAC |
+| `aw_decode.py`, `aw_decode_check.py` | временный WAV для auCDtect и проверки декодирования |
+| `aw_pcm.py` | потоки PCM из FFmpeg и Takc |
+| `aw_aucdtect.py`, `aw_aucdtect_output.py` | запуск auCDtect и разбор его вывода |
+| `aw_spectrum.py`, `aw_plot.py`, `aw_png.py`, `aw_mplcache.py` | расчёт спектрограммы, оформление графика, запись PNG, кеш Matplotlib |
+| `aw_export.py` | экспорт PNG и ограничение параллельных рендеров |
+| `aw_preview.py`, `aw_preview_render.py`, `aw_preview_store.py` | Real-Time preview: протокол, отрисовка, хранение данных |
+| `aw_frequency.py` | частотный анализ всего трека |
+| `aw_report.py`, `aw_messages.py`, `aw_dates.py`, `aw_textlayout.py` | отчёт TXT / HTML, строки предупреждений, даты, раскладка текста |
+
+Модули не хранят копий путей и подменяемых функций: `AW.py` передаёт их в момент вызова, поэтому значение, заданное в `AW` (так делают тесты), действует.
 
 ## Внешние программы
 
@@ -97,6 +121,15 @@ python tests/test_launcher_dialogs.py
 `Build-Release.cmd` и CI сами находят все `tests/test_*.py`.
 
 Тесты с реальным декодированием используют доступные `ffmpeg.exe` и `ffprobe.exe`. C#-валидатор дополнительно проверяется тестами контракта исходников, но окончательная проверка требует сборки и запуска на Windows.
+
+Статическая проверка, как в CI (PowerShell, сначала `pip install pyflakes`):
+
+```powershell
+python -m pyflakes (Get-Item AW.py, aw_*.py).Name
+python -c "import AW"
+```
+
+Ручная проверка сборки на Windows: [docs/WINDOWS_TEST_CHECKLIST_RU.md](docs/WINDOWS_TEST_CHECKLIST_RU.md).
 
 ## Юридический статус бинарных релизов
 

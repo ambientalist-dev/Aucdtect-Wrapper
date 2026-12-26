@@ -30,6 +30,16 @@ jobs:
         shell: pwsh
         run: |
           python -c "import pathlib, py_compile; [py_compile.compile(str(p), doraise=True) for p in [pathlib.Path('AW.py'), *pathlib.Path('.').glob('aw_*.py'), *pathlib.Path('tests').glob('*.py')]]"
+      - name: Static check and import of the analyzer
+        shell: pwsh
+        run: |
+          python -m pip install pyflakes
+          if ($LASTEXITCODE -ne 0) { throw 'pyflakes installation failed' }
+          $sources = @('AW.py') + @(Get-ChildItem -Path . -Filter 'aw_*.py' -File | ForEach-Object Name)
+          python -m pyflakes $sources
+          if ($LASTEXITCODE -ne 0) { throw 'pyflakes reported problems' }
+          python -c "import AW"
+          if ($LASTEXITCODE -ne 0) { throw 'import AW failed' }
       - name: Run regression tests
         shell: pwsh
         run: |

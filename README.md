@@ -129,6 +129,13 @@ python tests/test_launcher_dialogs.py
 
 The suite includes synthetic and FFmpeg-backed tests. The C# report validator is covered by source-contract tests, but a real Windows build and application run are still required for final verification.
 
+Static check, as in CI (PowerShell, `pip install pyflakes` first):
+
+```powershell
+python -m pyflakes (Get-Item AW.py, aw_*.py).Name
+python -c "import AW"
+```
+
 ## Preparing a binary release
 
 A binary release is separate from this source repository. `Build-Release.cmd` and `Build-Quick-Release.cmd` create `release/Aucdtect-Wrapper-0.7.5-win-x64-portable.zip` and a `.sha256` sidecar. The archive contains `AWLauncher.exe`, `AW.exe`, `runtime/`, `tools/ffmpeg.exe`, `tools/ffprobe.exe`, the unmodified `tools/auCDtect.exe` and `tools/Takc.exe`, `LICENSE`, both READMEs, `ThirdPartyNotices.txt`, `BUILD-INFO.txt` and `SHA256SUMS.txt`. Attach that generated portable ZIP and its checksum file to the GitHub Release after Windows acceptance testing.
@@ -137,10 +144,33 @@ The source repository keeps external executables and the 44 MiB FFmpeg source/re
 
 ## Repository contents
 
-- `AW.py` — analyzer and command-line interface
-- `aw_*.py` — helper modules extracted from the analyzer
+- `AW.py` and `aw_*.py` — analyzer (see [Analyzer modules](#analyzer-modules))
 - `AWLauncher/` — WPF launcher source
 - `AWLauncher.Package/` — MSIX packaging project and readiness checks
 - `tests/` — regression tests
 - `docs/` — build, Store, and licensing documentation
 - `tools/ffmpeg-build/` — FFmpeg build script and provenance; helper EXEs are kept out of Git
+
+## Analyzer modules
+
+| Module | Contents |
+| --- | --- |
+| `AW.py` | command line, shared state and thin wrappers that pass tool paths and helpers to the modules |
+| `aw_config.py` | settings and constants |
+| `aw_batch.py` | processing of inputs, folders and tracks |
+| `aw_warm.py` | warm worker (`--warm`, `--warm-light`) |
+| `aw_tools.py` | tool lookup, path fallbacks, hashing, file names |
+| `aw_process.py`, `aw_winargs.py` | running external programs, Windows paths and command lines |
+| `aw_console.py` | console table, launcher protocol lines, logging |
+| `aw_cleanup.py` | files left by crashed runs |
+| `aw_probe.py`, `aw_media.py`, `aw_flac.py` | audio probing, source format details, FLAC metadata |
+| `aw_decode.py`, `aw_decode_check.py` | temporary WAV for auCDtect and checks of the decoding |
+| `aw_pcm.py` | PCM streams from FFmpeg and Takc |
+| `aw_aucdtect.py`, `aw_aucdtect_output.py` | running auCDtect and parsing its output |
+| `aw_spectrum.py`, `aw_plot.py`, `aw_png.py`, `aw_mplcache.py` | spectrogram DSP, figure layout, PNG writing, Matplotlib cache |
+| `aw_export.py` | PNG export and the limit on parallel renders |
+| `aw_preview.py`, `aw_preview_render.py`, `aw_preview_store.py` | Real-Time preview: protocol, rendering, data storage |
+| `aw_frequency.py` | full-track frequency analysis |
+| `aw_report.py`, `aw_messages.py`, `aw_dates.py`, `aw_textlayout.py` | TXT / HTML report, its warning rows, dates, text layout |
+
+Modules keep no copies of tool paths or replaceable functions: `AW.py` passes them at call time, so a value assigned on `AW` (as the tests do) takes effect.
