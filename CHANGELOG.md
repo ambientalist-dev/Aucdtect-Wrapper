@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add previous/next track navigation (toolbar buttons, Left/Right keys and a position counter) to the Real-Time Preview and Frequency Analysis windows.
+- Add a setting for the double-click action on a track: open the file, track information, spectrogram, frequency analysis or show in folder. Enter does the same; right-click still opens the context menu.
+- Cache finished Real-Time Preview spectrograms (up to 512 MiB) so that returning to a track shows the picture without recomputing it.
+- Limit the Frequency Analysis cache by memory (128 MiB) instead of 32 entries; the least recently used results are dropped first.
+- Drop cached spectrograms and spectra when tracks are removed from the list or the list is cleared.
 - The report drop area (lower status strip) has a short tooltip.
 - `Esc` removes keyboard focus and its frame in the launcher window. While an analysis is running, after `Tab` navigation the first `Esc` only resets focus and the next one stops the run.
 - CI checks the analyzer with `pyflakes` and `import AW`; the READMEs describe the analyzer modules; add a manual Windows checklist (`docs/WINDOWS_TEST_CHECKLIST_RU.md`).
