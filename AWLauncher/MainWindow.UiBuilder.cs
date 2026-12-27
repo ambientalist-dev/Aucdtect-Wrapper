@@ -1354,14 +1354,15 @@ namespace AWLauncherWpf
             // Status strip: Surface plate with a single hairline on top, so the results read as part of the list's
             // material rather than floating controls. No boxes around counters; the verdict dot carries the color.
             // The entire lower status strip is a silent report drop surface.
-            // It has no hover highlight or drop tooltip; the clock keeps its original visibility.
+            // It has no hover highlight, only a short tooltip; the clock keeps its original visibility.
             reportDropSurface = new Border
             {
                 Background = Theme.Fill("Surface"),
                 BorderBrush = Theme.Brush("Line"),
                 BorderThickness = new Thickness(0, 1, 0, 0),
                 Child = bottomBar,
-                AllowDrop = true
+                AllowDrop = true,
+                ToolTip = L("Drop an HTML or TXT Aucdtect Wrapper report here to verify its SHA-256.")
             };
             reportDropSurface.DragEnter += ReportDropSurface_DragEnter;
             reportDropSurface.DragOver += ReportDropSurface_DragOver;

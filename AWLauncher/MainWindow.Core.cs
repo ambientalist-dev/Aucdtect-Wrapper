@@ -176,10 +176,21 @@ namespace AWLauncherWpf
             UpdateTrackNavigation();
         }
 
+        // Removes both keyboard and logical focus; the next Tab starts from the first control.
+        private bool ResetWindowFocus()
+        {
+            IInputElement focused = Keyboard.FocusedElement;
+            if (focused == null || ReferenceEquals(focused, this)) return false;
+            // Logical focus goes first, otherwise focusing the window jumps back to the same control.
+            FocusManager.SetFocusedElement(this, null);
+            Keyboard.Focus(this);
+            return true;
+        }
+
         private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.Tab) keyboardFocusShown = true;
             if (e.Handled || e.IsRepeat) return;
-            if (e.OriginalSource is TextBoxBase) return;
             if ((modeCombo != null && modeCombo.IsDropDownOpen) ||
                 (addMenuPopup != null && addMenuPopup.IsOpen) ||
                 (spectroPopup != null && spectroPopup.IsOpen) ||
@@ -187,6 +198,20 @@ namespace AWLauncherWpf
                 return;
 
             ModifierKeys modifiers = Keyboard.Modifiers;
+
+            if (e.Key == Key.Escape && modifiers == ModifierKeys.None)
+            {
+                bool frameShown = keyboardFocusShown;
+                keyboardFocusShown = false;
+                if (ResetWindowFocus())
+                {
+                    e.Handled = true;
+                    // While running, the Esc that removes a Tab focus frame must not also stop the run.
+                    if (frameShown && isRunning) return;
+                }
+            }
+
+            if (e.OriginalSource is TextBoxBase) return;
 
             if (e.Key == Key.Z && modifiers == ModifierKeys.Control)
             {

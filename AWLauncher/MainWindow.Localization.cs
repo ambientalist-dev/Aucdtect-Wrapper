@@ -263,7 +263,7 @@ namespace AWLauncherWpf
             "Peak",
             "Average spectrum of FFT windows sampled uniformly across the track (long files use a window-count limit). This is a visual tool, not a lossless verdict.",
             "{0} FFT windows",
-            "Drop a TXT or HTML Aucdtect Wrapper report here to verify its SHA-256.",
+            "Drop an HTML or TXT Aucdtect Wrapper report here to verify its SHA-256.",
             "Report integrity verified",
             "Report verification failed",
             "File:",
@@ -543,7 +543,7 @@ namespace AWLauncherWpf
                 "Усреднённый спектр по равномерно выбранным окнам FFT на протяжении трека (для длинных файлов число окон ограничено). Это визуальный инструмент, а не вердикт о lossless или lossy.",
                 "Окон FFT: {0}",
 
-                "Перетащите сюда TXT- или HTML-отчёт Aucdtect Wrapper для проверки SHA-256.",
+                "Перетащите сюда HTML- или TXT-отчёт Aucdtect Wrapper для проверки SHA-256.",
                 "Целостность отчёта подтверждена",
                 "Проверка отчёта не пройдена",
                 "Файл:",
@@ -822,7 +822,7 @@ namespace AWLauncherWpf
                 "Усереднений спектр за рівномірно вибраними вікнами FFT протягом треку (для довгих файлів кількість вікон обмежена). Це візуальний інструмент, а не висновок про lossless або lossy.",
                 "Вікон FFT: {0}",
 
-                "Перетягніть сюди TXT- або HTML-звіт Aucdtect Wrapper для перевірки SHA-256.",
+                "Перетягніть сюди HTML- або TXT-звіт Aucdtect Wrapper для перевірки SHA-256.",
                 "Цілісність звіту підтверджено",
                 "Перевірку звіту не пройдено",
                 "Файл:",
@@ -1101,7 +1101,7 @@ namespace AWLauncherWpf
                 "Spettro medio di finestre FFT campionate in modo uniforme lungo la traccia (nei file lunghi il numero di finestre è limitato). È uno strumento visivo, non un verdetto lossless o lossy.",
                 "Finestre FFT: {0}",
 
-                "Trascina qui un report TXT o HTML di Aucdtect Wrapper per verificarne SHA-256.",
+                "Trascina qui un report HTML o TXT di Aucdtect Wrapper per verificarne SHA-256.",
                 "Integrità del report verificata",
                 "Verifica del report non riuscita",
                 "File:",
@@ -1380,7 +1380,7 @@ namespace AWLauncherWpf
                 "Espectro médio de janelas FFT amostradas de forma uniforme ao longo da faixa (em arquivos longos o número de janelas é limitado). Esta é uma ferramenta visual, não um veredito lossless ou lossy.",
                 "Janelas FFT: {0}",
 
-                "Solte aqui um relatório TXT ou HTML do Aucdtect Wrapper para verificar o SHA-256.",
+                "Solte aqui um relatório HTML ou TXT do Aucdtect Wrapper para verificar o SHA-256.",
                 "Integridade do relatório verificada",
                 "Falha na verificação do relatório",
                 "Arquivo:",
@@ -1659,7 +1659,7 @@ namespace AWLauncherWpf
                 "トラック全体から均等に選んだ FFT ウィンドウの平均スペクトルです（長いファイルではウィンドウ数に上限があります）。視覚的な分析ツールであり、ロスレス判定ではありません。",
                 "FFT ウィンドウ数: {0}",
 
-                "SHA-256 を検証するには、Aucdtect Wrapper の TXT または HTML レポートをここにドロップしてください。",
+                "SHA-256 を検証するには、Aucdtect Wrapper の HTML または TXT レポートをここにドロップしてください。",
                 "レポートの整合性を確認しました",
                 "レポートの検証に失敗しました",
                 "ファイル:",
@@ -1938,7 +1938,7 @@ namespace AWLauncherWpf
                 "按整首曲目均匀选取的 FFT 窗口计算的平均频谱（较长文件会限制窗口数量）。这是视觉分析工具，不会自动判定是否为无损音源。",
                 "FFT 窗口数：{0}",
 
-                "将 Aucdtect Wrapper 的 TXT 或 HTML 报告拖到此处以验证 SHA-256。",
+                "将 Aucdtect Wrapper 的 HTML 或 TXT 报告拖到此处以验证 SHA-256。",
                 "报告完整性验证通过",
                 "报告验证失败",
                 "文件:",
@@ -2217,7 +2217,7 @@ namespace AWLauncherWpf
                 "Gemitteltes Spektrum gleichmäßig über den Titel verteilter FFT-Fenster (bei langen Dateien ist die Fensteranzahl begrenzt). Dies ist ein visuelles Werkzeug und kein Lossless-Urteil.",
                 "FFT-Fenster: {0}",
 
-                "Ziehe einen TXT- oder HTML-Bericht von Aucdtect Wrapper hierher, um SHA-256 zu prüfen.",
+                "Ziehe einen HTML- oder TXT-Bericht von Aucdtect Wrapper hierher, um SHA-256 zu prüfen.",
                 "Berichtintegrität bestätigt",
                 "Berichtprüfung fehlgeschlagen",
                 "Datei:",
@@ -2496,7 +2496,7 @@ namespace AWLauncherWpf
                 "Spectre moyen de fenêtres FFT réparties uniformément sur la piste (le nombre de fenêtres est limité pour les fichiers longs). Cet outil est visuel et ne détermine pas si la source est lossless ou lossy.",
                 "Fenêtres FFT : {0}",
 
-                "Déposez ici un rapport TXT ou HTML d’Aucdtect Wrapper pour vérifier son SHA-256.",
+                "Déposez ici un rapport HTML ou TXT d’Aucdtect Wrapper pour vérifier son SHA-256.",
                 "Intégrité du rapport vérifiée",
                 "Échec de la vérification du rapport",
                 "Fichier :",
@@ -2775,7 +2775,7 @@ namespace AWLauncherWpf
                 "Espectro medio de ventanas FFT muestreadas de forma uniforme a lo largo de la pista (en archivos largos el número de ventanas está limitado). Es una herramienta visual, no un veredicto lossless o lossy.",
                 "Ventanas FFT: {0}",
 
-                "Suelta aquí un informe TXT o HTML de Aucdtect Wrapper para verificar su SHA-256.",
+                "Suelta aquí un informe HTML o TXT de Aucdtect Wrapper para verificar su SHA-256.",
                 "Integridad del informe verificada",
                 "Error al verificar el informe",
                 "Archivo:",
@@ -3054,7 +3054,7 @@ namespace AWLauncherWpf
                 "Uśrednione widmo okien FFT próbkowanych równomiernie na całej długości utworu (w długich plikach liczba okien jest ograniczona). To narzędzie wizualne, a nie werdykt lossless lub lossy.",
                 "Okna FFT: {0}",
 
-                "Upuść tutaj raport TXT lub HTML programu Aucdtect Wrapper, aby sprawdzić SHA-256.",
+                "Upuść tutaj raport HTML lub TXT programu Aucdtect Wrapper, aby sprawdzić SHA-256.",
                 "Integralność raportu potwierdzona",
                 "Nie udało się zweryfikować raportu",
                 "Plik:",

@@ -162,6 +162,8 @@ namespace AWLauncherWpf
         private Run timeRun = new Run("00:00");
         private Border timeBox;
         private Border reportDropSurface;
+        // True after Tab navigation until the next mouse click: a focus frame may be on screen.
+        private bool keyboardFocusShown;
         private System.Windows.Shapes.Path timeIcon;
         private Border timeDivider;
         private ColumnDefinition timeDividerColumn;
@@ -553,6 +555,7 @@ namespace AWLauncherWpf
             Loaded += (s0, e0) => { ScheduleWarmHelpers(); WarmTrackInfoProbe(); SweepStaleInputListFiles(); };
             Activated += (s0, e0) => EnsureWarmHelpers();
             PreviewKeyDown += MainWindow_PreviewKeyDown;
+            PreviewMouseDown += (sender, args) => keyboardFocusShown = false;
         }
         // GPLv3 defines an appropriate legal notice for interactive interfaces.
         // Keep this notice reachable from the main More menu and provide the full LICENSE file on request.

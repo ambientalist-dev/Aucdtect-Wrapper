@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The report drop area (lower status strip) has a short tooltip.
+- `Esc` removes keyboard focus and its frame in the launcher window. While an analysis is running, after `Tab` navigation the first `Esc` only resets focus and the next one stops the run.
 - CI checks the analyzer with `pyflakes` and `import AW`; the READMEs describe the analyzer modules; add a manual Windows checklist (`docs/WINDOWS_TEST_CHECKLIST_RU.md`).
 - Split the longest functions in `aw_pcm.py`, `aw_decode.py`, `aw_frequency.py`, `aw_preview_render.py` and `aw_preview_store.py` into smaller ones; behaviour is unchanged.
 - Split the Real-Time preview loop in `aw_preview.py` (`_run_spectro_preview`) into a session object and one function per stage; behaviour is unchanged.
