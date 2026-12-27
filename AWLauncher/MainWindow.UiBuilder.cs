@@ -1479,7 +1479,7 @@ namespace AWLauncherWpf
                 trackContextMenu.BeginAnimation(UIElement.OpacityProperty, null);
                 trackContextMenu.Opacity = 0.0;
                 UpdateTrackContextMenu();
-                if (listView == null || listView.SelectedItems.Count == 0)
+                if (listView == null || listView.SelectedItems.Count == 0 || TryRunRightClickAction(e))
                     e.Handled = true;
                 else
                     PrefetchTrackInformationForSelection();
@@ -2047,6 +2047,7 @@ namespace AWLauncherWpf
                     return;
                 }
                 activeFrequencyAnalysisWindow.StartSession(fullPath);
+                UpdateTrackNavigation();
                 if (activeFrequencyAnalysisWindow.WindowState == WindowState.Minimized)
                     activeFrequencyAnalysisWindow.WindowState = WindowState.Normal;
                 activeFrequencyAnalysisWindow.Activate();
@@ -2076,12 +2077,14 @@ namespace AWLauncherWpf
                     OpenFrequencyAnalysis(selected[0]);
             };
             window.ClearRequested += () => ClearFrequencyAnalysisWindow(window);
+            window.NavigateRequested += direction => NavigateFrequencyAnalysis(window, direction);
             window.FilesDropped += paths => HandleFrequencyAnalysisFilesDropped(window, paths);
             window.Closed += (s, e) =>
             {
                 if (ReferenceEquals(activeFrequencyAnalysisWindow, window))
                     activeFrequencyAnalysisWindow = null;
             };
+            UpdateTrackNavigation();
             if (emptyWindow)
             {
                 FadeInWindow(window, window.Content as UIElement);
@@ -2100,6 +2103,7 @@ namespace AWLauncherWpf
             // Clear in place, retaining window position, size, full-screen state and
             // analysis controls so the user can immediately Add or drop another file.
             window.ResetToEmpty();
+            UpdateTrackNavigation();
         }
 
         private async void HandleFrequencyAnalysisFilesDropped(FrequencyAnalysisWindow window, string[] droppedPaths)
@@ -2153,7 +2157,7 @@ namespace AWLauncherWpf
 
         // Shared mode entry point. A null path opens the same one-file viewer in
         // an empty Add-ready state; context-menu and Add calls pass a file path.
-        private void OpenSpectrogramMode(string fullPath = null)
+        private void OpenSpectrogramMode(string fullPath = null, bool paging = false)
         {
             if (isRunning || preparingInputs) return;
 
@@ -2170,6 +2174,7 @@ namespace AWLauncherWpf
 
                 var emptyPreview = CreateSpectrogramPreviewWindow(null);
                 activeSpectrogramPreview = emptyPreview;
+                UpdateTrackNavigation();
                 FadeInWindow(emptyPreview, emptyPreview.Content as UIElement);
                 emptyPreview.Show();
                 return;
@@ -2214,7 +2219,8 @@ namespace AWLauncherWpf
                 // state are replaced.
                 var existingPreview = activeSpectrogramPreview;
                 System.Threading.Interlocked.Exchange(ref takcRequiredWarningShown, 0);
-                existingPreview.StartSession(fullPath, exePath, previewArgs, previewTempOverride);
+                existingPreview.StartSession(fullPath, exePath, previewArgs, previewTempOverride, paging);
+                UpdateTrackNavigation();
                 // Preserve a maximized/normal window as-is. Restore only if it was
                 // explicitly minimized before the shared entry point was invoked.
                 if (existingPreview.WindowState == WindowState.Minimized)
@@ -2226,6 +2232,7 @@ namespace AWLauncherWpf
             System.Threading.Interlocked.Exchange(ref takcRequiredWarningShown, 0);
             var preview = CreateSpectrogramPreviewWindow(fullPath, previewTempOverride);
             activeSpectrogramPreview = preview;
+            UpdateTrackNavigation();
             ShowThenRunAfterFirstFrame(preview, () => preview.Start(exePath, previewArgs));
         }
 
@@ -2278,6 +2285,7 @@ namespace AWLauncherWpf
                 if (selected.Count > 0) OpenSpectrogramMode(selected[0]);
             };
             preview.ClearRequested += () => ClearSpectrogramPreview(preview);
+            preview.NavigateRequested += direction => NavigateSpectrogram(preview, direction);
             preview.FilesDropped += paths => HandleSpectrogramFilesDropped(preview, paths);
             preview.Closed += (s, e) =>
             {
@@ -2301,6 +2309,7 @@ namespace AWLauncherWpf
             // Stops AW.exe and releases the bitmap/cache, but keeps this very window
             // (position, size, state) as the empty shell so Add remains available.
             preview.ResetToEmpty();
+            UpdateTrackNavigation();
         }
 
         private void CloseActiveSpectrogramPreview()
@@ -2345,11 +2354,10 @@ namespace AWLauncherWpf
                 .ToList();
         }
 
-        private void ListView_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        private static ListViewItem FindListViewItem(DependencyObject dep)
         {
             // VisualTreeHelper.GetParent throws for non-visual elements (e.g. a Run inside a TextBlock),
             // so step through the logical tree for those.
-            DependencyObject dep = e.OriginalSource as DependencyObject;
             while (dep != null && !(dep is ListViewItem))
             {
                 DependencyObject next = null;
@@ -2361,8 +2369,12 @@ namespace AWLauncherWpf
                     next = LogicalTreeHelper.GetParent(dep);
                 dep = next;
             }
+            return dep as ListViewItem;
+        }
 
-            var item = dep as ListViewItem;
+        private void ListView_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            ListViewItem item = FindListViewItem(e.OriginalSource as DependencyObject);
             if (item == null)
             {
                 // No context menu on the empty area, column headers or scrollbar.

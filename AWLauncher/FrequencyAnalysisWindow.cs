@@ -58,6 +58,7 @@ namespace AWLauncherWpf
         private readonly Button _exportButton;
         private Button _addButton;
         private Button _clearButton;
+        private TrackNavigationBar _navigation;
         private Button _zoomOutButton;
         private Button _zoomInButton;
         private Button _fitButton;
@@ -99,7 +100,8 @@ namespace AWLauncherWpf
 
         // Completed spectra, keyed by path + size + mtime + FFT size. Returning to
         // an already analysed size must not decode the file again. Static so the
-        // cache survives closing and reopening the window; bounded by an LRU cap.
+        // cache survives closing and reopening the window; the launcher removes entries
+        // when tracks leave its list. Bounded by memory use (least recently shown first).
         private sealed class FrequencyCacheEntry
         {
             public FrequencySpectrumData Data;
@@ -108,8 +110,10 @@ namespace AWLauncherWpf
         private static readonly Dictionary<string, FrequencyCacheEntry> FrequencyCache =
             new Dictionary<string, FrequencyCacheEntry>(StringComparer.OrdinalIgnoreCase);
         private static readonly object FrequencyCacheLock = new object();
-        private const int FrequencyCacheLimit = 32;
+        private const long FrequencyCacheByteLimit = 128L * 1024L * 1024L;
+        private static long _frequencyCacheBytes;
         private static long _frequencyCacheStamp;
+        private static int _frequencyCacheGeneration;
 
         private static string BuildFrequencyCacheKey(string path, int fftSize)
         {
@@ -139,24 +143,58 @@ namespace AWLauncherWpf
             }
         }
 
-        private static void StoreCachedSpectrum(string key, FrequencySpectrumData data)
+        private static long SpectrumBytes(FrequencySpectrumData data)
+        {
+            return ((long)data.LeftDb.Length + data.RightDb.Length) * sizeof(float);
+        }
+
+        private static void RemoveCacheEntry(string key)
+        {
+            FrequencyCacheEntry entry;
+            if (!FrequencyCache.TryGetValue(key, out entry)) return;
+            _frequencyCacheBytes -= SpectrumBytes(entry.Data);
+            FrequencyCache.Remove(key);
+        }
+
+        internal static void ClearCache()
+        {
+            lock (FrequencyCacheLock)
+            {
+                _frequencyCacheGeneration++;
+                FrequencyCache.Clear();
+                _frequencyCacheBytes = 0;
+            }
+        }
+
+        internal static void RemoveCachedPath(string path)
+        {
+            string prefix;
+            try { prefix = Path.GetFullPath(path) + "|"; }
+            catch { return; }
+            lock (FrequencyCacheLock)
+            {
+                _frequencyCacheGeneration++;
+                foreach (string key in FrequencyCache.Keys
+                    .Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList())
+                    RemoveCacheEntry(key);
+            }
+        }
+
+        private static void StoreCachedSpectrum(string key, FrequencySpectrumData data, int generation)
         {
             if (string.IsNullOrEmpty(key) || data == null) return;
             lock (FrequencyCacheLock)
             {
-                FrequencyCacheEntry entry;
-                if (FrequencyCache.TryGetValue(key, out entry))
-                {
-                    entry.Data = data;
-                    entry.Stamp = ++_frequencyCacheStamp;
-                    return;
-                }
+                // A list clear/removal during a running decode must not repopulate a stale entry.
+                if (generation != _frequencyCacheGeneration) return;
+                RemoveCacheEntry(key);
+                _frequencyCacheBytes += SpectrumBytes(data);
                 FrequencyCache[key] = new FrequencyCacheEntry
                 {
                     Data = data,
                     Stamp = ++_frequencyCacheStamp
                 };
-                while (FrequencyCache.Count > FrequencyCacheLimit)
+                while (_frequencyCacheBytes > FrequencyCacheByteLimit)
                 {
                     string oldest = null;
                     long oldestStamp = long.MaxValue;
@@ -169,7 +207,7 @@ namespace AWLauncherWpf
                         }
                     }
                     if (oldest == null) break;
-                    FrequencyCache.Remove(oldest);
+                    RemoveCacheEntry(oldest);
                 }
             }
         }
@@ -183,6 +221,7 @@ namespace AWLauncherWpf
         public event Action AddRequested;
         public event Action ClearRequested;
         public event Action<string[]> FilesDropped;
+        public event Action<int> NavigateRequested;
 
         public bool BeginDropResolution()
         {
@@ -300,6 +339,12 @@ namespace AWLauncherWpf
                 if (CanClearSource) ClearRequested?.Invoke();
             };
             controls.Children.Add(_clearButton);
+            _navigation = new TrackNavigationBar(
+                _owner != null ? _owner.Localize("Previous track (←)") : "Previous track (←)",
+                _owner != null ? _owner.Localize("Next track (→)") : "Next track (→)",
+                _fontFamily, _fontSize, _fontBold);
+            _navigation.Requested += direction => NavigateRequested?.Invoke(direction);
+            controls.Children.Add(_navigation.Element);
             _zoomOutButton = PreviewWindowToolbar.CreateButton("\u2212",
                 zoomOutTooltip ?? "Zoom out", 36, _fontFamily, _fontSize, _fontBold);
             _zoomOutButton.IsEnabled = false;
@@ -779,6 +824,7 @@ namespace AWLauncherWpf
             ApplyComboTheme(_channelCombo);
             PreviewWindowToolbar.ApplyButtonTheme(_addButton);
             PreviewWindowToolbar.ApplyButtonTheme(_clearButton);
+            if (_navigation != null) _navigation.ApplyTheme();
             PreviewWindowToolbar.ApplyButtonTheme(_exportButton);
             PreviewWindowToolbar.ApplyButtonTheme(_zoomOutButton);
             PreviewWindowToolbar.ApplyButtonTheme(_zoomInButton);
@@ -990,6 +1036,7 @@ namespace AWLauncherWpf
                 _clearButton.FontWeight = FontWeight;
                 _clearButton.Height = Math.Max(32.0, Math.Ceiling(_fontSize * 1.75));
             }
+            if (_navigation != null) _navigation.ApplyFontSettings(_fontFamily, _fontSize, _fontBold);
             if (_dropTarget != null) _dropTarget.ApplyFontSettings(_fontFamily, _fontSize, _fontBold);
             if (_exportButton != null)
             {
@@ -1155,14 +1202,36 @@ namespace AWLauncherWpf
                 _addButton.IsEnabled = CanAddSource;
             if (_clearButton != null)
                 _clearButton.IsEnabled = CanClearSource;
+            // Not blocked during an analysis: a slow track can be skipped.
+            if (_navigation != null) _navigation.SetBlocked(_exportInProgress || _dropResolutionInProgress);
             if (_exportButton != null)
                 _exportButton.IsEnabled = _plot != null && _plot.HasSpectrum && !_analysisInProgress && !_exportInProgress;
             UpdateZoomUi();
         }
 
+        internal void SetNavigation(TrackNavigationState state)
+        {
+            if (_closing || _navigation == null) return;
+            bool appeared = state.Visible && !_navigation.IsAvailable;
+            _navigation.SetState(state);
+            UpdateFrequencyToolbarStates();
+            if (appeared) UpdateMinWidthForBars();
+        }
+
         private void FrequencyAnalysisWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             if (_closing) return;
+            // Left / Right page through the launcher's list, unless a drop-down list is open.
+            bool comboHasKeyboardFocus = _fftCombo.IsKeyboardFocusWithin ||
+                _scaleCombo.IsKeyboardFocusWithin || _channelCombo.IsKeyboardFocusWithin;
+            if ((e.Key == Key.Left || e.Key == Key.Right) && Keyboard.Modifiers == ModifierKeys.None &&
+                _navigation != null && _navigation.IsAvailable && !comboHasKeyboardFocus &&
+                !_fftCombo.IsDropDownOpen && !_scaleCombo.IsDropDownOpen && !_channelCombo.IsDropDownOpen)
+            {
+                if (!e.IsRepeat) _navigation.Request(e.Key == Key.Left ? -1 : 1);
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control && !e.IsRepeat)
             {
                 if (CanAddSource)
@@ -1235,6 +1304,7 @@ namespace AWLauncherWpf
         private async Task LoadSpectrumAsync(int generation, Task stopTask)
         {
             if (_closing || string.IsNullOrWhiteSpace(_sourcePath)) return;
+            int cacheGeneration = Volatile.Read(ref _frequencyCacheGeneration);
 
             bool warmStarted = false;
 
@@ -1357,7 +1427,7 @@ namespace AWLauncherWpf
                         return;
                     }
 
-                    StoreCachedSpectrum(cacheKey, data);
+                    StoreCachedSpectrum(cacheKey, data, cacheGeneration);
                     _plot.SetSpectrum(data);
                     UpdatePlotView();
                     _exportButton.IsEnabled = true;

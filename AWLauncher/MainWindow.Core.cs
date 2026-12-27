@@ -173,6 +173,7 @@ namespace AWLauncherWpf
             bool canSaveLog = hasResults && tracks.Any(t => t.IsDone);
             clearIconBtn.IsEnabled = hasResults;
             saveIconBtn.IsEnabled = canSaveLog;
+            UpdateTrackNavigation();
         }
 
         private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)

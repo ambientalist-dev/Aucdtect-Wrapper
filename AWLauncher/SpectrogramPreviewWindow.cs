@@ -122,6 +122,18 @@ namespace AWLauncherWpf
         public event Action<bool, bool, bool> RememberedOptionsChanged;
         private bool StartAverage { get { return _rememberOptions && _rememberedAverage; } }
         private bool StartGuides { get { return _rememberOptions && _rememberedGuides; } }
+        // Toggle choices of this viewing session. Paging through the list keeps them, so tracks can
+        // be compared; opening a file from outside starts again from the remembered choices.
+        private bool _wantGuides;
+        private bool _wantAverage;
+        // The picture on screen came from the cache: there is no AW process behind it.
+        private bool _restoredFromCache;
+        // A restored picture stays on screen while AW.exe recomputes it (zoom, Average).
+        private bool _holdImageUntilDone;
+        private string _sessionStamp;
+        private TrackNavigationBar _navigation;
+        public event Action<int> NavigateRequested;
+
         private readonly Grid _imageHost;
         private readonly Canvas _guideOverlay;
         // Mouse panning for the live spectrogram surface. Cursor/input are handled
@@ -223,6 +235,8 @@ namespace AWLauncherWpf
             _rememberOptions = rememberOptions;
             _rememberedGuides = rememberedGuides;
             _rememberedAverage = rememberedAverage;
+            _wantGuides = StartGuides;
+            _wantAverage = StartAverage;
             _takcRequiredCallback = takcRequiredCallback;
             _sourcePath = sourcePath;
             _fontFamily = string.IsNullOrWhiteSpace(fontFamily) ? "Segoe UI" : fontFamily;
@@ -290,6 +304,10 @@ namespace AWLauncherWpf
             _addButton.Click += (s, e) => AddRequested?.Invoke();
             _clearButton = MakeZoomButton(clearText, clearText, 68);
             _clearButton.Click += (s, e) => ClearRequested?.Invoke();
+            _navigation = new TrackNavigationBar(T("Previous track (←)"), T("Next track (→)"),
+                fontFamily, fontSize, fontBold);
+            _navigation.Requested += direction => NavigateRequested?.Invoke(direction);
+            controls.Children.Add(_navigation.Element);
             _zoomOutButton = MakeZoomButton("−", zoomOutTooltip, 36);
             _zoomOutButton.Click += (s, e) => ChangeZoom(1.0 / 1.15);
             _zoomInButton = MakeZoomButton("+", zoomInTooltip, 36);
@@ -303,12 +321,12 @@ namespace AWLauncherWpf
             _guideLinesButton = MakeZoomButton(_frequencyGuidesButtonText + " (G)",
                 _showFrequencyGuidesText + " (G)", 104);
             _guideLinesButton.Click += (s, e) => ToggleGuidesByUser();
-            SetFrequencyGuideLinesVisible(StartGuides);
+            SetFrequencyGuideLinesVisible(_wantGuides);
 
             _averageModeButton = MakeZoomButton(_averageModeText + " (A)",
                 _averageModeTooltip + " (A)", 96);
             _averageModeButton.Click += (s, e) => ToggleAverageByUser();
-            _averageModeEnabled = StartAverage;
+            _averageModeEnabled = _wantAverage;
             UpdateAverageModeControls();
 
             string rememberLabel = _localize != null ? _localize("Remember") : "Remember";
@@ -529,6 +547,7 @@ namespace AWLauncherWpf
             }
             foreach (Button button in _toolbarButtons)
                 PreviewWindowToolbar.ApplyButtonTheme(button);
+            if (_navigation != null) _navigation.ApplyTheme();
             // ApplyButtonTheme resets the fill: restore the pressed look of the active toggles.
             ApplyToggleLook(_guideLinesButton, _guideLinesVisible);
             ApplyToggleLook(_averageModeButton, _averageModeEnabled);
@@ -566,6 +585,7 @@ namespace AWLauncherWpf
                 _zoomLabel.FontWeight = FontWeight;
             }
             PreviewWindowToolbar.UpdateFooterSlotHeight(_status);
+            if (_navigation != null) _navigation.ApplyFontSettings(_fontFamily, _fontSize, _fontBold);
             if (_dropTarget != null)
                 _dropTarget.ApplyFontSettings(_fontFamily, _fontSize, _fontBold);
             if (_windowChrome != null)
@@ -643,12 +663,33 @@ namespace AWLauncherWpf
             if (_nativeSizeButton != null) _nativeSizeButton.IsEnabled = viewReady;
             UpdateRememberButtonEnabled();
             UpdateZoomButtonStates();
+            // Not blocked while a spectrogram is being computed: a slow track can be skipped.
+            if (_navigation != null) _navigation.SetBlocked(_pngSaveInProgress || _dropResolutionInProgress);
+        }
+
+        internal void SetNavigation(TrackNavigationState state)
+        {
+            if (_closing || _navigation == null) return;
+            bool appeared = state.Visible && !_navigation.IsAvailable;
+            _navigation.SetState(state);
+            UpdatePreviewToolbarStates();
+            if (appeared && _toolbarPanel != null)
+                MinWidth = PreviewWindowToolbar.RequiredWindowWidth(_toolbarPanel, MinWidth);
         }
 
         private void SpectrogramPreviewWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             if (_closing) return;
             ModifierKeys mods = Keyboard.Modifiers;
+
+            // Left / Right page through the launcher's list, one track per key press.
+            if ((e.Key == Key.Left || e.Key == Key.Right) && mods == ModifierKeys.None &&
+                _navigation != null && _navigation.IsAvailable)
+            {
+                if (!e.IsRepeat) _navigation.Request(e.Key == Key.Left ? -1 : 1);
+                e.Handled = true;
+                return;
+            }
 
             // Ctrl+O = "+ Add"; available exactly when that button is (also with no image loaded yet).
             if (e.Key == Key.O && mods == ModifierKeys.Control)
@@ -830,6 +871,7 @@ namespace AWLauncherWpf
         private void ToggleGuidesByUser()
         {
             SetFrequencyGuideLinesVisible(!_guideLinesVisible);
+            _wantGuides = _guideLinesVisible;
             if (!_rememberOptions) return;
             _rememberedGuides = _guideLinesVisible;
             DisableRememberIfNothingToKeep();
@@ -841,6 +883,7 @@ namespace AWLauncherWpf
             bool before = _averageModeEnabled;
             SetAverageMode(!before);
             // An unsupported file forces the mode off without the user choosing it: do not store that.
+            if (_averageModeEnabled != before) _wantAverage = _averageModeEnabled;
             if (!_rememberOptions || _averageModeEnabled == before) return;
             _rememberedAverage = _averageModeEnabled;
             DisableRememberIfNothingToKeep();
@@ -897,7 +940,7 @@ namespace AWLauncherWpf
         {
             const string normal = "--spectro-preview";
             string args = _baseArguments ?? "";
-            if (StartAverage && args.StartsWith(normal + " ", StringComparison.Ordinal))
+            if (_wantAverage && args.StartsWith(normal + " ", StringComparison.Ordinal))
                 return normal + "-average" + args.Substring(normal.Length);
             return args;
         }
@@ -911,6 +954,11 @@ namespace AWLauncherWpf
                 return;
             }
             if (_averageModeEnabled == enabled) return;
+            if (_restoredFromCache)
+            {
+                SwitchRestoredAverage(enabled);
+                return;
+            }
 
             Process process;
             lock (_processLock) process = _process;
@@ -1383,7 +1431,9 @@ namespace AWLauncherWpf
 
         private void ShowBaseBitmap()
         {
-            if (_backgroundWidth <= 0 || _backgroundHeight <= 0 || _bitmap == null) return;
+            // While a restored picture is being recomputed the new bitmap is still incomplete.
+            if (_holdImageUntilDone ||
+                _backgroundWidth <= 0 || _backgroundHeight <= 0 || _bitmap == null) return;
             _guidePlotX = _baseGuidePlotX;
             _guidePlotY = _baseGuidePlotY;
             _guidePlotWidth = _baseGuidePlotWidth;
@@ -1402,6 +1452,12 @@ namespace AWLauncherWpf
             if (_closing || _fitToWindow || !_fullResolutionZoomSupported || !_headerRead ||
                 _zoomFactor <= NativeZoomFactor + ZoomFactorEpsilon)
                 return;
+
+            if (_restoredFromCache)
+            {
+                ResumeLiveSession();
+                return;
+            }
 
             StopFinalCrossfade();
             Process process;
@@ -1700,12 +1756,131 @@ namespace AWLauncherWpf
             _exePath = exePath;
             _baseArguments = arguments;
             int sessionId = Interlocked.Increment(ref _sessionGeneration);
+            LoadSource(sessionId);
+        }
+
+        // A spectrogram computed earlier is shown at once; otherwise AW.exe is started.
+        private void LoadSource(int sessionId)
+        {
+            SpectrogramSnapshot snapshot = SpectrogramSnapshotCache.TryGet(
+                SpectrogramSnapshotCache.FileStamp(_sourcePath), _wantAverage);
+            if (snapshot != null)
+            {
+                try
+                {
+                    ShowSnapshot(snapshot);
+                    return;
+                }
+                catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is OutOfMemoryException)
+                {
+                    ResetSessionVisuals();
+                }
+            }
             StartProcess(sessionId);
+        }
+
+        private void ShowSnapshot(SpectrogramSnapshot snapshot)
+        {
+            byte[] pixels = snapshot.DecompressPixels();
+            var bitmap = new WriteableBitmap(snapshot.Width, snapshot.Height, 96, 96, PixelFormats.Bgra32, null);
+            bitmap.WritePixels(new Int32Rect(0, 0, snapshot.Width, snapshot.Height), pixels, snapshot.Width * 4, 0);
+
+            StopFinalCrossfade();
+            _restoredFromCache = true;
+            _holdImageUntilDone = false;
+            _headerRead = true;
+            _gotDone = true;
+            _gotError = false;
+            _finalFrameReceived = _edgeReceived = true;
+            _sampleRate = snapshot.SampleRate;
+            _codecName = snapshot.CodecName;
+            _bitrateBasis = snapshot.BitrateBasis;
+            _streamBitrateKbps = snapshot.StreamBitrateKbps;
+            _fileBitrateKbps = snapshot.FileBitrateKbps;
+            UpdateBitrateStatus();
+            _backgroundWidth = snapshot.Width;
+            _backgroundHeight = snapshot.Height;
+            _plotX = snapshot.PlotX;
+            _plotY = snapshot.PlotY;
+            _plotWidth = snapshot.PlotWidth;
+            _plotHeight = snapshot.PlotHeight;
+            _baseGuidePlotX = snapshot.GuideX;
+            _baseGuidePlotY = snapshot.GuideY;
+            _baseGuidePlotWidth = snapshot.GuideWidth;
+            _baseGuidePlotHeight = snapshot.GuideHeight;
+            _fullResolutionZoomSupported = snapshot.FullResolutionZoom;
+            _fullResolutionViewPending = false;
+            _averageUpdatePending = false;
+            _zoomUnavailable = false;
+            _averageModeEnabled = _sessionStartedAverage = snapshot.Average;
+            _bitmap = bitmap;
+            if (_dropTarget != null) _dropTarget.SetEmptyStateVisible(false);
+            ShowBaseBitmap();
+            SetFrequencyGuideLinesVisible(_wantGuides);
+            UpdateAverageModeControls();
+            ShowPreviewStatus(_finishedText);
+            if (_fitToWindow) FitImageToWindow();
+        }
+
+        // Recompute the restored file, keeping its picture, zoom and position until the result is ready.
+        private void ResumeLiveSession()
+        {
+            _restoredFromCache = false;
+            _holdImageUntilDone = true;
+            StartProcess(Volatile.Read(ref _sessionGeneration));
+        }
+
+        private void SwitchRestoredAverage(bool enabled)
+        {
+            _wantAverage = enabled;
+            SpectrogramSnapshot snapshot = SpectrogramSnapshotCache.TryGet(_sessionStamp
+                ?? SpectrogramSnapshotCache.FileStamp(_sourcePath), enabled);
+            if (snapshot == null)
+            {
+                _averageModeEnabled = enabled;
+                ResumeLiveSession();
+                return;
+            }
+            ShowSnapshot(snapshot);
+            if (!_fitToWindow && _zoomFactor > NativeZoomFactor + ZoomFactorEpsilon)
+                RequestFullResolutionView();
+        }
+
+        // Keep the finished picture for paging back to this track.
+        private void CacheCurrentSpectrogram()
+        {
+            if (_closing || _bitmap == null || !_gotDone || _gotError || _averageUpdatePending ||
+                _sessionStamp == null) return;
+            var snapshot = new SpectrogramSnapshot
+            {
+                Width = _bitmap.PixelWidth, Height = _bitmap.PixelHeight,
+                SampleRate = _sampleRate, CodecName = _codecName, BitrateBasis = _bitrateBasis,
+                StreamBitrateKbps = _streamBitrateKbps, FileBitrateKbps = _fileBitrateKbps,
+                PlotX = _plotX, PlotY = _plotY, PlotWidth = _plotWidth, PlotHeight = _plotHeight,
+                GuideX = _baseGuidePlotX, GuideY = _baseGuidePlotY,
+                GuideWidth = _baseGuidePlotWidth, GuideHeight = _baseGuidePlotHeight,
+                FullResolutionZoom = _fullResolutionZoomSupported && !_zoomUnavailable,
+                Average = _averageModeEnabled
+            };
+            byte[] pixels = new byte[checked(snapshot.Width * snapshot.Height * 4)];
+            _bitmap.CopyPixels(pixels, snapshot.Width * 4, 0);
+            string stamp = _sessionStamp;
+            int generation = SpectrogramSnapshotCache.Generation;
+            Task.Run(() =>
+            {
+                try
+                {
+                    snapshot.CompressedPixels = SpectrogramSnapshot.Compress(pixels);
+                    SpectrogramSnapshotCache.Store(stamp, snapshot, generation);
+                }
+                catch (OutOfMemoryException) { }
+            });
         }
 
         // Replace the one-file preview in this same window. A generation token
         // prevents callbacks from the stopped process from touching the new session.
-        public void StartSession(string sourcePath, string exePath, string arguments, string tempDirectoryOverride)
+        public void StartSession(string sourcePath, string exePath, string arguments,
+            string tempDirectoryOverride, bool keepViewChoices = false)
         {
             if (_closing || !IsVisible || string.IsNullOrWhiteSpace(sourcePath)) return;
 
@@ -1728,8 +1903,13 @@ namespace AWLauncherWpf
             _exePath = exePath;
             _baseArguments = arguments;
             _tempDirectoryOverride = tempDirectoryOverride ?? "";
+            if (!keepViewChoices)
+            {
+                _wantGuides = StartGuides;
+                _wantAverage = StartAverage;
+            }
             ResetSessionVisuals();
-            StartProcess(sessionId);
+            LoadSource(sessionId);
         }
 
         // Clear in place: stop the AW process and drop the image, but keep this same window
@@ -1754,6 +1934,8 @@ namespace AWLauncherWpf
 
             _sourcePath = null;
             Title = _windowTitle;
+            _wantGuides = StartGuides;
+            _wantAverage = StartAverage;
             ResetSessionVisuals();
             _preparationProgress.IsIndeterminate = false;
             _preparationProgress.Visibility = Visibility.Collapsed;
@@ -1766,6 +1948,9 @@ namespace AWLauncherWpf
         private void ResetSessionVisuals()
         {
             StopFinalCrossfade();
+            _restoredFromCache = false;
+            _holdImageUntilDone = false;
+            _sessionStamp = null;
             _gotDone = false;
             _gotError = false;
             _pngSaveInProgress = false;
@@ -1795,7 +1980,7 @@ namespace AWLauncherWpf
             _finalFrameReceived = false;
             _edgeReceived = false;
             _fullResolutionZoomSupported = false;
-            _averageModeEnabled = StartAverage;
+            _averageModeEnabled = _wantAverage;
             _averageUpdatePending = false;
             _fullResolutionViewPending = false;
             _zoomUnavailable = false;
@@ -1815,7 +2000,7 @@ namespace AWLauncherWpf
             _status.Visibility = Visibility.Collapsed;
             _zoomLabel.Visibility = Visibility.Collapsed;
             if (_dropTarget != null) _dropTarget.SetEmptyStateVisible(false);
-            SetFrequencyGuideLinesVisible(StartGuides);
+            SetFrequencyGuideLinesVisible(_wantGuides);
             UpdateAverageModeControls();
             UpdatePreviewToolbarStates();
         }
@@ -1835,7 +2020,7 @@ namespace AWLauncherWpf
                     _backgroundWidth = 0;
                 _backgroundHeight = 0;
                 _sampleRate = 0;
-                SetFrequencyGuideLinesVisible(StartGuides);
+                SetFrequencyGuideLinesVisible(_wantGuides);
                 _guideOverlay.Children.Clear();
                 _plotX = _plotY = _plotWidth = _plotHeight = 0;
                 _guidePlotX = _guidePlotY = _guidePlotWidth = _guidePlotHeight = 0;
@@ -1848,7 +2033,8 @@ namespace AWLauncherWpf
                 _finalFrameReceived = false;
                 _edgeReceived = false;
                 _fullResolutionZoomSupported = false;
-                _sessionStartedAverage = StartAverage;
+                _sessionStartedAverage = _wantAverage;
+                _sessionStamp = SpectrogramSnapshotCache.FileStamp(_sourcePath);
                 _averageModeEnabled = _sessionStartedAverage;
                 _averageUpdatePending = false;
                 UpdateAverageModeControls();
@@ -2066,6 +2252,15 @@ namespace AWLauncherWpf
                     _gotDone = true;
                     DispatchUi(() =>
                     {
+                        CacheCurrentSpectrogram();
+                        if (_holdImageUntilDone)
+                        {
+                            _holdImageUntilDone = false;
+                            ShowBaseBitmap();
+                            if (_fitToWindow) FitImageToWindow();
+                            else if (_zoomFactor > NativeZoomFactor + ZoomFactorEpsilon)
+                                RequestFullResolutionView();
+                        }
                         RefreshFrequencyGuideLines();
                         if (_fullResolutionViewPending) return;
                         ShowPreviewStatus(_zoomUnavailable ? _zoomUnavailableText : _finishedText);
@@ -2234,6 +2429,7 @@ namespace AWLauncherWpf
                 bitmap.WritePixels(new Int32Rect(0, 0, _backgroundWidth, _backgroundHeight),
                     pixels, _backgroundWidth * 4, 0);
                 _bitmap = bitmap;
+                if (_holdImageUntilDone) return; // the restored picture stays until DONE
                 _image.Source = bitmap;
                 if (_dropTarget != null) _dropTarget.SetEmptyStateVisible(false);
                 SetImageHostSize(_backgroundWidth, _backgroundHeight);
@@ -2348,6 +2544,7 @@ namespace AWLauncherWpf
                 _averageUpdatePending = false;
                 if (_zoomFactor <= 1.001)
                     _image.Source = _bitmap;
+                CacheCurrentSpectrogram();
                 if (_gotDone)
                     ShowPreviewStatus(_zoomUnavailable ? _zoomUnavailableText : _finishedText);
                 else

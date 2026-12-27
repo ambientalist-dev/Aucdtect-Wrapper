@@ -519,6 +519,7 @@ namespace AWLauncherWpf
             BuildUi();
             LoadSettings();
             TooltipPolicy.Enabled = showTooltips;
+            tracks.CollectionChanged += (s, e) => ScheduleTrackListSync();
 
             AllowDrop = true;
             DragEnter += MainWindow_DragEnter;

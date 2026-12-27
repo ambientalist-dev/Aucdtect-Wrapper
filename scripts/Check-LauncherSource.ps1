@@ -12,12 +12,14 @@ $requiredFiles = @(
     'MainWindow.Core.cs',
     'MainWindow.Dialogs.cs',
     'MainWindow.Localization.cs',
+    'MainWindow.Navigation.cs',
     'MainWindow.ProcessManagement.cs',
     'MainWindow.Settings.cs',
     'MainWindow.UiBuilder.cs',
     'MainWindow.cs',
     'NativeFolderBrowserDialog.cs',
     'SpectrogramPreviewWindow.cs',
+    'TrackNavigation.cs',
     'Launcher.ico'
 )
 
