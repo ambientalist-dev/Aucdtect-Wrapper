@@ -264,7 +264,7 @@ namespace AWLauncherWpf
                     var selected = listView.SelectedItem as TrackViewModel;
                     if (selected != null)
                     {
-                        OpenTrackFile(selected);
+                        RunDoubleClickAction(selected);
                         e.Handled = true;
                     }
                 }

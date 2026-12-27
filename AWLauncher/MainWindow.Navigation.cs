@@ -5,63 +5,66 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace AWLauncherWpf
 {
-    // MainWindow (partial): right-click action on a track, paging through the list from the
+    // MainWindow (partial): double-click action on a track, paging through the list from the
     // tool windows, and keeping the spectrum caches in step with the list.
     public partial class MainWindow
     {
-        // ---- Right-click action (settings dialog, ini key "RightClickAction") ----
+        // ---- Double-click action (settings dialog, ini key "DoubleClickAction"; Enter does the same) ----
 
-        private const string DefaultRightClickAction = "Open";
-        private string rightClickAction = DefaultRightClickAction;
+        private const string DefaultDoubleClickAction = "Open";
+        private string doubleClickAction = DefaultDoubleClickAction;
 
         // Ini value and menu caption (localization key), in the order of the settings list.
-        private static readonly string[][] RightClickActions =
+        private static readonly string[][] DoubleClickActions =
         {
             new[] { "Open", "Open file" },
             new[] { "Info", "Track information" },
             new[] { "Spectrogram", "View spectrogram" },
             new[] { "Frequency", "Frequency analysis" },
-            new[] { "Folder", "Show in folder" },
-            new[] { "Menu", "Context menu" }
+            new[] { "Folder", "Show in folder" }
         };
 
-        private static string NormalizeRightClickAction(string value)
+        private static string NormalizeDoubleClickAction(string value)
         {
-            foreach (string[] action in RightClickActions)
+            foreach (string[] action in DoubleClickActions)
                 if (string.Equals(action[0], value, StringComparison.OrdinalIgnoreCase)) return action[0];
-            return DefaultRightClickAction;
+            return DefaultDoubleClickAction;
         }
 
-        // Runs the chosen action instead of opening the menu. False leaves the menu to open:
-        // keyboard request, Shift, several tracks, or an action that is unavailable right now.
-        private bool TryRunRightClickAction(ContextMenuEventArgs e)
+        private MenuItem MenuItemForAction(string action)
         {
-            if (e.CursorLeft < 0 || (Keyboard.Modifiers & ModifierKeys.Shift) != 0) return false;
-            if (FindListViewItem(e.OriginalSource as DependencyObject) == null) return false;
-            List<TrackViewModel> selected = GetSelectedTracks();
-            if (selected.Count != 1) return false;
-
-            MenuItem item;
-            switch (rightClickAction)
+            switch (action)
             {
-                case "Open": item = trackOpenMenuItem; break;
-                case "Info": item = trackInfoMenuItem; break;
-                case "Spectrogram": item = trackPreviewSpectrogramMenuItem; break;
-                case "Frequency": item = trackFrequencyAnalysisMenuItem; break;
-                case "Folder": item = trackShowFolderMenuItem; break;
-                default: return false;
+                case "Info": return trackInfoMenuItem;
+                case "Spectrogram": return trackPreviewSpectrogramMenuItem;
+                case "Frequency": return trackFrequencyAnalysisMenuItem;
+                case "Folder": return trackShowFolderMenuItem;
+                default: return trackOpenMenuItem;
             }
-            if (!item.IsEnabled) return false;
+        }
 
-            // Same handler as the menu command; run it after the mouse event has finished.
-            Dispatcher.BeginInvoke(new Action(() =>
-                item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent))));
-            return true;
+        // The track must be the only selected one. An action that is unavailable right now
+        // (for example a spectrogram during analysis) shows the menu, where it is greyed out.
+        private void RunDoubleClickAction(TrackViewModel vm)
+        {
+            if (doubleClickAction == DefaultDoubleClickAction)
+            {
+                OpenTrackFile(vm);
+                return;
+            }
+            UpdateTrackContextMenu();
+            MenuItem item = MenuItemForAction(doubleClickAction);
+            if (item.IsEnabled)
+            {
+                item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                return;
+            }
+            trackContextMenu.PlacementTarget = listView;
+            trackContextMenu.IsOpen = true;
         }
 
         // ---- Paging through the track list ----

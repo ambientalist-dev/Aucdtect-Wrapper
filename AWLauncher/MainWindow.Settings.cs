@@ -32,6 +32,7 @@ namespace AWLauncherWpf
         {
             loadingSettings = true;
             bool iniSpectroAll = false, iniSpectroOnly = false, iniNoFiles = false, iniAuCDtectOnly = false;
+            bool iniDoubleClickAction = false;
             maxJobsOverride = 0;
             autoStart = false;
             optimizePng = false;
@@ -40,7 +41,7 @@ namespace AWLauncherWpf
             tempDirectoryOverride = "";
             showRowSeparators = true;
             showTooltips = true;
-            rightClickAction = DefaultRightClickAction;
+            doubleClickAction = DefaultDoubleClickAction;
             spectroRemember = false;
             spectroGuides = false;
             spectroAverage = false;
@@ -105,9 +106,15 @@ namespace AWLauncherWpf
                         {
                             showTooltips = value != "0";
                         }
-                        else if (string.Equals(key, "RightClickAction", StringComparison.OrdinalIgnoreCase))
+                        else if (string.Equals(key, "RightClickAction", StringComparison.OrdinalIgnoreCase) && !iniDoubleClickAction)
                         {
-                            rightClickAction = NormalizeRightClickAction(value);
+                            // Migrate the previous trigger's choice when no new-format value is saved.
+                            doubleClickAction = NormalizeDoubleClickAction(value);
+                        }
+                        else if (string.Equals(key, "DoubleClickAction", StringComparison.OrdinalIgnoreCase))
+                        {
+                            doubleClickAction = NormalizeDoubleClickAction(value);
+                            iniDoubleClickAction = true;
                         }
                         else if (string.Equals(key, "SpectroRemember", StringComparison.OrdinalIgnoreCase))
                         {
@@ -336,7 +343,7 @@ namespace AWLauncherWpf
                     "LogFormat=" + logFormat,
                     "RowSeparators=" + (showRowSeparators ? "1" : "0"),
                     "ShowTooltips=" + (showTooltips ? "1" : "0"),
-                    "RightClickAction=" + rightClickAction,
+                    "DoubleClickAction=" + doubleClickAction,
                     "AutoStart=" + (autoStart ? "1" : "0"),
                     "OptimizePng=" + (optimizePng ? "1" : "0"),
                     "TempDirectory=" + (tempDirectoryOverride ?? ""),
@@ -439,7 +446,7 @@ namespace AWLauncherWpf
         private void ShowSettingsDialog()
         {
             double labelColWidth = Math.Max(Math.Round(86.0 * uiFontSize / 13.0),
-                MeasureTextWidth(new[] { L("Font"), L("Language"), L("Theme"), L("HTML log"), L("Report format"), L("Temp folder"), L("Right-click on a track") }) + 16);
+                MeasureTextWidth(new[] { L("Font"), L("Language"), L("Theme"), L("HTML log"), L("Report format"), L("Temp folder"), L("Double-click on a track") }) + 16);
             Func<string, double, TextBlock> sectionHeader = (text, top) => new TextBlock
             {
                 Text = text,
@@ -558,18 +565,18 @@ namespace AWLauncherWpf
             Grid.SetColumn(themeCombo, 1);
             themeRow.Children.Add(themeCombo);
 
-            var rightClickRow = new Grid { Margin = new Thickness(0, 12, 0, 0) };
-            rightClickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelColWidth) });
-            rightClickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var rightClickLabel = new TextBlock
+            var doubleClickRow = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+            doubleClickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelColWidth) });
+            doubleClickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var doubleClickLabel = new TextBlock
             {
-                Text = L("Right-click on a track"),
+                Text = L("Double-click on a track"),
                 VerticalAlignment = VerticalAlignment.Center,
                 Foreground = Theme.Brush("TextDim")
             };
-            Grid.SetColumn(rightClickLabel, 0);
-            rightClickRow.Children.Add(rightClickLabel);
-            var rightClickCombo = new ComboBox
+            Grid.SetColumn(doubleClickLabel, 0);
+            doubleClickRow.Children.Add(doubleClickLabel);
+            var doubleClickCombo = new ComboBox
             {
                 Height = ScaledControlHeight(28),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -580,12 +587,12 @@ namespace AWLauncherWpf
                 Template = modeCombo.Template,
                 ItemContainerStyle = modeCombo.ItemContainerStyle
             };
-            foreach (string[] action in RightClickActions)
-                rightClickCombo.Items.Add(L(action[1]));
-            rightClickCombo.Width = ComboWidthFor(RightClickActions.Select(a => L(a[1])), 170);
-            rightClickCombo.SelectedIndex = Array.FindIndex(RightClickActions, a => a[0] == rightClickAction);
-            Grid.SetColumn(rightClickCombo, 1);
-            rightClickRow.Children.Add(rightClickCombo);
+            foreach (string[] action in DoubleClickActions)
+                doubleClickCombo.Items.Add(L(action[1]));
+            doubleClickCombo.Width = ComboWidthFor(DoubleClickActions.Select(a => L(a[1])), 170);
+            doubleClickCombo.SelectedIndex = Array.FindIndex(DoubleClickActions, a => a[0] == doubleClickAction);
+            Grid.SetColumn(doubleClickCombo, 1);
+            doubleClickRow.Children.Add(doubleClickCombo);
 
             var formatRow = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             formatRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelColWidth) });
@@ -914,10 +921,10 @@ namespace AWLauncherWpf
                     TooltipPolicy.Enabled = showTooltips;
                     settingsChanged = true;
                 }
-                string actionValue = RightClickActions[Math.Max(0, rightClickCombo.SelectedIndex)][0];
-                if (actionValue != rightClickAction)
+                string actionValue = DoubleClickActions[Math.Max(0, doubleClickCombo.SelectedIndex)][0];
+                if (actionValue != doubleClickAction)
                 {
-                    rightClickAction = actionValue;
+                    doubleClickAction = actionValue;
                     settingsChanged = true;
                 }
                 if (settingsChanged)
@@ -983,8 +990,7 @@ namespace AWLauncherWpf
             panel.Children.Add(boldCheck);
             panel.Children.Add(rowSepCheck);
             panel.Children.Add(tooltipsCheck);
-            panel.Children.Add(rightClickRow);
-            panel.Children.Add(hint(L("Shift+right-click always opens the context menu."), 6));
+            panel.Children.Add(doubleClickRow);
             panel.Children.Add(sectionHeader(L("Analysis and report"), 20));
             panel.Children.Add(formatRow);
             panel.Children.Add(reportRow);
@@ -1089,7 +1095,7 @@ namespace AWLauncherWpf
             showRowSeparators = true;
             showTooltips = true;
             TooltipPolicy.Enabled = true;
-            rightClickAction = DefaultRightClickAction;
+            doubleClickAction = DefaultDoubleClickAction;
             spectroRemember = false;
             spectroGuides = false;
             spectroAverage = false;

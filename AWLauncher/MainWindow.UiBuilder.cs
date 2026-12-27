@@ -1479,7 +1479,7 @@ namespace AWLauncherWpf
                 trackContextMenu.BeginAnimation(UIElement.OpacityProperty, null);
                 trackContextMenu.Opacity = 0.0;
                 UpdateTrackContextMenu();
-                if (listView == null || listView.SelectedItems.Count == 0 || TryRunRightClickAction(e))
+                if (listView == null || listView.SelectedItems.Count == 0)
                     e.Handled = true;
                 else
                     PrefetchTrackInformationForSelection();
@@ -1872,12 +1872,17 @@ namespace AWLauncherWpf
 
         private void ListView_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            var dep = e.OriginalSource as DependencyObject;
-            while (dep != null && !(dep is ListViewItem))
-                dep = VisualTreeHelper.GetParent(dep);
-
-            if (dep is ListViewItem item && item.Content is TrackViewModel vm)
-                OpenTrackFile(vm);
+            if (e.ChangedButton != MouseButton.Left) return;
+            ListViewItem item = FindListViewItem(e.OriginalSource as DependencyObject);
+            if (item != null && item.Content is TrackViewModel vm)
+            {
+                if (listView.SelectedItems.Count != 1 || !item.IsSelected)
+                {
+                    listView.SelectedItems.Clear();
+                    item.IsSelected = true;
+                }
+                RunDoubleClickAction(vm);
+            }
         }
 
         private void OpenTrackFile(TrackViewModel vm)
@@ -2504,7 +2509,7 @@ namespace AWLauncherWpf
                     </Setter>
                 </Style>"));
 
-            trackOpenMenuItem = new MenuItem { Header = L("Open file"), InputGestureText = "Enter", Style = itemStyle };
+            trackOpenMenuItem = new MenuItem { Header = L("Open file"), Style = itemStyle };
             trackOpenMenuItem.Click += (s, e) =>
             {
                 var selected = GetSelectedTracks();
@@ -2622,6 +2627,12 @@ namespace AWLauncherWpf
                 ? Visibility.Visible : Visibility.Collapsed;
             trackCopyNamesMenuItem.Header = L(selected.Count == 1 ? "Copy filename" : "Copy filenames");
             trackCopyPathsMenuItem.Header = L(selected.Count == 1 ? "Copy full path" : "Copy full paths");
+            // Enter does the same as a double-click: show it next to that command.
+            foreach (string[] action in DoubleClickActions)
+            {
+                MenuItem actionItem = MenuItemForAction(action[0]);
+                actionItem.InputGestureText = action[0] == doubleClickAction ? "Enter" : "";
+            }
             trackCopyNamesMenuItem.IsEnabled = selected.Count > 0;
             trackCopyPathsMenuItem.IsEnabled = selected.Count > 0;
         }
