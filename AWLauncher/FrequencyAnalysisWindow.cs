@@ -1222,10 +1222,8 @@ namespace AWLauncherWpf
         {
             if (_closing) return;
             // Left / Right page through the launcher's list, unless a drop-down list is open.
-            bool comboHasKeyboardFocus = _fftCombo.IsKeyboardFocusWithin ||
-                _scaleCombo.IsKeyboardFocusWithin || _channelCombo.IsKeyboardFocusWithin;
             if ((e.Key == Key.Left || e.Key == Key.Right) && Keyboard.Modifiers == ModifierKeys.None &&
-                _navigation != null && _navigation.IsAvailable && !comboHasKeyboardFocus &&
+                _navigation != null && _navigation.IsAvailable &&
                 !_fftCombo.IsDropDownOpen && !_scaleCombo.IsDropDownOpen && !_channelCombo.IsDropDownOpen)
             {
                 if (!e.IsRepeat) _navigation.Request(e.Key == Key.Left ? -1 : 1);
