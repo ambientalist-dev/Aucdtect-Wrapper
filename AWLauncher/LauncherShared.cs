@@ -1324,6 +1324,7 @@ internal sealed class PreviewWindowChrome
             _savedWidth = _window.RestoreBounds.Width;
             _savedHeight = _window.RestoreBounds.Height;
 
+            BeginSeamlessTransition();
             _window.WindowState = WindowState.Normal;
             _window.WindowStyle = WindowStyle.None;
             _window.ResizeMode = ResizeMode.NoResize;
@@ -1334,6 +1335,7 @@ internal sealed class PreviewWindowChrome
         private void ExitFullScreen()
         {
             if (!_isFullScreen) return;
+            BeginSeamlessTransition();
             _window.WindowState = WindowState.Normal;
             _window.WindowStyle = _savedWindowStyle;
             _window.ResizeMode = _savedResizeMode;
@@ -1348,6 +1350,34 @@ internal sealed class PreviewWindowChrome
                 ? WindowState.Normal : _savedWindowState;
             _isFullScreen = false;
             UpdateMenuLabel();
+        }
+
+        private const int DwmTransitionsForceDisabled = 3;
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute,
+                                                        ref int value, int size);
+
+        // Hide the half-laid-out frames of a full-screen switch: no DWM animation,
+        // and the content reappears after layout and the deferred fit have run.
+        private void BeginSeamlessTransition()
+        {
+            var content = _window.Content as UIElement;
+            SetTransitionsDisabled(true);
+            if (content != null) content.Opacity = 0;
+            _window.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (content != null) content.Opacity = 1;
+                SetTransitionsDisabled(false);
+            }), System.Windows.Threading.DispatcherPriority.ContextIdle);
+        }
+
+        private void SetTransitionsDisabled(bool disabled)
+        {
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
+            if (handle == IntPtr.Zero) return;
+            int value = disabled ? 1 : 0;
+            DwmSetWindowAttribute(handle, DwmTransitionsForceDisabled, ref value, sizeof(int));
         }
 
         private void Window_Closed(object sender, EventArgs e)

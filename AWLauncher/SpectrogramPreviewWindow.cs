@@ -122,8 +122,8 @@ namespace AWLauncherWpf
         public event Action<bool, bool, bool> RememberedOptionsChanged;
         private bool StartAverage { get { return _rememberOptions && _rememberedAverage; } }
         private bool StartGuides { get { return _rememberOptions && _rememberedGuides; } }
-        // Toggle choices of this viewing session. Paging through the list keeps them, so tracks can
-        // be compared; opening a file from outside starts again from the remembered choices.
+        // Toggle choices of the track on screen. Every new track, paging included, starts again
+        // from the remembered choices (both off without Remember).
         private bool _wantGuides;
         private bool _wantAverage;
         // The picture on screen came from the cache: there is no AW process behind it.
@@ -1849,7 +1849,14 @@ namespace AWLauncherWpf
         // Keep the finished picture for paging back to this track.
         private void CacheCurrentSpectrogram()
         {
-            if (_closing || _bitmap == null || !_gotDone || _gotError || _averageUpdatePending ||
+            CacheSpectrogram(_averageModeEnabled, null);
+        }
+
+        // plotPixels, when given, replaces the plot area of the copy being cached.
+        private void CacheSpectrogram(bool average, byte[] plotPixels)
+        {
+            if (_closing || _bitmap == null || !_gotDone || _gotError ||
+                (_averageUpdatePending && plotPixels == null) ||
                 _sessionStamp == null) return;
             var snapshot = new SpectrogramSnapshot
             {
@@ -1860,10 +1867,16 @@ namespace AWLauncherWpf
                 GuideX = _baseGuidePlotX, GuideY = _baseGuidePlotY,
                 GuideWidth = _baseGuidePlotWidth, GuideHeight = _baseGuidePlotHeight,
                 FullResolutionZoom = _fullResolutionZoomSupported && !_zoomUnavailable,
-                Average = _averageModeEnabled
+                Average = average
             };
             byte[] pixels = new byte[checked(snapshot.Width * snapshot.Height * 4)];
             _bitmap.CopyPixels(pixels, snapshot.Width * 4, 0);
+            if (plotPixels != null)
+            {
+                for (int row = 0; row < _plotHeight; row++)
+                    Buffer.BlockCopy(plotPixels, row * _plotWidth * 4, pixels,
+                        ((_plotY + row) * snapshot.Width + _plotX) * 4, _plotWidth * 4);
+            }
             string stamp = _sessionStamp;
             int generation = SpectrogramSnapshotCache.Generation;
             Task.Run(() =>
@@ -1880,7 +1893,7 @@ namespace AWLauncherWpf
         // Replace the one-file preview in this same window. A generation token
         // prevents callbacks from the stopped process from touching the new session.
         public void StartSession(string sourcePath, string exePath, string arguments,
-            string tempDirectoryOverride, bool keepViewChoices = false)
+            string tempDirectoryOverride)
         {
             if (_closing || !IsVisible || string.IsNullOrWhiteSpace(sourcePath)) return;
 
@@ -1903,11 +1916,9 @@ namespace AWLauncherWpf
             _exePath = exePath;
             _baseArguments = arguments;
             _tempDirectoryOverride = tempDirectoryOverride ?? "";
-            if (!keepViewChoices)
-            {
-                _wantGuides = StartGuides;
-                _wantAverage = StartAverage;
-            }
+            // Without Remember every track starts with both toggles off.
+            _wantGuides = StartGuides;
+            _wantAverage = StartAverage;
             ResetSessionVisuals();
             LoadSource(sessionId);
         }
@@ -2286,6 +2297,9 @@ namespace AWLauncherWpf
                 case 13:
                     ReadFrameReplacement(payload, sessionId);
                     break;
+                case 14:
+                    ReadAlternateModeFrame(payload, sessionId);
+                    break;
                 default:
                     throw new InvalidDataException("Unknown AWSP message type: " + type + ".");
             }
@@ -2551,6 +2565,31 @@ namespace AWLauncherWpf
                     ShowPreviewProgress(false, _lastAnalysisProgress);
                 UpdatePreviewToolbarStates();
             }, sessionId);
+            _lastFrameSequence = (int)sequence;
+        }
+
+        // The other Average state of the finished picture: cached, never shown from here.
+        private void ReadAlternateModeFrame(byte[] payload, int sessionId)
+        {
+            if (!_gotDone || _palette == null || payload.Length < 12)
+                throw new InvalidDataException("ALTERNATE_FRAME must follow DONE.");
+
+            uint sequence = ReadUInt32(payload, 0);
+            byte progress = payload[4];
+            byte flags = payload[5];
+            ushort mode = ReadUInt16(payload, 6);
+            uint filled = ReadUInt32(payload, 8);
+            if (mode > 1 || flags != 1 || progress != 100 || filled != _plotWidth ||
+                (int)sequence != _lastFrameSequence + 1 ||
+                12L + (long)_plotHeight * filled != payload.Length)
+                throw new InvalidDataException("ALTERNATE_FRAME is invalid.");
+
+            int pixelCount = checked(_plotHeight * (int)filled);
+            byte[] bgra = new byte[checked(pixelCount * 4)];
+            for (int i = 0, dst = 0; i < pixelCount; i++, dst += 4)
+                Buffer.BlockCopy(_palette, payload[12 + i] * 4, bgra, dst, 4);
+
+            DispatchUi(() => CacheSpectrogram(mode == 1, bgra), sessionId);
             _lastFrameSequence = (int)sequence;
         }
 

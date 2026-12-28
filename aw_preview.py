@@ -608,6 +608,43 @@ def _preview_send_final(session: _PreviewSession) -> None:
     session.send(5, b"")
 
 
+def _preview_send_alternate_mode(session: _PreviewSession) -> None:
+    """Send the other reduction of the finished image, for the launcher's cache.
+
+    Message type 14: the launcher and AW.exe must come from the same build.
+    It lets Average switch at once after paging back to this track, without
+    decoding the file again. Optional: a failure leaves the preview as it is.
+    """
+    render = session.render
+    if session.preview_store is None or not session.preview_store.available:
+        return
+    shown = session.active_reduction
+    alternate = "max" if session.average_mode_enabled else "mean"
+    try:
+        if alternate == session.initial_reduction:
+            alternate_db = session.accumulator.snapshot_db()
+        else:
+            session.active_reduction = alternate
+            alternate_db = session.stored_db()
+        x_filled, pixels = _preview_make_frame_pixels(
+            session.accumulator, render.row_map, render.final_col_map, CLIP_DB_MIN,
+            final=True, snapshot=alternate_db,
+        )
+        pw, ph = render.plot_rect["width"], render.plot_rect["height"]
+        if x_filled != pw or len(pixels) != ph * pw:
+            raise RuntimeError("alternate-mode frame has invalid dimensions")
+    except Exception as exc:  # optional: never lose the finished preview
+        logger.warning("alternate preview mode was not prepared: %s", exc)
+        return
+    finally:
+        session.active_reduction = shown
+    # The reserved field names the mode of these pixels: 1 is Average.
+    frame_prefix = struct.pack(
+        "<IBBHI", session.sequence, 100, 1, int(alternate == "mean"), x_filled)
+    session.send(14, frame_prefix + pixels)
+    session.sequence += 1
+
+
 def _preview_start_stale_cleanup() -> None:
     def _cleanup_stale_preview_dirs():
         try:
@@ -729,6 +766,7 @@ def _run_spectro_preview(
         _preview_decode(session, audio_stream)
         _preview_send_final(session)
         if session.has_control_pipe:
+            _preview_send_alternate_mode(session)
             _preview_start_stale_cleanup()
         # The interactive loop below only needs the accumulator, the raw STFT
         # store and the pixel maps. Drop the base figure so an open preview

@@ -115,7 +115,7 @@ namespace AWLauncherWpf
         {
             if (isRunning || preparingInputs || !ReferenceEquals(activeSpectrogramPreview, preview)) return;
             string next = FindAdjacentTrack(preview.SourcePath, direction);
-            if (next != null) OpenSpectrogramMode(next, true);
+            if (next != null) OpenSpectrogramMode(next);
         }
 
         private void NavigateFrequencyAnalysis(FrequencyAnalysisWindow window, int direction)

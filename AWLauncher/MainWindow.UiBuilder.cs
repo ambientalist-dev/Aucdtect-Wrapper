@@ -2163,7 +2163,7 @@ namespace AWLauncherWpf
 
         // Shared mode entry point. A null path opens the same one-file viewer in
         // an empty Add-ready state; context-menu and Add calls pass a file path.
-        private void OpenSpectrogramMode(string fullPath = null, bool paging = false)
+        private void OpenSpectrogramMode(string fullPath = null)
         {
             if (isRunning || preparingInputs) return;
 
@@ -2225,7 +2225,7 @@ namespace AWLauncherWpf
                 // state are replaced.
                 var existingPreview = activeSpectrogramPreview;
                 System.Threading.Interlocked.Exchange(ref takcRequiredWarningShown, 0);
-                existingPreview.StartSession(fullPath, exePath, previewArgs, previewTempOverride, paging);
+                existingPreview.StartSession(fullPath, exePath, previewArgs, previewTempOverride);
                 UpdateTrackNavigation();
                 // Preserve a maximized/normal window as-is. Restore only if it was
                 // explicitly minimized before the shared entry point was invoked.
