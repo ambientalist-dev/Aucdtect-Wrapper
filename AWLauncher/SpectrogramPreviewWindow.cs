@@ -404,7 +404,8 @@ namespace AWLauncherWpf
             _imageScroll = new ScrollViewer
             {
                 Content = _imageHost,
-                Padding = new Thickness(12),
+                // Small vertical padding: a 980 px picture must fit a 1080p full screen at 100%.
+                Padding = new Thickness(12, 6, 12, 6),
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
