@@ -1,5 +1,5 @@
 ﻿// SPDX-License-Identifier: GPL-3.0-or-later
-// Aucdtect Wrapper 0.7.5 launcher
+// Aucdtect Wrapper launcher
 
 using System;
 using System.Collections.Generic;
@@ -536,7 +536,7 @@ namespace AWLauncherWpf
                 if (!warmPoolLog) return;
                 try
                 {
-                    string path = AppPackaging.LogFilePath("AWLauncher_warm.log");
+                    string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AWLauncher_warm.log");
                     string line = DateTime.Now.ToString("O", CultureInfo.InvariantCulture) + " " + msg + Environment.NewLine;
                     lock (WarmPoolLogLock)
                     {
@@ -610,7 +610,7 @@ namespace AWLauncherWpf
             });
             heading.Children.Add(new TextBlock
             {
-                Text = "Aucdtect Wrapper 0.7.5",
+                Text = "Aucdtect Wrapper " + AppVersion,
                 FontSize = uiFontSize + 1.0,
                 FontWeight = FontWeights.Bold,
                 Foreground = Theme.Brush("Accent"),

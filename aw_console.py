@@ -21,24 +21,16 @@ from aw_textlayout import _truncate_visible, pad_unicode
 def _resolve_log_dir(base_path: Path) -> Path:
     """Folder for AW_debug.log and AW_crash.log.
 
-    Portable build: next to the program, exactly as before. Microsoft Store
-    (MSIX) build: the install folder (...\\WindowsApps\\...) is read-only, so
-    the logs go to %LOCALAPPDATA%\\Aucdtect Wrapper\\Logs instead; the same
-    fallback applies to any other install folder that is not writable.
+    Next to the program; if that folder is not writable (e.g. Program Files),
+    %LOCALAPPDATA%\\Aucdtect Wrapper\\Logs is used instead.
     AW_LOG_DIR overrides both (the launcher or a test harness may set it).
-    In an MSIX package Windows may virtualize AppData: files the app newly creates
-    there can land in a private per-package store
-    (%LOCALAPPDATA%\\Packages\\<PFN>\\LocalCache\\Local\\...) that is merged into the
-    app's view of AppData. The code below works either way; where the files really
-    end up is confirmed only on an installed test package.
     """
     override = os.environ.get("AW_LOG_DIR", "").strip()
     candidates = []
     if override:
         candidates.append(Path(override))
     else:
-        packaged = "\\windowsapps\\" in str(base_path).lower().replace("/", "\\") + "\\"
-        if not packaged and os.access(str(base_path), os.W_OK):
+        if os.access(str(base_path), os.W_OK):
             return base_path
         local = os.environ.get("LOCALAPPDATA", "").strip()
         if local:

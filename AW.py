@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Aucdtect Wrapper 0.7.5 (CD-Quality Verifier).
+"""Aucdtect Wrapper (CD-Quality Verifier).
 
 Batch front end for auCDtect: converts audio files to 16-bit/44.1 kHz PCM with
 FFmpeg, runs auCDtect on each track, renders spectrograms and writes an HTML or

@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- The version is set only in aw_version.py -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)aw_version.py')), '\d+\.\d+\.\d+').Value)</Version>
+  </PropertyGroup>
+</Project>

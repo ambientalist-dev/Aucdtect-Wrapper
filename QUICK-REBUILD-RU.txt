@@ -1,4 +1,4 @@
-﻿Aucdtect Wrapper 0.7.5 — быстрая пересборка portable-релиза
+﻿Aucdtect Wrapper — быстрая пересборка portable-релиза
 
 Назначение
 ----------
@@ -6,8 +6,8 @@
 - AW.exe через PyInstaller в режиме onedir;
 - AWLauncher.exe через .NET Framework 4.7.2 / WPF.
 
-Затем он формирует папку release\Aucdtect-Wrapper-0.7.5, архив
-Aucdtect-Wrapper-0.7.5-win-x64-portable.zip и файл контрольной суммы
+Затем он формирует папку release\Aucdtect-Wrapper-<версия>, архив
+Aucdtect-Wrapper-<версия>-win-x64-portable.zip и файл контрольной суммы
 для ZIP.
 
 Подготовка
@@ -59,9 +59,9 @@ v0.7.5 и скопируйте только каталог tools\\ в корен
 
 Результат
 ---------
-Папка: release\Aucdtect-Wrapper-0.7.5
-ZIP: release\Aucdtect-Wrapper-0.7.5-win-x64-portable.zip
-Контрольная сумма ZIP: release\Aucdtect-Wrapper-0.7.5-win-x64-portable.zip.sha256
+Папка: release\Aucdtect-Wrapper-<версия>
+ZIP: release\Aucdtect-Wrapper-<версия>-win-x64-portable.zip
+Контрольная сумма ZIP: release\Aucdtect-Wrapper-<версия>-win-x64-portable.zip.sha256
 Контрольные суммы файлов внутри папки: SHA256SUMS.txt
 
 Отдельный исходный/relink-архив FFmpeg n9.1 не включается в portable ZIP.
@@ -70,6 +70,6 @@ SHA-256: a82e126b135ead7ca6691e98fa499b39564012f3c53e6363fb95b2b11361882d
 См. docs\FFMPEG_LGPL_MATERIALS_RU.md.
 
 Перед запуском учтите, что сценарий удаляет и заново создаёт build_onedir,
-dist_onedir, spec_onedir и release\Aucdtect-Wrapper-0.7.5, а также заменяет
+dist_onedir, spec_onedir и release\Aucdtect-Wrapper-<версия>, а также заменяет
 ранее созданный portable ZIP и его файл SHA-256. Не храните в этих папках
 файлы, которые нужно сохранить.

@@ -17,6 +17,7 @@ from pathlib import Path
 
 import soundfile as sf
 
+from aw_version import VERSION
 from aw_config import (
     CFG,
     DEFAULT_CONVERSION_STR,
@@ -132,7 +133,7 @@ def _write_report_atomic(path: Path, text: str, newline=None) -> None:
         raise
 
 
-WRAPPER_TITLE = "Aucdtect Wrapper 0.7.5 (CD-Quality Verifier)"
+WRAPPER_TITLE = f"Aucdtect Wrapper {VERSION} (CD-Quality Verifier)"
 SEP_LONG = "————————————————————————————————————————————————————————————————————————"
 SEP_SHORT = "——————————————————————————"
 FIELD_LABEL_WIDTH = 17

@@ -1,4 +1,4 @@
-﻿Aucdtect Wrapper 0.7.5 — сборка из исходного репозитория
+﻿Aucdtect Wrapper — сборка из исходного репозитория
 Инструкция через PowerShell · Windows x64 · Python 3.13 x64 · PyInstaller onedir · .NET Framework 4.7.2
 
 Быстрая сборка в один клик (рекомендуется)
@@ -7,10 +7,10 @@
 2. В Visual Studio Installer установите workload «Средства сборки классических приложений .NET» (.NET desktop build tools) и компонент «.NET Framework 4.7.2 Targeting Pack». Компилятор C++ не нужен: используется штатный Bootloader из официального PyInstaller wheel.
 3. Установите Python 3.13 x64.
 4. Подготовьте каталог `tools\` с четырьмя EXE. Скачайте опубликованный [Portable ZIP `v0.7.5`](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-0.7.5-win-x64-portable.zip) и скопируйте только его каталог `tools\` в корень исходников. Все четыре файла должны соответствовать SHA-256 из `tools\TOOLS_SHA256.txt`. Не распаковывайте остальные файлы Portable ZIP поверх исходного проекта. Перед сборкой скрипт проверит SHA-256 всех четырёх файлов и отклонит любое несовпадение.
-5. Дважды щёлкните `Build-Release.cmd` в корне проекта. Скрипт создаст `.venv_final`, установит зависимости из бинарных wheel, проверит исходники, соберёт WPF-лаунчер и AW.exe, запустит регрессионные тесты и подготовит папку portable-релиза вместе с `Aucdtect-Wrapper-0.7.5-win-x64-portable.zip` и его SHA-256.
-6. Для запуска откройте `release\Aucdtect-Wrapper-0.7.5\AWLauncher.exe`. SHA-256 основных EXE и внешних инструментов находится в `SHA256SUMS.txt`; журнал сборки — в `build-logs`.
+5. Дважды щёлкните `Build-Release.cmd` в корне проекта. Скрипт создаст `.venv_final`, установит зависимости из бинарных wheel, проверит исходники, соберёт WPF-лаунчер и AW.exe, запустит регрессионные тесты и подготовит папку portable-релиза вместе с `Aucdtect-Wrapper-<версия>-win-x64-portable.zip` и его SHA-256.
+6. Для запуска откройте `release\Aucdtect-Wrapper-<версия>\AWLauncher.exe`. SHA-256 основных EXE и внешних инструментов находится в `SHA256SUMS.txt`; журнал сборки — в `build-logs`.
 
-Сценарий запускается из обычного PowerShell, Developer PowerShell не обязателен. При ошибке окно останется открытым; подробности будут в журнале. Скрипт формирует папку `release\Aucdtect-Wrapper-0.7.5` и архив `release\Aucdtect-Wrapper-0.7.5-win-x64-portable.zip` с SHA-256 sidecar. Архив рассчитан на GitHub Release после приёмочной проверки на Windows.
+Сценарий запускается из обычного PowerShell, Developer PowerShell не обязателен. При ошибке окно останется открытым; подробности будут в журнале. Скрипт формирует папку `release\Aucdtect-Wrapper-<версия>` и архив `release\Aucdtect-Wrapper-<версия>-win-x64-portable.zip` с SHA-256 sidecar. Архив рассчитан на GitHub Release после приёмочной проверки на Windows.
 
 Ручные команды ниже оставлены для диагностики и выборочной сборки.
 
@@ -138,11 +138,11 @@ VSVersionInfo(
         '040904B0',
         [StringStruct('CompanyName', ''),
          StringStruct('FileDescription', 'Aucdtect Wrapper'),
-         StringStruct('FileVersion', '0.7.5.0'),
+         StringStruct('FileVersion', '<версия>.0'),
          StringStruct('InternalName', 'AW'),
          StringStruct('OriginalFilename', 'AW.exe'),
          StringStruct('ProductName', 'Aucdtect Wrapper'),
-         StringStruct('ProductVersion', '0.7.5.0')])
+         StringStruct('ProductVersion', '<версия>.0')])
     ]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
@@ -275,7 +275,7 @@ Write-Host "Exit code: $LASTEXITCODE"
 3. Сборка AWLauncher.exe
 ============================================================
 
-В версии 0.7.5 исходники лаунчера изменены, поэтому `AWLauncher.exe` нужно пересобрать, а его новый SHA-256 проверить перед публикацией. Первичная сборка уже выполняется в разделе 1.3 до упаковки AW.exe. Если после неё вы меняли исходники лаунчера, повторите сборку:
+Если исходники лаунчера изменены, `AWLauncher.exe` нужно пересобрать, а его новый SHA-256 проверить перед публикацией. Первичная сборка уже выполняется в разделе 1.3 до упаковки AW.exe. Если после неё вы меняли исходники лаунчера, повторите сборку:
 
 Set-Location "C:\src\Aucdtect-Wrapper\AWLauncher"
 dotnet build AWLauncher.csproj -c Release
@@ -374,7 +374,7 @@ WarmPoolLog=1
 15. Spectrogram Preview: Frequency guides и Average переключаются; Remember сохраняет выбранные состояния для следующих окон и после перезапуска. При включённом Average первый кадр уже должен быть усреднённым. В чистом состоянии без сохранённых опций, когда обе опции выключены, Remember недоступна; включение любой опции делает Remember доступной. При включённой Remember кнопка остаётся доступной для ручного отключения; выключение последней активной опции автоматически отключает Remember, если больше нечего сохранять. Если из предыдущей версии загрузилось старое активное состояние Remember без текущих включённых переключателей, кнопка остаётся кликабельной, чтобы его можно было выключить. У активных переключателей виден мягкий pressed-эффект. Несколько раз включите и выключите Frequency guides, Average и Remember: ширина кнопок и положение соседних кнопок не должны меняться. Нажмите Tab/Shift+Tab в Spectrogram Preview и Frequency Analysis: индикатор клавиатурного фокуса должен оставаться видимым; отдельная цветная рамка фокуса не появляется, а акцентная рамка включённого переключателя остаётся частью его состояния.
 16. Настройка Tooltips: отключение скрывает hover-подсказки во всех окнах лаунчера, включая Spectrogram Preview и Frequency Analysis; включение возвращает их.
 17. Проверка TXT/HTML-отчёта: после окончания проверки курсор ожидания сразу исчезает. При смене языка кнопки Yes/No в запросе Restart now? отображаются на новом языке.
-При проверке отчёта оценивайте всю нижнюю полосу состояния, а не только виджет TIME. Для проверки функций 0.7.5 также используйте `docs\\STORE_TEST_CHECKLIST_RU.txt`.
+При проверке отчёта оценивайте всю нижнюю полосу состояния, а не только виджет TIME.
 
 ============================================================
 7. Проверка в VirusTotal перед публикацией
@@ -401,23 +401,5 @@ Get-FileHash .\AWLauncher.exe -Algorithm SHA256
    - VirIT: virustotal@viritpro.com (присылайте сам файл, одной ссылки на VirusTotal им недостаточно)
 5. После ответа вендора подождите до 2 суток и нажмите Reanalyze на странице VirusTotal.
 6. Не пересобирайте файлы, пока идёт переписка с вендорами: новый хеш делает все прежние заявки неактуальными.
-
-============================================================
-8. Сборка для Microsoft Store (MSIX, необязательно)
-============================================================
-
-Portable-сборка (разделы 1-6) остаётся основной; MSIX собирается из неё и ничего в ней не меняет. Подробности и чек-лист проверки: docs\STORE_BUILD_RU.txt и docs\STORE_TEST_CHECKLIST_RU.txt.
-
-1. Папка AWLauncher.Package уже находится рядом с AW.py и папкой AWLauncher в корне репозитория.
-2. В `AWLauncher.Package\Package.appxmanifest` уже указаны локальные значения `AucdtectWrapper`, `CN=Aucdtect Wrapper` и `Aucdtect Wrapper`. Для настоящей отправки в Store замените их точными значениями Product identity из Partner Center; Store readiness gate не пропустит локальные значения.
-3. Положите LICENSE и заполненный ThirdPartyNotices.txt рядом с AW.exe. Инструкция по подготовке уведомлений — docs\THIRD_PARTY_NOTICES.md; это не шаблон и не готовый юридический документ.
-4. Локальный тестовый пакет (самоподписанный):
-
-Set-Location "C:\src\Aucdtect-Wrapper"
-
-.\AWLauncher.Package\Build-Msix.ps1 -TestSign
-
-5. Через Visual Studio (альтернатива): Release | x64 для AWLauncher.Package.wapproj автоматически запускает Check-StoreReadiness.ps1, как и Build-Msix.ps1.
-6. Store Release требует реальных значений Product identity из Partner Center и `ThirdPartyNotices.txt` без незаполненных полей. `Takc.exe` входит в пакет как оригинальный компонент TAK 2.3.3; Store stage gate проверяет его SHA-256 и наличие ThirdPartyNotices.txt.
 
 Пакет исходников намеренно не содержит готовых Windows-бинарников. Файлы AW.exe и AWLauncher.exe создаются на вашем компьютере с Windows командами, приведёнными выше.

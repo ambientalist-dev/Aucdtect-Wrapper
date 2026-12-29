@@ -14,7 +14,7 @@ SHA-256:
 
 Контрольная сумма хранится в [`tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256`](../tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256).
 
-**Архив не добавляется в Git и не помещается внутрь Portable ZIP или MSIX.** Он опубликован отдельным asset релиза [`v0.7.5`](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/tag/v0.7.5) под именем `Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst`; [прямая ссылка на архив](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst) доступна. SHA-256 архива зафиксирован в репозитории и проверен перед публикацией. Для будущих бинарных релизов, использующих эту же статическую сборку FFmpeg, сохраняйте доступность соответствующего набора материалов рядом с бинарными пакетами.
+**Архив не добавляется в Git и не помещается внутрь Portable ZIP.** Он опубликован отдельным asset релиза [`v0.7.5`](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/tag/v0.7.5) под именем `Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst`; [прямая ссылка на архив](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst) доступна. SHA-256 архива зафиксирован в репозитории и проверен перед публикацией. Для будущих бинарных релизов, использующих эту же статическую сборку FFmpeg, сохраняйте доступность соответствующего набора материалов рядом с бинарными пакетами.
 
 ## Что входит в архив
 
@@ -38,7 +38,7 @@ SHA-256:
 - `licenses/zlib-LICENSE.txt`;
 - `ThirdPartyNotices.txt`.
 
-Оба текста лицензий хранятся в репозитории под `tools/ffmpeg-build/licenses/`. Полная сборка и быстрая пересборка копируют их в Portable ZIP; сценарий подготовки MSIX переносит `licenses/` в staging, а Store readiness gate останавливает пакетирование при отсутствии любого из этих файлов.
+Оба текста лицензий хранятся в репозитории под `tools/ffmpeg-build/licenses/`. Полная сборка и быстрая пересборка копируют их в Portable ZIP.
 
 ## Ограничения проверки
 

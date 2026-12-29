@@ -2721,7 +2721,7 @@ namespace AWLauncherWpf
             if (!trackInfoLog) return;
             try
             {
-                string path = AppPackaging.LogFilePath("AWLauncher_trackinfo.log");
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AWLauncher_trackinfo.log");
                 string line = DateTime.Now.ToString("O", CultureInfo.InvariantCulture) + " " + message + Environment.NewLine;
                 lock (TrackInfoLogLock)
                 {

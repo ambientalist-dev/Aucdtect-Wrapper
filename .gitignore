@@ -34,8 +34,6 @@ Thumbs.db
 *.user
 *.suo
 *.pdb
-*.msix
-*.appx
 *.pfx
 *.cer
 
@@ -52,7 +50,3 @@ Thumbs.db
 *.dll
 *.pyd
 tools/**/*.otf
-
-# Store staging and generated artifacts
-AWLauncher.Package/stage/
-AWLauncher.Package/out/

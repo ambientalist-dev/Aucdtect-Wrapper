@@ -6,11 +6,11 @@ This repository contains the Wrapper source code, the WPF launcher, tests, build
 
 ## Project status
 
-- Version: **0.7.5**
+- Version: see [Releases](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases)
 - Platform: Windows x64
 - Python source runtime: Python 3.10 or later; the documented frozen build uses **Python 3.13 x64**
 - GUI launcher: WPF, **.NET Framework 4.7.2**
-- Packaging: PyInstaller `onedir` with its standard prebuilt bootloader; an optional Microsoft Store MSIX project is included
+- Packaging: PyInstaller `onedir` with its standard prebuilt bootloader
 
 ## Features
 
@@ -43,12 +43,12 @@ The source-only Git repository does not contain or track the four helper executa
 |---|---|---|
 | `ffmpeg.exe` | Decode and convert audio | The project records the custom FFmpeg build recipe and provenance under `tools/ffmpeg-build/`. |
 | `ffprobe.exe` | Read stream metadata and duration | Use the matching build corresponding to the `tools/TOOLS_SHA256.txt` manifest. |
-| `auCDtect.exe` | Analyze prepared PCM audio | The authors describe the Windows console version as freeware; the portable and MSIX packages include the original executable unchanged. See the [official page](https://aucdtect.narod.ru/index-en.html). |
+| `auCDtect.exe` | Analyze prepared PCM audio | The authors describe the Windows console version as freeware; the portable package includes the original executable unchanged. See the [official page](https://aucdtect.narod.ru/index-en.html). |
 | `Takc.exe` | Decoder for TAK variants not supported by FFmpeg | Original, unmodified TAK 2.3.3 executable; included unchanged as a separate third-party component. |
 
 The full build script checks the SHA-256 values of all four external helpers — `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe`, and `Takc.exe` — against [`tools/TOOLS_SHA256.txt`](tools/TOOLS_SHA256.txt). The manifest contains hashes, not the executables themselves. For a clean source-only checkout, use the published v0.7.5 Portable ZIP and copy only its `tools/` directory, as described in [`tools/README.md`](tools/README.md). The Takc.exe hash is pinned to the original TAK 2.3.3 binary.
 
-`auCDtect.exe` and `Takc.exe` are not committed to the source repository; both are included unchanged as separate third-party components in the generated portable Release ZIP and MSIX. The original, unmodified `Takc.exe` from TAK 2.3.3 remains a separate component and is not relicensed under the Wrapper's GPL-3.0-or-later license.
+`auCDtect.exe` and `Takc.exe` are not committed to the source repository; both are included unchanged as separate third-party components in the generated portable Release ZIP. The original, unmodified `Takc.exe` from TAK 2.3.3 remains a separate component and is not relicensed under the Wrapper's GPL-3.0-or-later license.
 
 Official auCDtect page: <https://aucdtect.narod.ru/index-en.html>.
 
@@ -91,15 +91,13 @@ Then run:
 Build-Release.cmd
 ```
 
-The script creates or updates `.venv_final`, installs the build dependencies from official binary wheels (packages with explicit version pins in the requirements files use those versions), checks the helper-tool hashes, validates the launcher sources, runs the regression tests, rebuilds both executables, stages the portable folder under `release/Aucdtect-Wrapper-0.7.5`, and creates `release/Aucdtect-Wrapper-0.7.5-win-x64-portable.zip` with a `.sha256` sidecar for final release review.
+The script creates or updates `.venv_final`, installs the build dependencies from official binary wheels (packages with explicit version pins in the requirements files use those versions), checks the helper-tool hashes, validates the launcher sources, runs the regression tests, rebuilds both executables, stages the portable folder under `release/Aucdtect-Wrapper-<version>`, and creates `release/Aucdtect-Wrapper-<version>-win-x64-portable.zip` with a `.sha256` sidecar for final release review.
 
 For an already prepared checkout, `Build-Quick-Release.cmd` rebuilds both `AW.exe` and `AWLauncher.exe` using the existing Python environment and restored .NET assets. It skips dependency installation, source validation, runtime probes, and regression tests; use it for iterative development, not as the only verification before publishing a release.
 
 - One-click build entry point: [`Build-Release.cmd`](Build-Release.cmd)
 - Quick rebuild entry point: [`Build-Quick-Release.cmd`](Build-Quick-Release.cmd)
 - Russian Windows build instructions: [`docs/BUILD_WINDOWS_RU.txt`](docs/BUILD_WINDOWS_RU.txt)
-- Microsoft Store / MSIX instructions: [`docs/STORE_BUILD_RU.txt`](docs/STORE_BUILD_RU.txt)
-- Store acceptance checklist: [`docs/STORE_TEST_CHECKLIST_RU.txt`](docs/STORE_TEST_CHECKLIST_RU.txt)
 - FFmpeg n9.1 build recipe and provenance: [`tools/ffmpeg-build/README_RU.txt`](tools/ffmpeg-build/README_RU.txt)
 - FFmpeg n9.1 static-link source/relink archive and release instructions: [`docs/FFMPEG_LGPL_MATERIALS_RU.md`](docs/FFMPEG_LGPL_MATERIALS_RU.md)
 - Russian legal release checklist: [`docs/LEGAL_RELEASE_CHECKLIST_RU.md`](docs/LEGAL_RELEASE_CHECKLIST_RU.md)
@@ -138,17 +136,16 @@ python -c "import AW"
 
 ## Preparing a binary release
 
-A binary release is separate from this source repository. `Build-Release.cmd` and `Build-Quick-Release.cmd` create `release/Aucdtect-Wrapper-0.7.5-win-x64-portable.zip` and a `.sha256` sidecar. The archive contains `AWLauncher.exe`, `AW.exe`, `runtime/`, `tools/ffmpeg.exe`, `tools/ffprobe.exe`, the unmodified `tools/auCDtect.exe` and `tools/Takc.exe`, `LICENSE`, both READMEs, `ThirdPartyNotices.txt`, `BUILD-INFO.txt` and `SHA256SUMS.txt`. Attach that generated portable ZIP and its checksum file to the GitHub Release after Windows acceptance testing.
+A binary release is separate from this source repository. `Build-Release.cmd` and `Build-Quick-Release.cmd` create `release/Aucdtect-Wrapper-<version>-win-x64-portable.zip` and a `.sha256` sidecar. The archive contains `AWLauncher.exe`, `AW.exe`, `runtime/`, `tools/ffmpeg.exe`, `tools/ffprobe.exe`, the unmodified `tools/auCDtect.exe` and `tools/Takc.exe`, `LICENSE`, both READMEs, `ThirdPartyNotices.txt`, `BUILD-INFO.txt` and `SHA256SUMS.txt`. Attach that generated portable ZIP and its checksum file to the GitHub Release after Windows acceptance testing.
 
-The source repository keeps external executables and the 44 MiB FFmpeg source/relink archive out of Git. For every binary release that contains FFmpeg/FFprobe, upload the archive as a separate GitHub Release asset named `Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst`; its SHA-256 is recorded in [`tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256`](tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256). Attach that asset to the same release as the portable package. The portable and MSIX build scripts include the LGPL-2.1 and zlib license texts under `licenses/`. See [the FFmpeg source/relink instructions](docs/FFMPEG_LGPL_MATERIALS_RU.md) and [third-party notices](docs/THIRD_PARTY_NOTICES.md). The authors describe the Windows console version of [auCDtect](https://aucdtect.narod.ru/index-en.html) as freeware; the binary is included unmodified as a separate component. The original `Takc.exe` from TAK 2.3.3, developed by Thomas Becker, is also included unchanged as a separate third-party component. For background on TAK, see the [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak).
+The source repository keeps external executables and the 44 MiB FFmpeg source/relink archive out of Git. For every binary release that contains FFmpeg/FFprobe, upload the archive as a separate GitHub Release asset named `Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst`; its SHA-256 is recorded in [`tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256`](tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256). Attach that asset to the same release as the portable package. The portable build scripts include the LGPL-2.1 and zlib license texts under `licenses/`. See [the FFmpeg source/relink instructions](docs/FFMPEG_LGPL_MATERIALS_RU.md) and [third-party notices](docs/THIRD_PARTY_NOTICES.md). The authors describe the Windows console version of [auCDtect](https://aucdtect.narod.ru/index-en.html) as freeware; the binary is included unmodified as a separate component. The original `Takc.exe` from TAK 2.3.3, developed by Thomas Becker, is also included unchanged as a separate third-party component. For background on TAK, see the [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak).
 
 ## Repository contents
 
 - `AW.py` and `aw_*.py` — analyzer (see [Analyzer modules](#analyzer-modules))
 - `AWLauncher/` — WPF launcher source
-- `AWLauncher.Package/` — MSIX packaging project and readiness checks
 - `tests/` — regression tests
-- `docs/` — build, Store, and licensing documentation
+- `docs/` — build and licensing documentation
 - `tools/ffmpeg-build/` — FFmpeg build script and provenance; helper EXEs are kept out of Git
 
 ## Analyzer modules

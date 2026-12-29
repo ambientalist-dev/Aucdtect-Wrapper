@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.7.6
 
+- The spectrogram window no longer flashes a scroll bar when entering or leaving full screen in Fit mode.
+- The portable ZIP now contains a top-level `Aucdtect Wrapper` folder.
+- Remove the Microsoft Store (MSIX) packaging project, its documentation and the package-specific code paths; the portable build behaves as before.
+- Set the version in one place, `aw_version.py`; the launcher, `AW.exe`, reports, release folder, ZIP, `BUILD-INFO.txt` and third-party notices take it from there.
 - Add previous/next track navigation (toolbar buttons, Left/Right keys and a position counter) to the Real-Time Preview and Frequency Analysis windows.
 - Add a setting for the double-click action on a track: open the file, track information, spectrogram, frequency analysis or show in folder. Enter does the same; right-click still opens the context menu.
 - Cache finished Real-Time Preview spectrograms (up to 512 MiB) so that returning to a track shows the picture without recomputing it.

@@ -406,8 +406,9 @@ namespace AWLauncherWpf
                 Content = _imageHost,
                 // Small vertical padding: a 980 px picture must fit a 1080p full screen at 100%.
                 Padding = new Thickness(12, 6, 12, 6),
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                // The window opens in Fit mode, see ApplyScrollBarMode.
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
                 VerticalContentAlignment = VerticalAlignment.Center,
                 CanContentScroll = false,
@@ -1277,6 +1278,7 @@ namespace AWLauncherWpf
             bool returnToBaseView = fitToWindow || clampedFactor <= NativeZoomFactor + ZoomFactorEpsilon;
 
             _fitToWindow = fitToWindow;
+            ApplyScrollBarMode();
             if (!zoomChanged && !fitModeChanged && !returnToBaseView)
             {
                 UpdateZoomButtonStates();
@@ -1751,6 +1753,16 @@ namespace AWLauncherWpf
             else SetZoom(target, false);
         }
 
+        // In Fit mode the picture needs no scroll bars. While the window changes size it is
+        // still at the old scale for a frame, and Auto would flash a scroll bar there.
+        private void ApplyScrollBarMode()
+        {
+            ScrollBarVisibility visibility =
+                _fitToWindow ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
+            _imageScroll.HorizontalScrollBarVisibility = visibility;
+            _imageScroll.VerticalScrollBarVisibility = visibility;
+        }
+
         private void FitImageToWindow()
         {
             if (_imageScroll == null || _backgroundWidth <= 0 || _backgroundHeight <= 0) return;
@@ -2008,6 +2020,7 @@ namespace AWLauncherWpf
             _renderedZoomFactor = 1.0;
             _latestViewRequestId = Interlocked.Increment(ref _nextViewRequestId);
             _fitToWindow = true;
+            ApplyScrollBarMode();
             _zoomFactor = 1.0;
             _fitZoomFactor = 1.0;
             _imageScale.ScaleX = 1.0;

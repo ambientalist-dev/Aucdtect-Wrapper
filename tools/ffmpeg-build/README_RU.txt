@@ -113,5 +113,5 @@ SHA-256:
 Архив уже опубликован отдельным asset релиза v0.7.5:
   https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
 Не добавляйте архив размером около 44 MiB в Git и не помещайте его внутрь
-Portable ZIP или MSIX. Пакеты приложения содержат тексты лицензий LGPL
+Portable ZIP. Пакеты приложения содержат тексты лицензий LGPL
 и zlib в каталоге licenses/.

@@ -1,7 +1,7 @@
-﻿Aucdtect Wrapper 0.7.5 — third-party component notices
+﻿Aucdtect Wrapper {VERSION} — third-party component notices
 =======================================================
 
-This notice is prepared for inclusion in the Aucdtect Wrapper 0.7.5 Windows x64 Portable ZIP. Before distributing the package, verify that the exact component versions, licenses and hashes match this notice. It may be reused for an MSIX package only after checking that package separately.
+This notice is prepared for inclusion in the Aucdtect Wrapper {VERSION} Windows x64 Portable ZIP. Before distributing the package, verify that the exact component versions, licenses and hashes match this notice.
 The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does not relicense independent tools.
 
 1. auCDtect Windows console utility (x86)
@@ -18,7 +18,7 @@ The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does
    Included unchanged as a separate third-party component; it is not part of
    the Wrapper's GPL-3.0-or-later code.
    SHA-256: a78a96a6fb7c0a83dfa6d2ed9156f11a51a5f1deed97187c18b24def82dbc195.
-   The binary is copied unchanged into the portable and MSIX packages; it is not
+   The binary is copied unchanged into the portable package; it is not
    stored in the source Git repository.
    TAK reference: Hydrogenaudio Knowledgebase:
    https://wiki.hydrogenaudio.org/index.php?title=Tak
@@ -38,7 +38,6 @@ The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does
    and ffprobe.exe binaries; their SHA-256 values are recorded in its provenance folder.
    The matching source/relink archive is published as a separate asset alongside
    the v0.7.5 Portable ZIP and is available at:
-   https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
    https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
    The full license texts are shipped with the application under:
    licenses/FFmpeg-COPYING.LGPLv2.1.txt and licenses/zlib-LICENSE.txt.

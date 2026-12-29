@@ -13,7 +13,10 @@ $launcherExe = Join-Path $repoRoot 'AWLauncher\bin\Release\net472\AWLauncher.exe
 $distRoot = Join-Path $repoRoot 'dist_onedir'
 $buildRoot = Join-Path $repoRoot 'build_onedir'
 $specRoot = Join-Path $repoRoot 'spec_onedir'
-$releaseRoot = Join-Path $repoRoot 'release\Aucdtect-Wrapper-0.7.5'
+$versionMatch = Select-String -LiteralPath (Join-Path $repoRoot 'aw_version.py') -Pattern '^VERSION = "(\d+\.\d+\.\d+)"'
+if (-not $versionMatch) { throw 'VERSION not found in aw_version.py' }
+$appVersion = $versionMatch.Matches[0].Groups[1].Value
+$releaseRoot = Join-Path $repoRoot "release\Aucdtect-Wrapper-$appVersion"
 $logRoot = Join-Path $repoRoot 'build-logs'
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $logFile = Join-Path $logRoot "Build-Quick-Release-$timestamp.log"
@@ -74,7 +77,7 @@ try {
     Push-Location $repoRoot
     $locationPushed = $true
 
-    Write-Host 'Aucdtect Wrapper 0.7.5 — быстрая пересборка portable-релиза' -ForegroundColor Green
+    Write-Host "Aucdtect Wrapper $appVersion — быстрая пересборка portable-релиза" -ForegroundColor Green
     Write-Host "Исходная папка: $repoRoot"
     Write-Host "Папка результата: $releaseRoot"
     Write-Host 'Режим: пересборка AW.exe и AWLauncher.exe без установки зависимостей и регрессионных тестов.'
@@ -161,11 +164,11 @@ try {
         "        '040904B0',",
         "        [StringStruct('CompanyName', 'Aucdtect Wrapper'),",
         "         StringStruct('FileDescription', 'Aucdtect Wrapper'),",
-        "         StringStruct('FileVersion', '0.7.5.0'),",
+        "         StringStruct('FileVersion', '$appVersion.0'),",
         "         StringStruct('InternalName', 'AW'),",
         "         StringStruct('OriginalFilename', 'AW.exe'),",
         "         StringStruct('ProductName', 'Aucdtect Wrapper'),",
-        "         StringStruct('ProductVersion', '0.7.5.0')])",
+        "         StringStruct('ProductVersion', '$appVersion.0')])",
         '    ]),',
         "    VarFileInfo([VarStruct('Translation', [1033, 1200])])",
         '  ]',
@@ -208,7 +211,8 @@ try {
     Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $releaseRoot 'LICENSE') -Force
     Copy-Item -LiteralPath (Join-Path $repoRoot 'README.md') -Destination (Join-Path $releaseRoot 'README.md') -Force
     Copy-Item -LiteralPath (Join-Path $repoRoot 'README_RU.md') -Destination (Join-Path $releaseRoot 'README_RU.md') -Force
-    Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\THIRD_PARTY_NOTICES.txt') -Destination (Join-Path $releaseRoot 'ThirdPartyNotices.txt') -Force
+    $notices = Get-Content -LiteralPath (Join-Path $repoRoot 'docs\THIRD_PARTY_NOTICES.txt') -Raw -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $releaseRoot 'ThirdPartyNotices.txt') -Value $notices.Replace('{VERSION}', $appVersion) -Encoding UTF8 -NoNewline
     Copy-Item -LiteralPath (Join-Path $toolsDir 'ffmpeg-build\licenses\FFmpeg-COPYING.LGPLv2.1.txt') -Destination (Join-Path $releaseRoot 'licenses\FFmpeg-COPYING.LGPLv2.1.txt') -Force
     Copy-Item -LiteralPath (Join-Path $toolsDir 'ffmpeg-build\licenses\zlib-LICENSE.txt') -Destination (Join-Path $releaseRoot 'licenses\zlib-LICENSE.txt') -Force
 
@@ -222,7 +226,7 @@ try {
     }
 
     $buildInfo = @(
-        'Aucdtect Wrapper 0.7.5',
+        "Aucdtect Wrapper $appVersion",
         "Build date: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')",
         'Build type: quick rebuild',
         'AW package: rebuilt with the existing .venv_final and installed PyInstaller; onedir with runtime folder',
@@ -261,11 +265,18 @@ try {
     }
     Set-Content -LiteralPath (Join-Path $releaseRoot 'SHA256SUMS.txt') -Value $hashLines -Encoding ASCII
 
-    $portableZip = Join-Path (Split-Path -Parent $releaseRoot) 'Aucdtect-Wrapper-0.7.5-win-x64-portable.zip'
+    $portableZip = Join-Path (Split-Path -Parent $releaseRoot) "Aucdtect-Wrapper-$appVersion-win-x64-portable.zip"
     $portableZipHash = "${portableZip}.sha256"
     if (Test-Path -LiteralPath $portableZip) { Remove-Item -LiteralPath $portableZip -Force }
     if (Test-Path -LiteralPath $portableZipHash) { Remove-Item -LiteralPath $portableZipHash -Force }
-    Compress-Archive -Path (Join-Path $releaseRoot '*') -DestinationPath $portableZip -CompressionLevel Optimal -Force
+    # The ZIP holds one top folder, "Aucdtect Wrapper", so unpacking does not scatter the files.
+    $zipStage = Join-Path (Split-Path -Parent $releaseRoot) '.zip-stage'
+    if (Test-Path -LiteralPath $zipStage) { Remove-Item -LiteralPath $zipStage -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $zipStage | Out-Null
+    $zipFolder = Join-Path $zipStage 'Aucdtect Wrapper'
+    Copy-Item -LiteralPath $releaseRoot -Destination $zipFolder -Recurse
+    Compress-Archive -LiteralPath $zipFolder -DestinationPath $portableZip -CompressionLevel Optimal -Force
+    Remove-Item -LiteralPath $zipStage -Recurse -Force
     $archiveHash = (Get-FileHash -LiteralPath $portableZip -Algorithm SHA256).Hash.ToLowerInvariant()
     Set-Content -LiteralPath $portableZipHash -Value "$archiveHash  $(Split-Path -Leaf $portableZip)" -Encoding ASCII
 
