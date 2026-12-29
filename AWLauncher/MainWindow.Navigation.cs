@@ -105,6 +105,13 @@ namespace AWLauncherWpf
         {
             List<string> paths = ListedTrackPaths();
             int index = IndexOfPath(paths, currentPath);
+            if (direction == int.MinValue || direction == int.MaxValue)
+            {
+                int step = direction < 0 ? 1 : -1;
+                for (int i = direction < 0 ? 0 : paths.Count - 1; i >= 0 && i < paths.Count; i += step)
+                    if (FileExistsForLauncher(paths[i])) return i == index ? null : paths[i];
+                return null;
+            }
             if (index < 0) index = direction > 0 ? -1 : paths.Count;
             for (int i = index + direction; i >= 0 && i < paths.Count; i += direction)
                 if (FileExistsForLauncher(paths[i])) return paths[i];

@@ -693,6 +693,14 @@ namespace AWLauncherWpf
             }
 
             // Ctrl+O = "+ Add"; available exactly when that button is (also with no image loaded yet).
+            // Home / End jump to the first / last track of the list.
+            if ((e.Key == Key.Home || e.Key == Key.End) && mods == ModifierKeys.None &&
+                _navigation != null && _navigation.IsAvailable)
+            {
+                if (!e.IsRepeat) _navigation.Request(e.Key == Key.Home ? int.MinValue : int.MaxValue);
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.O && mods == ModifierKeys.Control)
             {
                 if (!e.IsRepeat && _addButton != null && _addButton.IsEnabled)

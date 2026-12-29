@@ -66,7 +66,7 @@ namespace AWLauncherWpf
             return button;
         }
 
-        // direction: -1 previous, 1 next. Does nothing where the matching button is disabled.
+        // direction: -1 previous, 1 next, int.MinValue first, int.MaxValue last. Does nothing where the matching button is disabled.
         public void Request(int direction)
         {
             Button button = direction < 0 ? _previous : _next;

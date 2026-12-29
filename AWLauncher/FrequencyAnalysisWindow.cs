@@ -1230,6 +1230,15 @@ namespace AWLauncherWpf
                 e.Handled = true;
                 return;
             }
+            // Home / End jump to the first / last track of the list.
+            if ((e.Key == Key.Home || e.Key == Key.End) && Keyboard.Modifiers == ModifierKeys.None &&
+                _navigation != null && _navigation.IsAvailable &&
+                !_fftCombo.IsDropDownOpen && !_scaleCombo.IsDropDownOpen && !_channelCombo.IsDropDownOpen)
+            {
+                if (!e.IsRepeat) _navigation.Request(e.Key == Key.Home ? int.MinValue : int.MaxValue);
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control && !e.IsRepeat)
             {
                 if (CanAddSource)
