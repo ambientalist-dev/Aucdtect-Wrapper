@@ -151,8 +151,8 @@ try {
     $versionInfo = @(
         'VSVersionInfo(',
         '  ffi=FixedFileInfo(',
-        '    filevers=($fileVersionTuple),',
-        '    prodvers=($fileVersionTuple),',
+        "    filevers=($fileVersionTuple),",
+        "    prodvers=($fileVersionTuple),",
         '    mask=0x3f,',
         '    flags=0x0,',
         '    OS=0x40004,',
