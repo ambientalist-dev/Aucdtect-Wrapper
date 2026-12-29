@@ -1159,13 +1159,9 @@ internal sealed class PreviewWindowChrome
         private readonly MenuItem _toggleItem;
         private bool _isFullScreen;
         public bool IsFullScreen { get { return _isFullScreen; } }
-        private WindowStyle _savedWindowStyle;
-        private ResizeMode _savedResizeMode;
-        private WindowState _savedWindowState;
-        private double _savedLeft;
-        private double _savedTop;
-        private double _savedWidth;
-        private double _savedHeight;
+        private IntPtr _savedStyle;
+        private IntPtr _savedExStyle;
+        private NativeRect _savedRect;
 
         private PreviewWindowChrome(Window window, string fullScreenText, string exitFullScreenText,
                                     string fontFamily, double fontSize, bool fontBold)
@@ -1313,72 +1309,129 @@ internal sealed class PreviewWindowChrome
             UpdateMenuLabel();
         }
 
+        // Full screen is one native move of the window without its frame. Switching
+        // WindowStyle and WindowState instead shows several half-finished windows.
         private void EnterFullScreen()
         {
             if (_isFullScreen || !_window.IsVisible) return;
-            _savedWindowStyle = _window.WindowStyle;
-            _savedResizeMode = _window.ResizeMode;
-            _savedWindowState = _window.WindowState;
-            _savedLeft = _window.RestoreBounds.Left;
-            _savedTop = _window.RestoreBounds.Top;
-            _savedWidth = _window.RestoreBounds.Width;
-            _savedHeight = _window.RestoreBounds.Height;
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
+            var monitor = new NativeMonitorInfo { Size = Marshal.SizeOf(typeof(NativeMonitorInfo)) };
+            NativeRect current;
+            if (handle == IntPtr.Zero || !GetWindowRect(handle, out current) ||
+                !GetMonitorInfo(MonitorFromWindow(handle, MonitorDefaultToNearest), ref monitor))
+                return;
 
-            BeginSeamlessTransition();
-            _window.WindowState = WindowState.Normal;
-            _window.WindowStyle = WindowStyle.None;
-            _window.ResizeMode = ResizeMode.NoResize;
-            _window.WindowState = WindowState.Maximized;
+            _savedStyle = GetWindowLongPtr(handle, GwlStyle);
+            _savedExStyle = GetWindowLongPtr(handle, GwlExStyle);
+            _savedRect = current;
+            var style = ToStyle((_savedStyle.ToInt64() & ~WsOverlappedWindow) | WsPopup);
+            var exStyle = new IntPtr(_savedExStyle.ToInt64() & ~WsExWindowEdge);
+            if (!ApplyFrame(handle, style, exStyle, monitor.Monitor))
+            {
+                ApplyFrame(handle, _savedStyle, _savedExStyle, _savedRect);
+                return;
+            }
             _isFullScreen = true;
         }
 
         private void ExitFullScreen()
         {
             if (!_isFullScreen) return;
-            BeginSeamlessTransition();
-            _window.WindowState = WindowState.Normal;
-            _window.WindowStyle = _savedWindowStyle;
-            _window.ResizeMode = _savedResizeMode;
-            if (_savedWidth > 0 && _savedHeight > 0)
-            {
-                _window.Left = _savedLeft;
-                _window.Top = _savedTop;
-                _window.Width = _savedWidth;
-                _window.Height = _savedHeight;
-            }
-            _window.WindowState = _savedWindowState == WindowState.Minimized
-                ? WindowState.Normal : _savedWindowState;
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
+            // On failure stay marked as full screen, so F or Esc can try again.
+            if (handle == IntPtr.Zero ||
+                !ApplyFrame(handle, _savedStyle, _savedExStyle, _savedRect))
+                return;
             _isFullScreen = false;
             UpdateMenuLabel();
         }
 
-        private const int DwmTransitionsForceDisabled = 3;
-
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute,
-                                                        ref int value, int size);
-
-        // Hide the half-laid-out frames of a full-screen switch: no DWM animation,
-        // and the content reappears after layout and the deferred fit have run.
-        private void BeginSeamlessTransition()
+        // Sets both style words, then moves the window without touching activation
+        // or Z order. False when the frame or the move was not applied.
+        private static bool ApplyFrame(IntPtr handle, IntPtr style, IntPtr exStyle, NativeRect rect)
         {
-            var content = _window.Content as UIElement;
-            SetTransitionsDisabled(true);
-            if (content != null) content.Opacity = 0;
-            _window.Dispatcher.BeginInvoke(new Action(() =>
-            {
-                if (content != null) content.Opacity = 1;
-                SetTransitionsDisabled(false);
-            }), System.Windows.Threading.DispatcherPriority.ContextIdle);
+            SetWindowLongPtr(handle, GwlStyle, style);
+            SetWindowLongPtr(handle, GwlExStyle, exStyle);
+            // Read back: a zero return value alone does not tell whether setting failed.
+            long applied = GetWindowLongPtr(handle, GwlStyle).ToInt64();
+            if ((applied & WsFrameBits) != (style.ToInt64() & WsFrameBits)) return false;
+            long appliedExStyle = GetWindowLongPtr(handle, GwlExStyle).ToInt64();
+            if ((appliedExStyle & WsExWindowEdge) != (exStyle.ToInt64() & WsExWindowEdge)) return false;
+            return SetWindowPos(handle, IntPtr.Zero, rect.Left, rect.Top,
+                rect.Right - rect.Left, rect.Bottom - rect.Top,
+                SwpNoZOrder | SwpNoActivate | SwpNoOwnerZOrder | SwpFrameChanged);
         }
 
-        private void SetTransitionsDisabled(bool disabled)
+        private const int GwlStyle = -16;
+        private const int GwlExStyle = -20;
+        private const long WsOverlappedWindow = 0x00CF0000L;
+        private const long WsPopup = 0x80000000L;
+        private const long WsFrameBits = 0x80C40000L; // popup, caption, sizing border
+        private const long WsExWindowEdge = 0x00000100L;
+        private const uint SwpNoZOrder = 0x0004;
+        private const uint SwpNoActivate = 0x0010;
+        private const uint SwpFrameChanged = 0x0020;
+        private const uint SwpNoOwnerZOrder = 0x0200;
+        private const uint MonitorDefaultToNearest = 2;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeRect
         {
-            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
-            if (handle == IntPtr.Zero) return;
-            int value = disabled ? 1 : 0;
-            DwmSetWindowAttribute(handle, DwmTransitionsForceDisabled, ref value, sizeof(int));
+            public int Left, Top, Right, Bottom;
         }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeMonitorInfo
+        {
+            public int Size;
+            public NativeRect Monitor;
+            public NativeRect Work;
+            public uint Flags;
+        }
+
+        // A 32-bit IntPtr cannot be built from a long with the WS_POPUP bit set.
+        private static IntPtr ToStyle(long value)
+        {
+            return IntPtr.Size == 8 ? new IntPtr(value) : new IntPtr(unchecked((int)value));
+        }
+
+        // The launcher is built for x64 and x86; only the *Ptr names differ.
+        private static IntPtr GetWindowLongPtr(IntPtr handle, int index)
+        {
+            return IntPtr.Size == 8 ? GetWindowLongPtr64(handle, index)
+                                    : new IntPtr(GetWindowLong32(handle, index));
+        }
+
+        private static void SetWindowLongPtr(IntPtr handle, int index, IntPtr value)
+        {
+            if (IntPtr.Size == 8) SetWindowLongPtr64(handle, index, value);
+            else SetWindowLong32(handle, index, unchecked((int)value.ToInt64()));
+        }
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+        private static extern IntPtr GetWindowLongPtr64(IntPtr handle, int index);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+        private static extern int GetWindowLong32(IntPtr handle, int index);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+        private static extern IntPtr SetWindowLongPtr64(IntPtr handle, int index, IntPtr value);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+        private static extern int SetWindowLong32(IntPtr handle, int index, int value);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr handle, out NativeRect rect);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr handle, IntPtr insertAfter,
+            int x, int y, int width, int height, uint flags);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr handle, uint flags);
+
+        [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+        private static extern bool GetMonitorInfo(IntPtr monitor, ref NativeMonitorInfo info);
 
         private void Window_Closed(object sender, EventArgs e)
         {
