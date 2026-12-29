@@ -16,6 +16,8 @@ $specRoot = Join-Path $repoRoot 'spec_onedir'
 $versionMatch = Select-String -LiteralPath (Join-Path $repoRoot 'aw_version.py') -Pattern '^VERSION = "(\d+\.\d+\.\d+)"'
 if (-not $versionMatch) { throw 'VERSION not found in aw_version.py' }
 $appVersion = $versionMatch.Matches[0].Groups[1].Value
+$versionParts = @($appVersion.Split('.')) + @('0')
+$fileVersionTuple = $versionParts -join ', '
 $releaseRoot = Join-Path $repoRoot "release\Aucdtect-Wrapper-$appVersion"
 $logRoot = Join-Path $repoRoot 'build-logs'
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -149,8 +151,8 @@ try {
     $versionInfo = @(
         'VSVersionInfo(',
         '  ffi=FixedFileInfo(',
-        '    filevers=(0, 7, 5, 0),',
-        '    prodvers=(0, 7, 5, 0),',
+        '    filevers=($fileVersionTuple),',
+        '    prodvers=($fileVersionTuple),',
         '    mask=0x3f,',
         '    flags=0x0,',
         '    OS=0x40004,',

@@ -24,6 +24,13 @@ assert not re.search(r"<(Version|AssemblyVersion|FileVersion|InformationalVersio
 for script in ("scripts/Build-Release.ps1", "scripts/Build-Quick-Release.ps1"):
     text = read(script)
     assert "aw_version.py" in text, script
+    assert "$fileVersionTuple = $versionParts -join ', '" in text, script
+    assert 'filevers=($fileVersionTuple)' in text, script
+    assert 'prodvers=($fileVersionTuple)' in text, script
+    assert '"    filevers=($fileVersionTuple),"' in text, script
+    assert '"    prodvers=($fileVersionTuple),"' in text, script
+    assert not re.search(r"filevers=\(0,\s*\d+,\s*\d+,\s*0\)", text), script
+    assert not re.search(r"prodvers=\(0,\s*\d+,\s*\d+,\s*0\)", text), script
     assert not re.search(r"(Aucdtect.Wrapper.|Version', ')\d+\.\d+", text), script
 assert "Wrapper {VERSION}" in read("docs/THIRD_PARTY_NOTICES.txt")
 print("PASS: the version has a single source.")
