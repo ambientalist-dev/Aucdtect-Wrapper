@@ -262,12 +262,12 @@ if (Test-Path "build_onedir") { Remove-Item "build_onedir" -Recurse -Force }
 if (Test-Path "dist_onedir") { Remove-Item "dist_onedir" -Recurse -Force }
 if (Test-Path "spec_onedir") { Remove-Item "spec_onedir" -Recurse -Force }
 
-pyinstaller --clean --noconfirm --noupx --onedir --console --name AW --distpath dist_onedir --workpath build_onedir --specpath spec_onedir --contents-directory runtime --version-file ".build-meta\version_file.txt" --hidden-import=mpl_toolkits.axes_grid1 --collect-all oxipng --collect-all wcwidth AW.py
+pyinstaller --clean --noconfirm --noupx --onedir --console --name AW --distpath dist_onedir --workpath build_onedir --specpath spec_onedir --contents-directory runtime --version-file "..\.build-meta\version_file.txt" --hidden-import=mpl_toolkits.axes_grid1 --collect-all oxipng --collect-all wcwidth AW.py
 
 Пояснения к параметрам:
 - --noupx: запрещает сжатие UPX; упакованные файлы чаще вызывают срабатывания.
 - --onedir: библиотеки хранятся рядом с AW.exe в папке `runtime`. В отличие от `--onefile`, при каждом запуске не требуется распаковывать весь комплект приложения во временную папку; не заменяйте этот режим на `--onefile`.
-- --version-file ".build-meta\version_file.txt": служебный файл создаётся из `aw_version.py` блоком выше. Не заменяйте его вручную и не используйте старый корневой `version_file.txt`.
+- --version-file "..\.build-meta\version_file.txt": путь считается от папки spec_onedir; служебный файл создаётся из `aw_version.py` блоком выше. Не заменяйте его вручную и не используйте старый корневой `version_file.txt`.
 - --contents-directory runtime: штатная возможность PyInstaller (версия 6.0 или новее), задающая имя папки для встроенных библиотек; по умолчанию используется `_internal`. Не переименовывайте эту папку вручную после сборки.
 
 Результат сборки:
