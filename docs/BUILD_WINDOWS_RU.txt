@@ -116,39 +116,54 @@ Write-Host "Exit code: $LASTEXITCODE"
 ------------------------------------------------------------
 1.2. Файл с информацией о версии (один раз, желательно)
 ------------------------------------------------------------
+Единственный источник версии приложения — `aw_version.py`. Не создавайте корневой
+`version_file.txt` и не прописывайте номер вручную: это приведёт к расхождению
+версий. Штатные `Build-Release.ps1` и `Build-Quick-Release.ps1` сами читают
+`aw_version.py` и создают `.build-meta\version_file.txt` с числовой версией
+`X.Y.Z.0` и строковыми полями FileVersion/ProductVersion.
 
-Чтобы Windows показывала версию и описание в свойствах файла, создайте version_file.txt в корне клона репозитория.
-Укажите фактические данные своего релиза. Строку CompanyName можно оставить пустой или указать своё имя.
+Для отдельного ручного запуска PyInstaller создайте тот же служебный файл из
+текущего `aw_version.py`:
 
-$ver = @'
-VSVersionInfo(
-  ffi=FixedFileInfo(
-    filevers=(0, 7, 5, 0),
-    prodvers=(0, 7, 5, 0),
-    mask=0x3f,
-    flags=0x0,
-    OS=0x40004,
-    fileType=0x1,
-    subtype=0x0,
-    date=(0, 0)
-  ),
-  kids=[
-    StringFileInfo([
-      StringTable(
-        '040904B0',
-        [StringStruct('CompanyName', ''),
-         StringStruct('FileDescription', 'Aucdtect Wrapper'),
-         StringStruct('FileVersion', '<версия>.0'),
-         StringStruct('InternalName', 'AW'),
-         StringStruct('OriginalFilename', 'AW.exe'),
-         StringStruct('ProductName', 'Aucdtect Wrapper'),
-         StringStruct('ProductVersion', '<версия>.0')])
-    ]),
-    VarFileInfo([VarStruct('Translation', [1033, 1200])])
-  ]
+```powershell
+$versionMatch = Select-String -LiteralPath ".\aw_version.py" -Pattern '^VERSION = "(\d+\.\d+\.\d+)"'
+if (-not $versionMatch) { throw "VERSION not found in aw_version.py" }
+$appVersion = $versionMatch.Matches[0].Groups[1].Value
+$versionParts = @($appVersion.Split('.')) + @('0')
+$fileVersionTuple = $versionParts -join ', '
+$buildMeta = Join-Path (Get-Location) '.build-meta'
+New-Item -ItemType Directory -Force -Path $buildMeta | Out-Null
+$versionFile = Join-Path $buildMeta 'version_file.txt'
+$versionInfo = @(
+    "VSVersionInfo(",
+    "  ffi=FixedFileInfo(",
+    "    filevers=($fileVersionTuple),",
+    "    prodvers=($fileVersionTuple),",
+    "    mask=0x3f,",
+    "    flags=0x0,",
+    "    OS=0x40004,",
+    "    fileType=0x1,",
+    "    subtype=0x0,",
+    "    date=(0, 0)",
+    "  ),",
+    "  kids=[",
+    "    StringFileInfo([",
+    "      StringTable(",
+    "        '040904B0',",
+    "        [StringStruct('CompanyName', 'Aucdtect Wrapper'),",
+    "         StringStruct('FileDescription', 'Aucdtect Wrapper'),",
+    "         StringStruct('FileVersion', '$appVersion.0'),",
+    "         StringStruct('InternalName', 'AW'),",
+    "         StringStruct('OriginalFilename', 'AW.exe'),",
+    "         StringStruct('ProductName', 'Aucdtect Wrapper'),",
+    "         StringStruct('ProductVersion', '$appVersion.0')])",
+    "    ]),",
+    "    VarFileInfo([VarStruct('Translation', [1033, 1200])])",
+    "  ]",
+    ")"
 )
-'@
-Set-Content -Path version_file.txt -Value $ver -Encoding ascii
+Set-Content -LiteralPath $versionFile -Value $versionInfo -Encoding ascii
+```
 
 ------------------------------------------------------------
 1.3. Ранняя проверка и сборка WPF-лаунчера
@@ -229,6 +244,13 @@ Write-Host "Exit code: $LASTEXITCODE"
 python tests\test_license_notice_localization.py
 python tests\test_decode_progress_share.py
 python tests\test_decode_share_scope.py
+python tests\test_flac_picture_mime_info.py
+python tests\test_flac_streaminfo_md5_info.py
+python tests\test_folder_isolation.py
+python tests\test_preview_alternate_mode.py
+python tests\test_report_write_failure.py
+python tests\test_tool_overrides.py
+python tests\test_version_single_source.py
 python tests\test_launcher_dialogs.py
 Write-Host "Exit code: $LASTEXITCODE"
 
@@ -240,13 +262,12 @@ if (Test-Path "build_onedir") { Remove-Item "build_onedir" -Recurse -Force }
 if (Test-Path "dist_onedir") { Remove-Item "dist_onedir" -Recurse -Force }
 if (Test-Path "spec_onedir") { Remove-Item "spec_onedir" -Recurse -Force }
 
-pyinstaller --clean --noconfirm --noupx --onedir --console --name AW --distpath dist_onedir --workpath build_onedir --specpath spec_onedir --contents-directory runtime --version-file "..\version_file.txt" --hidden-import=mpl_toolkits.axes_grid1 --collect-all oxipng --collect-all wcwidth AW.py
+pyinstaller --clean --noconfirm --noupx --onedir --console --name AW --distpath dist_onedir --workpath build_onedir --specpath spec_onedir --contents-directory runtime --version-file ".build-meta\version_file.txt" --hidden-import=mpl_toolkits.axes_grid1 --collect-all oxipng --collect-all wcwidth AW.py
 
 Пояснения к параметрам:
 - --noupx: запрещает сжатие UPX; упакованные файлы чаще вызывают срабатывания.
 - --onedir: библиотеки хранятся рядом с AW.exe в папке `runtime`. В отличие от `--onefile`, при каждом запуске не требуется распаковывать весь комплект приложения во временную папку; не заменяйте этот режим на `--onefile`.
-- --version-file "..\version_file.txt": путь указан относительно папки spec_onedir (--specpath). Если PyInstaller не находит файл, укажите полный путь:
-  "C:\src\Aucdtect-Wrapper\version_file.txt". Если не создавали version_file.txt, уберите этот параметр.
+- --version-file ".build-meta\version_file.txt": служебный файл создаётся из `aw_version.py` блоком выше. Не заменяйте его вручную и не используйте старый корневой `version_file.txt`.
 - --contents-directory runtime: штатная возможность PyInstaller (версия 6.0 или новее), задающая имя папки для встроенных библиотек; по умолчанию используется `_internal`. Не переименовывайте эту папку вручную после сборки.
 
 Результат сборки:

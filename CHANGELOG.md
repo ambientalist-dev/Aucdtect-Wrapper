@@ -4,10 +4,10 @@
 
 - Full-screen entry and exit now switch the native window frame in one transition; in Fit mode the scroll bar no longer flashes.
 - The portable ZIP now contains a top-level `Aucdtect Wrapper` folder.
-- Remove the Microsoft Store (MSIX) packaging project, its documentation and the package-specific code paths; the portable build behaves as before.
-- Set the version in one place, `aw_version.py`; the launcher, `AW.exe`, reports, release folder, ZIP, `BUILD-INFO.txt` and third-party notices take it from there.
-- Add previous/next track navigation (toolbar buttons, Left/Right keys and a position counter) to the Real-Time Preview and Frequency Analysis windows. Home/End jump to the first/last track; navigation does not wrap around.
-- Add a setting for the double-click action on a track: open the file, track information, spectrogram, frequency analysis or show in folder. Enter does the same; right-click still opens the context menu.
+- Removed the Microsoft Store (MSIX) packaging project, its documentation and package-specific code paths; portable behavior is unchanged.
+- Centralized the version in `aw_version.py`; the launcher, `AW.exe`, reports, release folder, ZIP, `BUILD-INFO.txt` and third-party notices read it from there.
+- Added previous/next track navigation (toolbar buttons, Left/Right keys and a position counter) to the Real-Time Preview and Frequency Analysis windows. Home/End jump to the first/last track; navigation does not wrap around.
+- Added a setting for the double-click action on a track: open the file, track information, spectrogram, frequency analysis or show in folder. Enter does the same; right-click still opens the context menu.
 - Cache finished Real-Time Preview spectrograms (up to 512 MiB) so that returning to a track shows the picture without recomputing it.
 - Limit the Frequency Analysis cache by memory (128 MiB) instead of 32 entries; the least recently used results are dropped first.
 - Drop cached spectrograms and spectra when tracks are removed from the list or the list is cleared.

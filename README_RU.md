@@ -2,7 +2,16 @@
 
 Aucdtect Wrapper — Windows-программа для пакетного анализа аудио через **auCDtect**. Она подготавливает аудио с помощью FFmpeg, запускает auCDtect, при необходимости строит спектрограммы и сохраняет TXT/HTML-отчёты.
 
-**Версия:** см. [Releases](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases) · Windows x64.
+**Версия:** см. [Releases](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases) · Windows x64. Номер версии задаётся только в `aw_version.py`; отчёты, метаданные WPF-сборки и оба сценария сборки получают его оттуда.
+
+## Возможности
+
+- Пакетный анализ файлов и папок с помощью FFmpeg и auCDtect; TXT/HTML-отчёты и PNG-спектрограммы.
+- Real-Time Preview и Frequency Analysis с масштабированием, настройкой FFT и экспортом PNG.
+- Навигация по списку треков в окнах Preview и Frequency Analysis: кнопки, Left/Right и переходы Home/End к первому и последнему треку без зацикливания.
+- Настраиваемое действие двойного щелчка по треку; Enter выполняет то же действие, правая кнопка мыши открывает контекстное меню.
+- Кэш готовых спектрограмм и результатов Frequency Analysis; при удалении трека или очистке списка его кэш сбрасывается.
+- Несколько тем и языков интерфейса, настройки и глобальное управление hover-подсказками.
 
 ## Лицензия
 
@@ -92,22 +101,12 @@ Portable-версия использует `onedir` и штатный предв
 
 ```powershell
 python -c "import pathlib, py_compile; [py_compile.compile(str(p), doraise=True) for p in [pathlib.Path('AW.py'), *pathlib.Path('.').glob('aw_*.py'), *pathlib.Path('tests').glob('*.py')]]"
-python tests/test_fa_abandoned_replan.py
-python tests/test_flac_id3v1_info.py
-python tests/test_flac_streaminfo_md5_info.py
-python tests/test_flac_picture_mime_info.py
-python tests/test_report_info_contract.py
-python tests/test_report_write_failure.py
-python tests/test_mapping_fallback.py
-python tests/test_folder_isolation.py
-python tests/test_takc_resolution.py
-python tests/test_tool_overrides.py
-python tests/test_preview_live_reference.py
-python tests/test_takc_progress.py
-python tests/test_license_notice_localization.py
-python tests/test_decode_progress_share.py
-python tests/test_decode_share_scope.py
-python tests/test_launcher_dialogs.py
+$tests = Get-ChildItem -Path tests -Filter 'test_*.py' -File | Sort-Object Name
+foreach ($test in $tests) {
+    Write-Host "Running $($test.Name)"
+    python $test.FullName
+    if ($LASTEXITCODE -ne 0) { throw "$($test.Name) failed with exit code $LASTEXITCODE" }
+}
 ```
 
 - `test_flac_streaminfo_md5_info.py` — MD5 из STREAMINFO сверяется с PCM временного WAV только при бит-в-бит совместимых параметрах; повреждённый или преобразованный PCM остаётся WARNING.

@@ -7,6 +7,7 @@ This repository contains the Wrapper source code, the WPF launcher, tests, build
 ## Project status
 
 - Version: see [Releases](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases)
+- The version is set only in `aw_version.py`; reports, WPF assembly metadata and both build scripts read it from there.
 - Platform: Windows x64
 - Python source runtime: Python 3.10 or later; the documented frozen build uses **Python 3.13 x64**
 - GUI launcher: WPF, **.NET Framework 4.7.2**
@@ -24,6 +25,9 @@ This repository contains the Wrapper source code, the WPF launcher, tests, build
 - Frequency Analysis with multiple FFT sizes, channel selection, linear/logarithmic scales, and PNG export
 - TXT and HTML reports with a canonical log and SHA-256 integrity verification
 - WPF launcher with multiple themes and languages, track information and settings; the original TAK 2.3.3 decoder is bundled for unsupported TAK variants
+- Navigate tracks in Real-Time Preview and Frequency Analysis with toolbar buttons, Left/Right and Home/End; navigation stops at the first and last track.
+- Choose what a track double-click does; Enter performs the same action, while right-click keeps the context menu.
+- Reuse completed spectrograms and frequency-analysis results from bounded caches; removing tracks or clearing the list invalidates their cached results.
 
 auCDtect is a heuristic detector. Its result is an indicator, not proof. Suspect tracks should also be checked using their spectrograms and other suitable tools.
 
@@ -101,6 +105,7 @@ For an already prepared checkout, `Build-Quick-Release.cmd` rebuilds both `AW.ex
 - FFmpeg n9.1 build recipe and provenance: [`tools/ffmpeg-build/README_RU.txt`](tools/ffmpeg-build/README_RU.txt)
 - FFmpeg n9.1 static-link source/relink archive and release instructions: [`docs/FFMPEG_LGPL_MATERIALS_RU.md`](docs/FFMPEG_LGPL_MATERIALS_RU.md)
 - Russian legal release checklist: [`docs/LEGAL_RELEASE_CHECKLIST_RU.md`](docs/LEGAL_RELEASE_CHECKLIST_RU.md)
+- Manual Windows acceptance checklist: [`docs/WINDOWS_TEST_CHECKLIST_RU.md`](docs/WINDOWS_TEST_CHECKLIST_RU.md)
 
 ## Tests
 
@@ -108,21 +113,12 @@ Install the base Python dependencies and make FFmpeg/FFprobe available on `PATH`
 
 ```powershell
 python -c "import pathlib, py_compile; [py_compile.compile(str(p), doraise=True) for p in [pathlib.Path('AW.py'), *pathlib.Path('.').glob('aw_*.py'), *pathlib.Path('tests').glob('*.py')]]"
-python tests/test_fa_abandoned_replan.py
-python tests/test_flac_id3v1_info.py
-python tests/test_flac_picture_mime_info.py
-python tests/test_report_info_contract.py
-python tests/test_report_write_failure.py
-python tests/test_mapping_fallback.py
-python tests/test_folder_isolation.py
-python tests/test_takc_resolution.py
-python tests/test_tool_overrides.py
-python tests/test_preview_live_reference.py
-python tests/test_takc_progress.py
-python tests/test_license_notice_localization.py
-python tests/test_decode_progress_share.py
-python tests/test_decode_share_scope.py
-python tests/test_launcher_dialogs.py
+$tests = Get-ChildItem -Path tests -Filter 'test_*.py' -File | Sort-Object Name
+foreach ($test in $tests) {
+    Write-Host "Running $($test.Name)"
+    python $test.FullName
+    if ($LASTEXITCODE -ne 0) { throw "$($test.Name) failed with exit code $LASTEXITCODE" }
+}
 ```
 
 The suite includes synthetic and FFmpeg-backed tests. The C# report validator is covered by source-contract tests, but a real Windows build and application run are still required for final verification.
