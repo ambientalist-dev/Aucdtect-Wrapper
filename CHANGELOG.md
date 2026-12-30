@@ -2,39 +2,39 @@
 
 ## 0.7.6
 
-- Full-screen entry and exit now switch the native window frame in one transition; in Fit mode the scroll bar no longer flashes.
-- The portable ZIP now contains a top-level `Aucdtect Wrapper` folder.
+- Changed full-screen entry and exit to apply the native window frame in one transition; in Fit mode the scroll bar no longer flashes.
+- Packaged the portable ZIP under a single top-level `Aucdtect Wrapper` folder.
 - Removed the Microsoft Store (MSIX) packaging project, its documentation and package-specific code paths; portable behavior is unchanged.
 - Centralized the version in `aw_version.py`; the launcher, `AW.exe`, reports, release folder, ZIP, `BUILD-INFO.txt` and third-party notices read it from there.
 - Added previous/next track navigation (toolbar buttons, Left/Right keys and a position counter) to the Real-Time Preview and Frequency Analysis windows. Home/End jump to the first/last track; navigation does not wrap around.
 - Added a setting for the double-click action on a track: open the file, track information, spectrogram, frequency analysis or show in folder. Enter does the same; right-click still opens the context menu.
-- Cache finished Real-Time Preview spectrograms (up to 512 MiB) so that returning to a track shows the picture without recomputing it.
-- Limit the Frequency Analysis cache by memory (128 MiB) instead of 32 entries; the least recently used results are dropped first.
-- Drop cached spectrograms and spectra when tracks are removed from the list or the list is cleared.
-- The report drop area (lower status strip) has a short tooltip.
-- `Esc` removes keyboard focus and its frame in the launcher window. While an analysis is running, after `Tab` navigation the first `Esc` only resets focus and the next one stops the run.
-- CI checks the analyzer with `pyflakes` and `import AW`; the READMEs describe the analyzer modules; add a manual Windows checklist (`docs/WINDOWS_TEST_CHECKLIST_RU.md`).
+- Cached finished Real-Time Preview spectrograms (up to 512 MiB), so returning to a track shows the picture without recomputing it.
+- Limited the Frequency Analysis cache by memory (128 MiB) instead of 32 entries; the least recently used results are dropped first.
+- Invalidated cached spectrograms and spectra when tracks are removed from the list or the list is cleared.
+- Added a short tooltip to the report drop area in the lower status strip.
+- Changed `Esc` handling in the launcher: it removes keyboard focus and its frame; while an analysis is running after `Tab` navigation, the first `Esc` only resets focus and the next one stops the run.
+- Updated CI to check the analyzer with `pyflakes` and `import AW`; documented the analyzer modules in both READMEs and added a manual Windows checklist (`docs/WINDOWS_TEST_CHECKLIST_RU.md`).
 - Split the longest functions in `aw_pcm.py`, `aw_decode.py`, `aw_frequency.py`, `aw_preview_render.py` and `aw_preview_store.py` into smaller ones; behaviour is unchanged.
 - Split the Real-Time preview loop in `aw_preview.py` (`_run_spectro_preview`) into a session object and one function per stage; behaviour is unchanged.
-- Clean up `AW.py`: move the decode note getters to `aw_decode_check.py`, the Takc.exe notice to `aw_console.py`, the preview command line entry to `aw_preview.py` and the track prefix comment to `aw_media.py`; remove empty sections and unused re-exports. Behaviour is unchanged. `test_tool_overrides.py` also covers the values passed by the two new wrappers.
-- Move the warm worker (`--warm` / `--warm-light`) from `AW.py` into `aw_warm.py`; behaviour is unchanged. `test_tool_overrides.py` also covers the mode functions passed to the new module.
-- Move the processing of inputs, folders and tracks from `AW.py` into `aw_batch.py`; behaviour is unchanged. `test_decode_share_scope.py` and the INFO check of `test_report_info_contract.py` now read `aw_batch.py`; `test_tool_overrides.py` also covers the functions passed to the new module.
-- Move the PNG spectrogram export and the CPU/RAM gate from `AW.py` into `aw_export.py`; behaviour is unchanged. `test_tool_overrides.py` also covers the values passed to the new module.
-- Move the auCDtect runner, stereo retry and version lookup from `AW.py` into `aw_aucdtect.py`; behaviour is unchanged. `test_tool_overrides.py` also covers the values passed to the new module.
-- Move audio probing (FFprobe and libsndfile queries, codec names, duration, album tags) from `AW.py` into `aw_probe.py` and split `_probe_audio_info` into steps; behaviour is unchanged. `test_tool_overrides.py` also covers the functions passed to the new module.
-- Move the console table, launcher protocol lines and logging setup from `AW.py` into `aw_console.py`; behaviour is unchanged. `test_tool_overrides.py` also checks that track events go through `AW.emit_protocol`.
-- Move tool lookup, the path-fallback command runner, short paths, file hashing and file names from `AW.py` into `aw_tools.py`; behaviour is unchanged. `test_tool_overrides.py` also covers the helpers passed to the new module.
+- Refactored `AW.py`: moved the decode note getters to `aw_decode_check.py`, the Takc.exe notice to `aw_console.py`, the preview command line entry to `aw_preview.py` and the track prefix comment to `aw_media.py`; removed empty sections and unused re-exports. Behaviour is unchanged. `test_tool_overrides.py` also covers the values passed by the two new wrappers.
+- Moved the warm worker (`--warm` / `--warm-light`) from `AW.py` into `aw_warm.py`; behaviour is unchanged. `test_tool_overrides.py` also covers the mode functions passed to the new module.
+- Moved the processing of inputs, folders and tracks from `AW.py` into `aw_batch.py`; behaviour is unchanged. `test_decode_share_scope.py` and the INFO check of `test_report_info_contract.py` now read `aw_batch.py`; `test_tool_overrides.py` also covers the functions passed to the new module.
+- Moved PNG spectrogram export and the CPU/RAM gate from `AW.py` into `aw_export.py`; behaviour is unchanged. `test_tool_overrides.py` also covers the values passed to the new module.
+- Moved the auCDtect runner, stereo retry and version lookup from `AW.py` into `aw_aucdtect.py`; behaviour is unchanged. `test_tool_overrides.py` also covers the values passed to the new module.
+- Moved audio probing (FFprobe and libsndfile queries, codec names, duration and album tags) from `AW.py` into `aw_probe.py` and split `_probe_audio_info` into steps; behaviour is unchanged. `test_tool_overrides.py` also covers the functions passed to the new module.
+- Moved the console table, launcher protocol lines and logging setup from `AW.py` into `aw_console.py`; behaviour is unchanged. `test_tool_overrides.py` also checks that track events go through `AW.emit_protocol`.
+- Moved tool lookup, the path-fallback command runner, short paths, file hashing and file names from `AW.py` into `aw_tools.py`; behaviour is unchanged. `test_tool_overrides.py` also covers the helpers passed to the new module.
 - Split the per-folder processing loop in `AW.py` (`_process_group`) into module-level functions; behaviour is unchanged.
 - Split the report writer in `aw_report.py` into smaller functions; the TXT and HTML output is unchanged.
-- Add `test_tool_overrides.py`: it fails when an FFmpeg, FFprobe or Takc path set on `AW` does not reach the launched command.
-- Verify the decoded PCM against a non-zero FLAC STREAMINFO MD5 before downgrading the known terminal FFmpeg sync diagnostic to INFO; enable this only for bit-exact 16-bit / 44.1 kHz / stereo WAV conversion. Keep all unsupported or unproven cases as WARNING.
-- Treat FFmpeg's missing-MIME diagnostic for a structurally valid FLAC PICTURE block as informational when the decoded audio frame count matches STREAMINFO. Keep it as a warning if other diagnostics are present or the frame count does not match.
-- Split FLAC checks, text layout and auCDtect output parsing into sibling Python modules; extend regression coverage and release-build syntax checks for the extracted modules.
-- Move spectrogram DSP, preview storage, report dates, Windows argument handling and stale-file cleanup into modules; log previously silent exceptions at debug level.
-- Move settings and constants into aw_config.py, and decode checks, report messages, media details and external process helpers into their own modules.
-- Move temporary WAV conversion with the Takc fallback into `aw_decode.py` and the PCM streams into `aw_pcm.py`; behaviour is unchanged.
-- `Build-Release.ps1` now runs every `tests/test_*.py`, so new tests are no longer skipped.
-- Fix an intermittent failure in `test_takc_progress.py`: the fake FFmpeg now reads its input before exiting.
+- Added `test_tool_overrides.py`; it fails when an FFmpeg, FFprobe or Takc path set on `AW` does not reach the launched command.
+- Verified decoded PCM against a non-zero FLAC STREAMINFO MD5 before downgrading the known terminal FFmpeg sync diagnostic to INFO; enabled this only for bit-exact 16-bit / 44.1 kHz / stereo WAV conversion. Unsupported or unproven cases remain WARNING.
+- Treated FFmpeg's missing-MIME diagnostic for a structurally valid FLAC PICTURE block as informational when the decoded audio frame count matches STREAMINFO; it remains a warning if other diagnostics are present or the frame count does not match.
+- Split FLAC checks, text layout and auCDtect output parsing into sibling Python modules; extended regression coverage and release-build syntax checks for the extracted modules.
+- Moved spectrogram DSP, preview storage, report dates, Windows argument handling and stale-file cleanup into modules; previously silent exceptions are now logged at debug level.
+- Moved settings and constants into aw_config.py, and moved decode checks, report messages, media details and external process helpers into their own modules.
+- Moved temporary WAV conversion with the Takc fallback into `aw_decode.py` and the PCM streams into `aw_pcm.py`; behaviour is unchanged.
+- Updated `Build-Release.ps1` to run every `tests/test_*.py`, so new tests are not skipped.
+- Fixed an intermittent failure in `test_takc_progress.py`: the fake FFmpeg now reads its input before exiting.
 
 ## 0.7.5
 
