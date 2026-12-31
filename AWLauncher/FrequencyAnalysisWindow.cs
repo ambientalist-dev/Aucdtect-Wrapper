@@ -216,6 +216,8 @@ namespace AWLauncherWpf
         private bool _initializing;
 
         public string SourcePath { get { return _sourcePath; } }
+        internal Window DialogOwner { get { return _windowChrome == null ? this : _windowChrome.DialogOwner; } }
+        internal bool IsFullScreen { get { return _windowChrome != null && _windowChrome.IsFullScreen; } }
         public bool CanAddSource { get { return !_closing && !_analysisInProgress && !_dropResolutionInProgress && !_exportInProgress; } }
         public bool CanClearSource { get { return CanAddSource && !string.IsNullOrWhiteSpace(_sourcePath); } }
         public event Action AddRequested;
@@ -607,10 +609,6 @@ namespace AWLauncherWpf
             Content = _root;
             _windowChrome = PreviewWindowChrome.Attach(this, fullScreenText, exitFullScreenText,
                 _fontFamily, _fontSize, _fontBold, _root, toolbar, _plotBorder, _footerBorder);
-            _windowChrome.EnableNativeClientFullScreen(() =>
-            {
-                if (_owner != null) _owner.ApplyWindowFrame(this, true);
-            });
             Loaded += (s, e) =>
             {
                 UpdateMinWidthForBars();
@@ -625,6 +623,7 @@ namespace AWLauncherWpf
             };
             _fftReloadTimer.Tick += OnFftReloadTimerTick;
             PreviewKeyDown += FrequencyAnalysisWindow_PreviewKeyDown;
+            _windowChrome.UseHostWindow(FrequencyAnalysisWindow_PreviewKeyDown);
             _fftCombo.SelectionChanged += (s, e) =>
             {
                 if (!_initializing && IsVisible) ScheduleSpectrumReload();
@@ -854,7 +853,7 @@ namespace AWLauncherWpf
                 OverwritePrompt = true,
                 FileName = Path.GetFileNameWithoutExtension(_sourcePath) + "_Frequency_Analysis.png"
             };
-            if (dialog.ShowDialog(this) != true) return;
+            if (dialog.ShowDialog(DialogOwner) != true) return;
 
             BitmapSource exportBitmap;
             byte[] pixels;
@@ -945,7 +944,7 @@ namespace AWLauncherWpf
             catch (Exception ex)
             {
                 if (_owner != null)
-                    _owner.LauncherMessageBox(this, _savePngFailedText + "\n\n" + ex.Message,
+                    _owner.LauncherMessageBox(DialogOwner, _savePngFailedText + "\n\n" + ex.Message,
                         Title, MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -982,7 +981,7 @@ namespace AWLauncherWpf
             catch (Exception ex)
             {
                 if (_owner != null)
-                    _owner.LauncherMessageBox(this, _savePngFailedText + "\n\n" + ex.Message,
+                    _owner.LauncherMessageBox(DialogOwner, _savePngFailedText + "\n\n" + ex.Message,
                         Title, MessageBoxButton.OK, MessageBoxImage.Warning);
                 _status.Text = _readyText;
             }
@@ -1108,7 +1107,8 @@ namespace AWLauncherWpf
             if (_toolbarPanel != null) min = PreviewWindowToolbar.RequiredWindowWidth(_toolbarPanel, min);
             if (_bottomBarPanel != null) min = PreviewWindowToolbar.RequiredWindowWidth(_bottomBarPanel, min);
             MinWidth = min;
-            if (Width < MinWidth) Width = MinWidth;
+            // In full screen the normal window is behind the host and keeps its size.
+            if (!IsFullScreen && WindowState == WindowState.Normal && Width < MinWidth) Width = MinWidth;
         }
 
         public void StartSession(string sourcePath)

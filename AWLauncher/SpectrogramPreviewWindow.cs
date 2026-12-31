@@ -193,6 +193,7 @@ namespace AWLauncherWpf
 
         public string SourcePath { get { return _sourcePath; } }
         internal Window DialogOwner { get { return _windowChrome == null ? this : _windowChrome.DialogOwner; } }
+        internal bool IsFullScreen { get { return _windowChrome != null && _windowChrome.IsFullScreen; } }
         public event Action AddRequested;
         public event Action ClearRequested;
         public event Action<string[]> FilesDropped;
@@ -531,11 +532,6 @@ namespace AWLauncherWpf
             }
         }
 
-        public void EnableNativeClientFullScreen(Action restoreFrame)
-        {
-            _windowChrome.EnableNativeClientFullScreen(restoreFrame);
-        }
-
         public void ApplyTheme()
         {
             Background = Theme.BrushOr("PreviewBg", "Bg");
@@ -612,8 +608,7 @@ namespace AWLauncherWpf
         {
             if (_toolbarPanel == null) return;
             MinWidth = PreviewWindowToolbar.RequiredWindowWidth(_toolbarPanel, BaseMinWidth);
-            bool fullScreen = _windowChrome != null && _windowChrome.IsFullScreen;
-            if (!fullScreen && WindowState == WindowState.Normal && Width < MinWidth) Width = MinWidth;
+            if (!IsFullScreen && WindowState == WindowState.Normal && Width < MinWidth) Width = MinWidth;
         }
 
         private void ShowPreviewProgress(bool indeterminate, double value)

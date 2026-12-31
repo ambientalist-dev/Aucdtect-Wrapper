@@ -2017,13 +2017,16 @@ namespace AWLauncherWpf
         private void OpenFrequencyAnalysis(string fullPath)
         {
             if (isRunning || preparingInputs) return;
+            var viewer = activeFrequencyAnalysisWindow;
+            Window errorOwner = viewer != null && viewer.IsVisible && (viewer.IsFullScreen || viewer.DialogOwner.IsActive)
+                ? viewer.DialogOwner : this;
             bool emptyWindow = string.IsNullOrWhiteSpace(fullPath);
             if (!emptyWindow)
             {
                 fullPath = NormalizeShellPath(fullPath);
                 if (!FileExistsForLauncher(fullPath))
                 {
-                    LauncherMessageBox(this, L("File not found:") + "\n" + fullPath,
+                    LauncherMessageBox(errorOwner, L("File not found:") + "\n" + fullPath,
                         AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -2036,14 +2039,14 @@ namespace AWLauncherWpf
             string exePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AW.exe");
             if (!File.Exists(exePath))
             {
-                LauncherMessageBox(this, L("AW.exe not found"), AppTitle,
+                LauncherMessageBox(errorOwner, L("AW.exe not found"), AppTitle,
                     MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 
             if (!TryResolveTempDirectory(out string tempDirectory, out string tempOverride, out string tempError))
             {
-                LauncherMessageBox(this,
+                LauncherMessageBox(errorOwner,
                     L("The selected temporary folder cannot be used. Choose a writable folder with an ASCII path or an ASCII 8.3 short path.") +
                     "\n\n" + tempError,
                     AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -2086,7 +2089,7 @@ namespace AWLauncherWpf
             window.AddRequested += () =>
             {
                 if (isRunning || preparingInputs || !window.IsVisible || !window.CanAddSource) return;
-                List<string> selected = SelectAudioFiles(window, false);
+                List<string> selected = SelectAudioFiles(window.DialogOwner, false);
                 if (selected != null && selected.Count > 0)
                     OpenFrequencyAnalysis(selected[0]);
             };
@@ -2140,7 +2143,7 @@ namespace AWLauncherWpf
                 {
                     window.EndDropResolution();
                     if (paths.Count > 1)
-                        LauncherMessageBox(window, L("Drop one audio file at a time."), AppTitle,
+                        LauncherMessageBox(window.DialogOwner, L("Drop one audio file at a time."), AppTitle,
                             MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
@@ -2153,7 +2156,7 @@ namespace AWLauncherWpf
             {
                 window.EndDropResolution();
                 if (window.IsVisible)
-                    LauncherMessageBox(window, L("Analysis failed:") + "\n\n" + ex.Message,
+                    LauncherMessageBox(window.DialogOwner, L("Analysis failed:") + "\n\n" + ex.Message,
                         AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -2174,6 +2177,9 @@ namespace AWLauncherWpf
         private void OpenSpectrogramMode(string fullPath = null)
         {
             if (isRunning || preparingInputs) return;
+            var viewer = activeSpectrogramPreview;
+            Window errorOwner = viewer != null && viewer.IsVisible && (viewer.IsFullScreen || viewer.DialogOwner.IsActive)
+                ? viewer.DialogOwner : this;
 
             bool hasSource = !string.IsNullOrWhiteSpace(fullPath);
             if (!hasSource)
@@ -2197,7 +2203,7 @@ namespace AWLauncherWpf
             fullPath = NormalizeShellPath(fullPath);
             if (!FileExistsForLauncher(fullPath))
             {
-                LauncherMessageBox(this, L("File not found:") + "\n" + fullPath, AppTitle,
+                LauncherMessageBox(errorOwner, L("File not found:") + "\n" + fullPath, AppTitle,
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -2205,14 +2211,14 @@ namespace AWLauncherWpf
             string exePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AW.exe");
             if (!File.Exists(exePath))
             {
-                LauncherMessageBox(this, L("AW.exe not found"), AppTitle,
+                LauncherMessageBox(errorOwner, L("AW.exe not found"), AppTitle,
                     MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 
             if (!TryResolveTempDirectory(out string previewTempDirectory, out string previewTempOverride, out string previewTempError))
             {
-                LauncherMessageBox(this, L("The selected temporary folder cannot be used. Choose a writable folder with an ASCII path or an ASCII 8.3 short path.") +
+                LauncherMessageBox(errorOwner, L("The selected temporary folder cannot be used. Choose a writable folder with an ASCII path or an ASCII 8.3 short path.") +
                     "\n\n" + previewTempError, AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -2310,7 +2316,6 @@ namespace AWLauncherWpf
             preview.ShowWarning = (owner, text, caption) =>
                 LauncherMessageBox(owner, text, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
             preview.SourceInitialized += (s, e) => ApplyWindowFrame(preview, true);
-            preview.EnableNativeClientFullScreen(() => ApplyWindowFrame(preview, true));
             return preview;
         }
 

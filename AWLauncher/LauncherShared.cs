@@ -1162,23 +1162,15 @@ internal sealed class PreviewWindowChrome
         private readonly string _exitFullScreenText;
         private readonly ContextMenu _menu;
         private readonly MenuItem _toggleItem;
-        private bool _isFullScreen;
-        public bool IsFullScreen { get { return _isFullScreen; } }
-        private NativeRect _savedRect;
-        private NativePlacement _savedPlacement;
-        private bool _wasMaximized;
-
-        // Frame-preserving full screen: styles stay, WM_NCCALCSIZE gives the client the whole window.
-        private bool _nativeClientActive;
-        private Action _restoreFrame;
-        private System.Windows.Interop.HwndSource _nativeSource;
+        // A separate borderless HWND shows the existing visual tree. The normal window
+        // keeps its HWND, frame, position and state. A non-null host is the only
+        // full-screen state, so the two can never disagree.
+        private Window _host;
+        private KeyEventHandler _windowKeys;
+        private bool _ownerClosing;
+        public bool IsFullScreen { get { return _host != null; } }
         private static readonly bool LogFullScreen =
             Environment.GetEnvironmentVariable("AW_FULLSCREEN_LOG") == "1";
-
-        public void EnableNativeClientFullScreen(Action restoreFrame)
-        {
-            _restoreFrame = restoreFrame;
-        }
 
         private PreviewWindowChrome(Window window, string fullScreenText, string exitFullScreenText,
                                     string fontFamily, double fontSize, bool fontBold)
@@ -1261,6 +1253,7 @@ internal sealed class PreviewWindowChrome
             _menu.Opened += (s, e) => UpdateMenuLabel();
 
             _window.PreviewKeyDown += Window_PreviewKeyDown;
+            _window.Activated += Window_Activated;
             _window.Closing += Window_Closing;
             _window.Closed += Window_Closed;
             AttachContextMenu(_window);
@@ -1294,8 +1287,8 @@ internal sealed class PreviewWindowChrome
 
         private void UpdateMenuLabel()
         {
-            _toggleItem.Header = _isFullScreen ? _exitFullScreenText : _fullScreenText;
-            _toggleItem.InputGestureText = _isFullScreen ? "F / Esc" : "F";
+            _toggleItem.Header = IsFullScreen ? _exitFullScreenText : _fullScreenText;
+            _toggleItem.InputGestureText = IsFullScreen ? "F / Esc" : "F";
         }
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -1305,7 +1298,7 @@ internal sealed class PreviewWindowChrome
             if (e.IsRepeat)
             {
                 // Holding F or Esc must not flip full screen back and forth.
-                if (key == Key.F || (key == Key.Escape && _isFullScreen)) e.Handled = true;
+                if (key == Key.F || (key == Key.Escape && IsFullScreen)) e.Handled = true;
                 return;
             }
             if (key == Key.F)
@@ -1313,7 +1306,7 @@ internal sealed class PreviewWindowChrome
                 ToggleFullScreen();
                 e.Handled = true;
             }
-            else if (key == Key.Escape && _isFullScreen)
+            else if (key == Key.Escape && IsFullScreen)
             {
                 ExitFullScreen();
                 e.Handled = true;
@@ -1322,55 +1315,86 @@ internal sealed class PreviewWindowChrome
 
         private void ToggleFullScreen()
         {
-            if (_isFullScreen) ExitFullScreen();
-            else if (_hostKeys != null) EnterHostFullScreen();
+            if (IsFullScreen) ExitFullScreen();
             else EnterFullScreen();
-            UpdateMenuLabel();
         }
 
-        // A separate borderless HWND hosts the existing visual tree. The normal preview
-        // HWND is not moved or resized during this transition.
-        private KeyEventHandler _hostKeys;
-        private Window _host;
-        private EventHandler _ownerActivatedHandler;
-        private bool _ownerClosing;
-
+        // The window's own shortcuts must keep working while its content is in the host.
         public void UseHostWindow(KeyEventHandler windowKeys)
         {
-            _hostKeys = windowKeys;
-            _ownerActivatedHandler = (s, e) =>
-            {
-                Window host = _host;
-                if (!_ownerClosing && host != null && host.IsVisible && !host.IsActive)
-                    host.Activate();
-            };
-            _window.Activated += _ownerActivatedHandler;
+            _windowKeys = windowKeys;
         }
 
         // Dialogs must be owned by the window currently showing the visual tree.
         public Window DialogOwner { get { return _host ?? _window; } }
 
-        private void EnterHostFullScreen()
+        // The launcher activates the normal window; pass that on to the host above it.
+        private void Window_Activated(object sender, EventArgs e)
         {
-            if (_isFullScreen || !_window.IsVisible) return;
+            Window host = _host;
+            if (!_ownerClosing && host != null && host.IsVisible && !host.IsActive)
+                host.Activate();
+        }
+
+        private void EnterFullScreen()
+        {
+            if (IsFullScreen || !_window.IsVisible) return;
 
             IntPtr owner = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
             var monitor = new NativeMonitorInfo { Size = Marshal.SizeOf(typeof(NativeMonitorInfo)) };
-            if (owner == IntPtr.Zero || IsIconic(owner) ||
+            UIElement content = _window.Content as UIElement;
+            if (content == null || owner == IntPtr.Zero || IsIconic(owner) ||
                 !GetMonitorInfo(MonitorFromWindow(owner, MonitorDefaultToNearest), ref monitor))
                 return;
+            Log(owner, "enter");
 
-            var host = new Window
+            Window host = null;
+            try
             {
-                Owner = _window,
-                WindowStyle = WindowStyle.None,
-                ResizeMode = ResizeMode.NoResize,
-                WindowStartupLocation = WindowStartupLocation.Manual,
-                ShowInTaskbar = false,
-                AllowDrop = true
-            };
+                // Assigned before it is set up, so the catch block can always dispose it.
+                host = new Window();
+                if (!SetUpHost(host, monitor.Monitor))
+                {
+                    CloseHost(host);
+                    return;
+                }
 
-            // The content inherits the preview's theme and typography while hosted.
+                _window.Content = null;
+                host.Content = content;
+                _host = host;
+                UpdateMenuLabel();
+                host.Show();
+                host.Activate();
+                host.Focus();
+                MarkFullScreen(new System.Windows.Interop.WindowInteropHelper(host).Handle, true);
+            }
+            catch (Exception ex)
+            {
+                // Put the content back where it was; the normal window stays usable.
+                _host = null;
+                if (host != null)
+                {
+                    host.Content = null;
+                    CloseHost(host);
+                }
+                if (_window.Content == null)
+                    _window.Content = content;
+                UpdateMenuLabel();
+                Log(owner, "host failed: " + ex.GetType().Name);
+            }
+        }
+
+        // Prepares an unshown, empty host on the monitor. False if it could not be placed.
+        private bool SetUpHost(Window host, NativeRect bounds)
+        {
+            host.Owner = _window;
+            host.WindowStyle = WindowStyle.None;
+            host.ResizeMode = ResizeMode.NoResize;
+            host.WindowStartupLocation = WindowStartupLocation.Manual;
+            host.ShowInTaskbar = false;
+            host.AllowDrop = true;
+
+            // The content inherits the window's theme and typography while hosted.
             foreach (DependencyProperty property in new[]
             {
                 Window.TitleProperty, Control.BackgroundProperty, Control.ForegroundProperty,
@@ -1393,85 +1417,62 @@ internal sealed class PreviewWindowChrome
                 SetDwmValue(handle, DwmwaCornerPreference, DwmCornerDoNotRound);
                 SetDwmValue(handle, DwmwaBorderColor, DwmColorNone);
 
-                NativeRect r = monitor.Monitor;
-                placed = SetWindowPos(handle, IntPtr.Zero, r.Left, r.Top,
-                    r.Right - r.Left, r.Bottom - r.Top,
+                placed = SetWindowPos(handle, IntPtr.Zero, bounds.Left, bounds.Top,
+                    bounds.Right - bounds.Left, bounds.Bottom - bounds.Top,
                     SwpNoZOrder | SwpNoActivate | SwpNoOwnerZOrder);
                 LogResult(handle, "host", placed);
             };
 
             new System.Windows.Interop.WindowInteropHelper(host).EnsureHandle();
-            if (!placed)
-            {
-                host.Close();
-                return;
-            }
+            if (!placed) return false;
 
-            UIElement content = _window.Content as UIElement;
-            if (content == null)
-            {
-                host.Close();
-                return;
-            }
-
+            // Same order as on the normal window: full-screen keys first.
             host.PreviewKeyDown += Window_PreviewKeyDown;
-            host.PreviewKeyDown += _hostKeys;
+            if (_windowKeys != null) host.PreviewKeyDown += _windowKeys;
             host.Closing += Host_Closing;
-
-            try
-            {
-                _window.Content = null;
-                host.Content = content;
-                _host = host;
-                _isFullScreen = true;
-                host.Show();
-                host.Activate();
-                host.Focus();
-                MarkFullScreen(new System.Windows.Interop.WindowInteropHelper(host).Handle, true);
-            }
-            catch (Exception ex)
-            {
-                _host = null;
-                _isFullScreen = false;
-                if (ReferenceEquals(host.Content, content))
-                    host.Content = null;
-                if (_window.Content == null)
-                    _window.Content = content;
-                host.Closing -= Host_Closing;
-                try { host.Close(); } catch { }
-                Log(owner, "host failed: " + ex.GetType().Name);
-            }
+            AttachContextMenu(host);
+            return true;
         }
 
-        private void ExitHostFullScreen()
+        private void ExitFullScreen()
         {
-            if (!_isFullScreen || _host == null) return;
-
             Window host = _host;
+            if (host == null) return;
+
+            DetachHostKeys(host);
             UIElement content = host.Content as UIElement;
             host.Content = null;
             _window.Content = content;
             _host = null;
-            _isFullScreen = false;
             UpdateMenuLabel();
 
             _window.UpdateLayout();
             _window.Activate();
+            _window.Focus();
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
+            Log(handle, "exit");
             // Close the old host after the normal window has completed its layout/render work.
             host.Dispatcher.BeginInvoke(new Action(() => CloseHost(host)),
                 System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
-        private void CloseHost(Window host)
+        private void DetachHostKeys(Window host)
         {
-            if (host == null) return;
-            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(host).Handle;
-            if (handle != IntPtr.Zero) MarkFullScreen(handle, false);
-            host.Closing -= Host_Closing;
-            try { host.Close(); }
-            catch (InvalidOperationException) { }
+            host.PreviewKeyDown -= Window_PreviewKeyDown;
+            if (_windowKeys != null) host.PreviewKeyDown -= _windowKeys;
         }
 
+        private void CloseHost(Window host)
+        {
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(host).Handle;
+            if (handle != IntPtr.Zero) MarkFullScreen(handle, false);
+            DetachHostKeys(host);
+            host.Closing -= Host_Closing;
+            try { host.Close(); }
+            catch (InvalidOperationException) { } // already closing together with its owner
+        }
+
+        // Alt+F4 on the host closes the whole viewer, not only the full-screen view.
         private void Host_Closing(object sender, CancelEventArgs e)
         {
             // If the owner itself is closing, Window_Closed will dispose the host.
@@ -1483,173 +1484,6 @@ internal sealed class PreviewWindowChrome
         private void Window_Closing(object sender, CancelEventArgs e)
         {
             _ownerClosing = true;
-        }
-
-        // Full screen is one native move of the window. Switching WindowStyle and
-        // WindowState instead shows several half-finished windows.
-        private void EnterFullScreen()
-        {
-            if (_isFullScreen || !_window.IsVisible) return;
-            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
-            var monitor = new NativeMonitorInfo { Size = Marshal.SizeOf(typeof(NativeMonitorInfo)) };
-            var placement = new NativePlacement { Length = Marshal.SizeOf(typeof(NativePlacement)) };
-            NativeRect current;
-            if (handle == IntPtr.Zero || IsIconic(handle) || !GetWindowRect(handle, out current) ||
-                !GetWindowPlacement(handle, ref placement) ||
-                !GetMonitorInfo(MonitorFromWindow(handle, MonitorDefaultToNearest), ref monitor))
-                return;
-            _nativeSource = System.Windows.Interop.HwndSource.FromHwnd(handle);
-            if (_nativeSource == null) return;
-
-            _savedRect = current;
-            _savedPlacement = placement;
-            _wasMaximized = IsZoomed(handle);
-            _nativeSource.AddHook(NativeClientHook);
-            _nativeClientActive = true;
-            Log(handle, "enter");
-            SetDwmValue(handle, DwmwaCornerPreference, DwmCornerDoNotRound);
-            SetDwmValue(handle, DwmwaBorderColor, DwmColorNone);
-            if (!MoveToMonitor(handle, monitor))
-            {
-                _nativeClientActive = false;
-                RestoreWindow(handle);
-                RemoveNativeClient(handle);
-                return;
-            }
-            _isFullScreen = true;
-            MarkFullScreen(handle, true);
-        }
-
-        // SetWindowPos leaves a maximized window where it is. One placement call takes it
-        // out of the maximized state and puts it on the monitor in the same step.
-        private bool MoveToMonitor(IntPtr handle, NativeMonitorInfo monitor)
-        {
-            bool applied;
-            if (_wasMaximized)
-            {
-                NativePlacement placement = _savedPlacement;
-                placement.Flags = 0;
-                placement.ShowCmd = SwShowNormal;
-                // NormalPosition is in workspace coordinates, the monitor in screen ones.
-                int dx = monitor.Monitor.Left - monitor.Work.Left;
-                int dy = monitor.Monitor.Top - monitor.Work.Top;
-                placement.NormalPosition = new NativeRect
-                {
-                    Left = monitor.Monitor.Left + dx,
-                    Top = monitor.Monitor.Top + dy,
-                    Right = monitor.Monitor.Right + dx,
-                    Bottom = monitor.Monitor.Bottom + dy
-                };
-                applied = SetWindowPlacement(handle, ref placement);
-            }
-            else
-            {
-                applied = MoveWithFrameChange(handle, monitor.Monitor);
-            }
-            LogResult(handle, "move", applied);
-
-            NativeRect actual;
-            return applied && !IsZoomed(handle) && GetWindowRect(handle, out actual) &&
-                actual.Left == monitor.Monitor.Left && actual.Top == monitor.Monitor.Top &&
-                actual.Right == monitor.Monitor.Right && actual.Bottom == monitor.Monitor.Bottom;
-        }
-
-        // Call with the hook inactive, so the frame is calculated the normal way again.
-        private bool RestoreWindow(IntPtr handle)
-        {
-            if (!_wasMaximized)
-            {
-                bool moved = MoveWithFrameChange(handle, _savedRect);
-                LogResult(handle, "restore", moved);
-                return moved;
-            }
-            // Brings back both the maximized state and the previous normal position.
-            NativePlacement placement = _savedPlacement;
-            placement.ShowCmd = SwShowMaximized;
-            // Without this DWM shows the small normal window and animates it to maximized.
-            // Only this window, only for this call.
-            SetTransitionsDisabled(handle, true);
-            bool applied;
-            try
-            {
-                applied = SetWindowPlacement(handle, ref placement);
-                LogResult(handle, "restore", applied);
-            }
-            finally
-            {
-                SetTransitionsDisabled(handle, false);
-            }
-            // The window may still be maximized after a failed entry: recalculate its frame.
-            SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0,
-                SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpNoOwnerZOrder | SwpFrameChanged);
-            return applied && IsZoomed(handle);
-        }
-
-        private void ExitFullScreen()
-        {
-            if (!_isFullScreen) return;
-            if (_host != null)
-            {
-                ExitHostFullScreen();
-                return;
-            }
-            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
-            if (handle == IntPtr.Zero) return;
-            Log(handle, "exit");
-            _nativeClientActive = false;
-            // On failure stay marked as full screen, so F or Esc can try again.
-            if (!RestoreWindow(handle))
-            {
-                _nativeClientActive = true;
-                return;
-            }
-            RemoveNativeClient(handle);
-            MarkFullScreen(handle, false);
-            _isFullScreen = false;
-            UpdateMenuLabel();
-        }
-
-        private void RemoveNativeClient(IntPtr handle)
-        {
-            _nativeClientActive = false;
-            if (_nativeSource != null) _nativeSource.RemoveHook(NativeClientHook);
-            _nativeSource = null;
-            SetDwmValue(handle, DwmwaCornerPreference, DwmCornerDefault);
-            if (_restoreFrame != null) _restoreFrame(); // theme border colour
-        }
-
-        private static bool MoveWithFrameChange(IntPtr handle, NativeRect rect)
-        {
-            return SetWindowPos(handle, IntPtr.Zero, rect.Left, rect.Top,
-                rect.Right - rect.Left, rect.Bottom - rect.Top,
-                SwpNoZOrder | SwpNoActivate | SwpNoOwnerZOrder | SwpFrameChanged);
-        }
-
-        private IntPtr NativeClientHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
-        {
-            // SIZE, PAINT, WINDOWPOSCHANGING/CHANGED, STYLECHANGING/CHANGED, NCCALCSIZE, NCPAINT, NCACTIVATE
-            if (LogFullScreen && (message == 0x0005 || message == 0x000F || message == 0x0046 ||
-                message == 0x0047 || message == 0x007C || message == 0x007D || message == 0x0083 ||
-                message == 0x0085 || message == 0x0086))
-                Log(hwnd, "0x" + message.ToString("X4", CultureInfo.InvariantCulture));
-            if (!_nativeClientActive || IsIconic(hwnd)) return IntPtr.Zero;
-            switch (message)
-            {
-                case 0x0083: // WM_NCCALCSIZE: the proposed window rectangle stays as the client rectangle
-                    handled = true;
-                    return wParam != IntPtr.Zero ? new IntPtr(0x0300) : IntPtr.Zero; // WVR_REDRAW
-                case 0x0084: // WM_NCHITTEST: no caption or resize borders
-                    handled = true;
-                    return new IntPtr(1); // HTCLIENT
-                case 0x0086: // WM_NCACTIVATE: lParam -1 keeps the frame from being repainted
-                    handled = true;
-                    return DefWindowProc(hwnd, message, wParam, new IntPtr(-1));
-                case 0x0112: // WM_SYSCOMMAND: no Move or Size from the system menu
-                    long command = wParam.ToInt64() & 0xFFF0;
-                    if (command == 0xF000 || command == 0xF010) handled = true;
-                    break;
-            }
-            return IntPtr.Zero;
         }
 
         // Tells the taskbar (including an auto-hidden one) to stay behind this window.
@@ -1718,7 +1552,6 @@ internal sealed class PreviewWindowChrome
         private const int DwmwaTransitionsForceDisabled = 3;
         private const int DwmwaCornerPreference = 33;
         private const int DwmwaBorderColor = 34;
-        private const int DwmCornerDefault = 0;
         private const int DwmCornerDoNotRound = 1;
         private const int DwmColorNone = unchecked((int)0xFFFFFFFE);
 
@@ -1740,23 +1573,14 @@ internal sealed class PreviewWindowChrome
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
 
-        [DllImport("user32.dll", EntryPoint = "DefWindowProcW")]
-        private static extern IntPtr DefWindowProc(IntPtr handle, int message, IntPtr wParam, IntPtr lParam);
-
         [DllImport("user32.dll")]
         private static extern bool IsIconic(IntPtr handle);
 
         private const int GwlStyle = -16;
-        private const uint SwpNoSize = 0x0001;
-        private const uint SwpNoMove = 0x0002;
         private const uint SwpNoZOrder = 0x0004;
         private const uint SwpNoActivate = 0x0010;
-        private const uint SwpFrameChanged = 0x0020;
         private const uint SwpNoOwnerZOrder = 0x0200;
         private const uint MonitorDefaultToNearest = 2;
-        private const int SwShowNormal = 1;
-        private const int SwShowMaximized = 3;
-
         [StructLayout(LayoutKind.Sequential)]
         private struct NativeRect
         {
@@ -1812,9 +1636,6 @@ internal sealed class PreviewWindowChrome
         private static extern bool GetWindowPlacement(IntPtr handle, ref NativePlacement placement);
 
         [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool SetWindowPlacement(IntPtr handle, ref NativePlacement placement);
-
-        [DllImport("user32.dll", SetLastError = true)]
         private static extern bool SetWindowPos(IntPtr handle, IntPtr insertAfter,
             int x, int y, int width, int height, uint flags);
 
@@ -1827,23 +1648,12 @@ internal sealed class PreviewWindowChrome
         private void Window_Closed(object sender, EventArgs e)
         {
             _window.PreviewKeyDown -= Window_PreviewKeyDown;
+            _window.Activated -= Window_Activated;
             _window.Closing -= Window_Closing;
             _window.Closed -= Window_Closed;
-            if (_ownerActivatedHandler != null)
-                _window.Activated -= _ownerActivatedHandler;
-            if (_host != null)
-            {
-                Window host = _host;
-                _host = null;
-                _isFullScreen = false;
-                CloseHost(host);
-            }
-            if (_isFullScreen)
-            {
-                // The HWND is already gone here; only drop the hook reference.
-                _nativeSource = null;
-                _nativeClientActive = false;
-            }
+            Window host = _host;
+            _host = null;
+            if (host != null) CloseHost(host);
         }
     }
 
