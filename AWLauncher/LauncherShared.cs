@@ -1326,29 +1326,21 @@ internal sealed class PreviewWindowChrome
             _savedRect = current;
             var style = ToStyle((_savedStyle.ToInt64() & ~WsOverlappedWindow) | WsPopup);
             var exStyle = new IntPtr(_savedExStyle.ToInt64() & ~WsExWindowEdge);
-            // While the frame is being removed Windows can still paint the old classic caption
-            // into the window: a red Close button flashes in the top right corner. There is no
-            // non-client area to draw in full screen, so those paint requests are dropped.
+            // The old surface of the framed window also holds the classic caption that Windows
+            // painted underneath the visible frame. Copied into the full-screen window it flashes
+            // as a red Close button in the top right corner, so no old pixels are carried over.
+            // Until WPF draws the new frame, the window shows its own background colour.
             var source = System.Windows.Interop.HwndSource.FromHwnd(handle);
-            System.Windows.Interop.HwndSourceHook hook = SuppressFramePaint;
-            bool applied;
-            if (source != null) source.AddHook(hook);
-            try { applied = ApplyFrame(handle, style, exStyle, monitor.Monitor); }
-            finally { if (source != null) source.RemoveHook(hook); }
+            var background = _window.Background as System.Windows.Media.SolidColorBrush;
+            if (source != null && source.CompositionTarget != null && background != null)
+                source.CompositionTarget.BackgroundColor = background.Color;
+            bool applied = ApplyFrame(handle, style, exStyle, monitor.Monitor, SwpNoCopyBits);
             if (!applied)
             {
                 ApplyFrame(handle, _savedStyle, _savedExStyle, _savedRect);
                 return;
             }
             _isFullScreen = true;
-        }
-
-        private static IntPtr SuppressFramePaint(IntPtr hwnd, int message,
-            IntPtr wParam, IntPtr lParam, ref bool handled)
-        {
-            // WM_NCPAINT and the two undocumented themed caption/frame paint messages.
-            if (message == 0x0085 || message == 0x00AE || message == 0x00AF) handled = true;
-            return IntPtr.Zero;
         }
 
         private void ExitFullScreen()
@@ -1365,7 +1357,8 @@ internal sealed class PreviewWindowChrome
 
         // Sets both style words, then moves the window without touching activation
         // or Z order. False when the frame or the move was not applied.
-        private static bool ApplyFrame(IntPtr handle, IntPtr style, IntPtr exStyle, NativeRect rect)
+        private static bool ApplyFrame(IntPtr handle, IntPtr style, IntPtr exStyle, NativeRect rect,
+            uint extraFlags = 0)
         {
             SetWindowLongPtr(handle, GwlStyle, style);
             SetWindowLongPtr(handle, GwlExStyle, exStyle);
@@ -1376,7 +1369,7 @@ internal sealed class PreviewWindowChrome
             if ((appliedExStyle & WsExWindowEdge) != (exStyle.ToInt64() & WsExWindowEdge)) return false;
             return SetWindowPos(handle, IntPtr.Zero, rect.Left, rect.Top,
                 rect.Right - rect.Left, rect.Bottom - rect.Top,
-                SwpNoZOrder | SwpNoActivate | SwpNoOwnerZOrder | SwpFrameChanged);
+                SwpNoZOrder | SwpNoActivate | SwpNoOwnerZOrder | SwpFrameChanged | extraFlags);
         }
 
         private const int GwlStyle = -16;
@@ -1388,6 +1381,7 @@ internal sealed class PreviewWindowChrome
         private const uint SwpNoZOrder = 0x0004;
         private const uint SwpNoActivate = 0x0010;
         private const uint SwpFrameChanged = 0x0020;
+        private const uint SwpNoCopyBits = 0x0100;
         private const uint SwpNoOwnerZOrder = 0x0200;
         private const uint MonitorDefaultToNearest = 2;
 
