@@ -263,7 +263,7 @@ namespace AWLauncherWpf
             // Stable default size for the Real-Time preview window.
             Width = 1340;
             Height = 850;
-            MinWidth = 900;
+            MinWidth = BaseMinWidth;
             MinHeight = 560;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = Theme.BrushOr("PreviewBg", "Bg");
@@ -353,7 +353,9 @@ namespace AWLauncherWpf
                 TextAlignment = TextAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Right,
-                Width = 440,
+                // MaxWidth, not Width: a fixed 440 px slot became part of MinWidth
+                // and left no room to make the window narrower.
+                MaxWidth = 440,
                 Margin = new Thickness(12, 0, 2, 0)
             };
             DockPanel.SetDock(_bitrateStatusText, Dock.Right);
@@ -507,7 +509,7 @@ namespace AWLauncherWpf
             Content = root;
             _windowChrome = PreviewWindowChrome.Attach(this, fullScreenText, exitFullScreenText,
                 fontFamily, fontSize, fontBold, root, toolbar, _imageScroll, _imageHost, _image, _guideOverlay);
-            MinWidth = PreviewWindowToolbar.RequiredWindowWidth(toolbar, MinWidth);
+            UpdateMinWidthForToolbar();
 
             Loaded += (s, e) =>
             {
@@ -597,8 +599,19 @@ namespace AWLauncherWpf
                 _dropTarget.ApplyFontSettings(_fontFamily, _fontSize, _fontBold);
             if (_windowChrome != null)
                 _windowChrome.ApplyFontSettings(_fontFamily, _fontSize, _fontBold);
-            if (_toolbarPanel != null)
-                MinWidth = PreviewWindowToolbar.RequiredWindowWidth(_toolbarPanel, MinWidth);
+            UpdateMinWidthForToolbar();
+        }
+
+        private const double BaseMinWidth = 900;
+
+        // Starts from the base width every time, so the minimum can shrink again
+        // after a smaller font or a shorter bitrate line.
+        private void UpdateMinWidthForToolbar()
+        {
+            if (_toolbarPanel == null) return;
+            MinWidth = PreviewWindowToolbar.RequiredWindowWidth(_toolbarPanel, BaseMinWidth);
+            bool fullScreen = _windowChrome != null && _windowChrome.IsFullScreen;
+            if (!fullScreen && WindowState == WindowState.Normal && Width < MinWidth) Width = MinWidth;
         }
 
         private void ShowPreviewProgress(bool indeterminate, double value)
@@ -677,11 +690,10 @@ namespace AWLauncherWpf
         internal void SetNavigation(TrackNavigationState state)
         {
             if (_closing || _navigation == null) return;
-            bool appeared = state.Visible && !_navigation.IsAvailable;
+            bool visibilityChanged = state.Visible != _navigation.IsAvailable;
             _navigation.SetState(state);
             UpdatePreviewToolbarStates();
-            if (appeared && _toolbarPanel != null)
-                MinWidth = PreviewWindowToolbar.RequiredWindowWidth(_toolbarPanel, MinWidth);
+            if (visibilityChanged) UpdateMinWidthForToolbar();
         }
 
         private void SpectrogramPreviewWindow_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -2431,6 +2443,7 @@ namespace AWLauncherWpf
             // An empty tooltip string is shown by WPF as a small empty frame; disable it instead.
             _bitrateStatusText.ToolTip = string.IsNullOrWhiteSpace(bitrateTooltip) ? null : bitrateTooltip;
             _bitrateStatusText.Foreground = Theme.Brush("TextDim");
+            UpdateMinWidthForToolbar();
         }
 
         private string BuildBitrateTooltip()
