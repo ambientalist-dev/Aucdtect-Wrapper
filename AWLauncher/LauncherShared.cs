@@ -2714,6 +2714,16 @@ public class App : Application
         {
             var app = new App();
             var window = new MainWindow();
+            // An activated window spends its first moments on activation, and DWM can draw the
+            // still empty (white) surface before WPF presents. Show first, activate after the first frame.
+            window.ShowActivated = false;
+            EventHandler activate = null;
+            activate = (sender, args) =>
+            {
+                window.ContentRendered -= activate;
+                window.Activate();
+            };
+            window.ContentRendered += activate;
             app.Run(window);
         }
     }
