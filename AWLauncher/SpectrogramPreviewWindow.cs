@@ -527,6 +527,11 @@ namespace AWLauncherWpf
             }
         }
 
+        public void EnableNativeClientFullScreen(Action restoreFrame)
+        {
+            _windowChrome.EnableNativeClientFullScreen(restoreFrame);
+        }
+
         public void ApplyTheme()
         {
             Background = Theme.BrushOr("PreviewBg", "Bg");

@@ -1163,6 +1163,20 @@ internal sealed class PreviewWindowChrome
         private IntPtr _savedExStyle;
         private NativeRect _savedRect;
 
+        // Frame-preserving full screen: styles stay, WM_NCCALCSIZE gives the client the whole window.
+        private bool _useNativeClient;
+        private bool _nativeClientActive;
+        private Action _restoreFrame;
+        private System.Windows.Interop.HwndSource _nativeSource;
+        private static readonly bool LogFullScreen =
+            Environment.GetEnvironmentVariable("AW_FULLSCREEN_LOG") == "1";
+
+        public void EnableNativeClientFullScreen(Action restoreFrame)
+        {
+            _useNativeClient = true;
+            _restoreFrame = restoreFrame;
+        }
+
         private PreviewWindowChrome(Window window, string fullScreenText, string exitFullScreenText,
                                     string fontFamily, double fontSize, bool fontBold)
         {
@@ -1321,6 +1335,12 @@ internal sealed class PreviewWindowChrome
                 !GetMonitorInfo(MonitorFromWindow(handle, MonitorDefaultToNearest), ref monitor))
                 return;
 
+            if (_useNativeClient)
+            {
+                EnterNativeClient(handle, current, monitor.Monitor);
+                return;
+            }
+
             _savedStyle = GetWindowLongPtr(handle, GwlStyle);
             _savedExStyle = GetWindowLongPtr(handle, GwlExStyle);
             _savedRect = current;
@@ -1347,6 +1367,11 @@ internal sealed class PreviewWindowChrome
         {
             if (!_isFullScreen) return;
             IntPtr handle = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
+            if (_useNativeClient)
+            {
+                ExitNativeClient(handle);
+                return;
+            }
             // On failure stay marked as full screen, so F or Esc can try again.
             if (handle == IntPtr.Zero ||
                 !ApplyFrame(handle, _savedStyle, _savedExStyle, _savedRect))
@@ -1354,6 +1379,149 @@ internal sealed class PreviewWindowChrome
             _isFullScreen = false;
             UpdateMenuLabel();
         }
+
+        private void EnterNativeClient(IntPtr handle, NativeRect current, NativeRect monitor)
+        {
+            _nativeSource = System.Windows.Interop.HwndSource.FromHwnd(handle);
+            if (_nativeSource == null) return;
+            _savedRect = current;
+            _nativeSource.AddHook(NativeClientHook);
+            _nativeClientActive = true;
+            Log(handle, "enter");
+            SetDwmValue(handle, DwmwaCornerPreference, DwmCornerDoNotRound);
+            SetDwmValue(handle, DwmwaBorderColor, DwmColorNone);
+            if (!MoveWithFrameChange(handle, monitor))
+            {
+                RemoveNativeClient(handle);
+                MoveWithFrameChange(handle, current);
+                return;
+            }
+            _isFullScreen = true;
+            MarkFullScreen(handle, true);
+        }
+
+        private void ExitNativeClient(IntPtr handle)
+        {
+            if (handle == IntPtr.Zero) return;
+            Log(handle, "exit");
+            _nativeClientActive = false;
+            if (!MoveWithFrameChange(handle, _savedRect))
+            {
+                _nativeClientActive = true;
+                return;
+            }
+            RemoveNativeClient(handle);
+            MarkFullScreen(handle, false);
+            _isFullScreen = false;
+            UpdateMenuLabel();
+        }
+
+        private void RemoveNativeClient(IntPtr handle)
+        {
+            _nativeClientActive = false;
+            if (_nativeSource != null) _nativeSource.RemoveHook(NativeClientHook);
+            _nativeSource = null;
+            SetDwmValue(handle, DwmwaCornerPreference, DwmCornerDefault);
+            if (_restoreFrame != null) _restoreFrame(); // theme border colour
+        }
+
+        private static bool MoveWithFrameChange(IntPtr handle, NativeRect rect)
+        {
+            return SetWindowPos(handle, IntPtr.Zero, rect.Left, rect.Top,
+                rect.Right - rect.Left, rect.Bottom - rect.Top,
+                SwpNoZOrder | SwpNoActivate | SwpNoOwnerZOrder | SwpFrameChanged);
+        }
+
+        private IntPtr NativeClientHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            // STYLECHANGED, NCCALCSIZE, WINDOWPOSCHANGED, SIZE
+            if (LogFullScreen && (message == 0x007D || message == 0x0083 || message == 0x0047 || message == 0x0005))
+                Log(hwnd, "0x" + message.ToString("X4", CultureInfo.InvariantCulture));
+            if (!_nativeClientActive || IsIconic(hwnd)) return IntPtr.Zero;
+            switch (message)
+            {
+                case 0x0083: // WM_NCCALCSIZE: the proposed window rectangle stays as the client rectangle
+                    handled = true;
+                    return wParam != IntPtr.Zero ? new IntPtr(0x0300) : IntPtr.Zero; // WVR_REDRAW
+                case 0x0084: // WM_NCHITTEST: no caption or resize borders
+                    handled = true;
+                    return new IntPtr(1); // HTCLIENT
+                case 0x0086: // WM_NCACTIVATE: lParam -1 keeps the frame from being repainted
+                    handled = true;
+                    return DefWindowProc(hwnd, message, wParam, new IntPtr(-1));
+                case 0x0112: // WM_SYSCOMMAND: no Move or Size from the system menu
+                    long command = wParam.ToInt64() & 0xFFF0;
+                    if (command == 0xF000 || command == 0xF010) handled = true;
+                    break;
+            }
+            return IntPtr.Zero;
+        }
+
+        // Tells the taskbar (including an auto-hidden one) to stay behind this window.
+        private static void MarkFullScreen(IntPtr handle, bool fullScreen)
+        {
+            try
+            {
+                var taskbar = (ITaskbarList2)new TaskbarListCom();
+                try
+                {
+                    taskbar.HrInit();
+                    taskbar.MarkFullscreenWindow(handle, fullScreen);
+                }
+                finally { Marshal.ReleaseComObject(taskbar); }
+            }
+            catch (COMException) { } // no shell taskbar
+        }
+
+        private static void SetDwmValue(IntPtr handle, int attribute, int value)
+        {
+            // Unsupported attributes return an error code on older Windows, which is fine.
+            DwmSetWindowAttribute(handle, attribute, ref value, sizeof(int));
+        }
+
+        private static void Log(IntPtr handle, string text)
+        {
+            if (!LogFullScreen) return;
+            NativeRect r;
+            GetWindowRect(handle, out r);
+            try
+            {
+                File.AppendAllText(Path.Combine(Path.GetTempPath(), "AWLauncher_fullscreen.log"),
+                    string.Format(CultureInfo.InvariantCulture, "{0:HH:mm:ss.fff} {1} [{2},{3},{4},{5}]\r\n",
+                        DateTime.Now, text, r.Left, r.Top, r.Right, r.Bottom));
+            }
+            catch (IOException) { }
+        }
+
+        private const int DwmwaCornerPreference = 33;
+        private const int DwmwaBorderColor = 34;
+        private const int DwmCornerDefault = 0;
+        private const int DwmCornerDoNotRound = 1;
+        private const int DwmColorNone = unchecked((int)0xFFFFFFFE);
+
+        [ComImport, Guid("602D4995-B13A-429b-A66E-1935E44F4317"),
+         InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface ITaskbarList2
+        {
+            void HrInit();
+            void AddTab(IntPtr hwnd);
+            void DeleteTab(IntPtr hwnd);
+            void ActivateTab(IntPtr hwnd);
+            void SetActiveAlt(IntPtr hwnd);
+            void MarkFullscreenWindow(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool fullScreen);
+        }
+
+        [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")]
+        private class TaskbarListCom { }
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
+
+        [DllImport("user32.dll", EntryPoint = "DefWindowProcW")]
+        private static extern IntPtr DefWindowProc(IntPtr handle, int message, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr handle);
 
         // Sets both style words, then moves the window without touching activation
         // or Z order. False when the frame or the move was not applied.
@@ -1448,6 +1616,12 @@ internal sealed class PreviewWindowChrome
         {
             _window.PreviewKeyDown -= Window_PreviewKeyDown;
             _window.Closed -= Window_Closed;
+            if (_isFullScreen && _useNativeClient)
+            {
+                // The HWND is already gone here; only drop the hook reference.
+                _nativeSource = null;
+                _nativeClientActive = false;
+            }
         }
     }
 

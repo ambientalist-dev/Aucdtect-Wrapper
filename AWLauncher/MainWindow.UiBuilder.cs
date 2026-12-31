@@ -2310,6 +2310,7 @@ namespace AWLauncherWpf
             preview.ShowWarning = (owner, text, caption) =>
                 LauncherMessageBox(owner, text, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
             preview.SourceInitialized += (s, e) => ApplyWindowFrame(preview, true);
+            preview.EnableNativeClientFullScreen(() => ApplyWindowFrame(preview, true));
             return preview;
         }
 
