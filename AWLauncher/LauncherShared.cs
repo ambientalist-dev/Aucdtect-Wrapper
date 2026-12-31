@@ -669,13 +669,17 @@ internal static class PreviewZoom
         public const double Max = 4.0;
         public const double Epsilon = 0.0001;
         public const double Step = 1.15;
+        // A Fit this close above 100% is shown at exactly 100%: enlarging a raster
+        // picture by a fraction of a percent only resamples and softens its pixels.
+        public const double FitNativeSnapLimit = 1.02;
 
         public static double Clamp(double zoom)
         {
             return Math.Max(Min, Math.Min(Max, zoom));
         }
 
-        // Fit fills the viewport: it enlarges or shrinks, never beyond Min..Max.
+        // Fit fills the viewport: it enlarges or shrinks, never beyond Min..Max,
+        // and stays at 100% when that is within FitNativeSnapLimit.
         // The 1-DIP inset keeps fractional layout edges from raising scrollbars.
         public static double FitFactor(double viewportWidth, double viewportHeight,
                                        double contentWidth, double contentHeight)
@@ -684,6 +688,7 @@ internal static class PreviewZoom
             double availableHeight = Math.Max(1.0, viewportHeight - 1.0);
             double factor = Math.Min(availableWidth / contentWidth, availableHeight / contentHeight);
             if (double.IsNaN(factor) || double.IsInfinity(factor) || factor <= 0) return 1.0;
+            if (factor >= 1.0 && factor <= FitNativeSnapLimit) return 1.0;
             return Clamp(factor);
         }
 
@@ -1402,8 +1407,19 @@ internal sealed class PreviewWindowChrome
             // Brings back both the maximized state and the previous normal position.
             NativePlacement placement = _savedPlacement;
             placement.ShowCmd = SwShowMaximized;
-            bool applied = SetWindowPlacement(handle, ref placement);
-            LogResult(handle, "restore", applied);
+            // Without this DWM shows the small normal window and animates it to maximized.
+            // Only this window, only for this call.
+            SetTransitionsDisabled(handle, true);
+            bool applied;
+            try
+            {
+                applied = SetWindowPlacement(handle, ref placement);
+                LogResult(handle, "restore", applied);
+            }
+            finally
+            {
+                SetTransitionsDisabled(handle, false);
+            }
             // The window may still be maximized after a failed entry: recalculate its frame.
             SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0,
                 SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpNoOwnerZOrder | SwpFrameChanged);
@@ -1494,6 +1510,16 @@ internal sealed class PreviewWindowChrome
             DwmSetWindowAttribute(handle, attribute, ref value, sizeof(int));
         }
 
+        // A failure only means the system animation stays, so the transition goes on.
+        private static void SetTransitionsDisabled(IntPtr handle, bool disabled)
+        {
+            int value = disabled ? 1 : 0;
+            int result = DwmSetWindowAttribute(handle, DwmwaTransitionsForceDisabled, ref value, sizeof(int));
+            if (result < 0)
+                Log(handle, string.Format(CultureInfo.InvariantCulture,
+                    "transitions disabled={0} hresult=0x{1:X8}", disabled, result));
+        }
+
         private static void LogResult(IntPtr handle, string call, bool succeeded)
         {
             int error = succeeded ? 0 : Marshal.GetLastWin32Error();
@@ -1525,6 +1551,7 @@ internal sealed class PreviewWindowChrome
             catch (IOException) { }
         }
 
+        private const int DwmwaTransitionsForceDisabled = 3;
         private const int DwmwaCornerPreference = 33;
         private const int DwmwaBorderColor = 34;
         private const int DwmCornerDefault = 0;
