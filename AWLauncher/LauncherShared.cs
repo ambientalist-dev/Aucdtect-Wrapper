@@ -1261,6 +1261,7 @@ internal sealed class PreviewWindowChrome
             _menu.Opened += (s, e) => UpdateMenuLabel();
 
             _window.PreviewKeyDown += Window_PreviewKeyDown;
+            _window.Closing += Window_Closing;
             _window.Closed += Window_Closed;
             AttachContextMenu(_window);
         }
@@ -1322,8 +1323,166 @@ internal sealed class PreviewWindowChrome
         private void ToggleFullScreen()
         {
             if (_isFullScreen) ExitFullScreen();
+            else if (_hostKeys != null) EnterHostFullScreen();
             else EnterFullScreen();
             UpdateMenuLabel();
+        }
+
+        // A separate borderless HWND hosts the existing visual tree. The normal preview
+        // HWND is not moved or resized during this transition.
+        private KeyEventHandler _hostKeys;
+        private Window _host;
+        private EventHandler _ownerActivatedHandler;
+        private bool _ownerClosing;
+
+        public void UseHostWindow(KeyEventHandler windowKeys)
+        {
+            _hostKeys = windowKeys;
+            _ownerActivatedHandler = (s, e) =>
+            {
+                Window host = _host;
+                if (!_ownerClosing && host != null && host.IsVisible && !host.IsActive)
+                    host.Activate();
+            };
+            _window.Activated += _ownerActivatedHandler;
+        }
+
+        // Dialogs must be owned by the window currently showing the visual tree.
+        public Window DialogOwner { get { return _host ?? _window; } }
+
+        private void EnterHostFullScreen()
+        {
+            if (_isFullScreen || !_window.IsVisible) return;
+
+            IntPtr owner = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
+            var monitor = new NativeMonitorInfo { Size = Marshal.SizeOf(typeof(NativeMonitorInfo)) };
+            if (owner == IntPtr.Zero || IsIconic(owner) ||
+                !GetMonitorInfo(MonitorFromWindow(owner, MonitorDefaultToNearest), ref monitor))
+                return;
+
+            var host = new Window
+            {
+                Owner = _window,
+                WindowStyle = WindowStyle.None,
+                ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                ShowInTaskbar = false,
+                AllowDrop = true
+            };
+
+            // The content inherits the preview's theme and typography while hosted.
+            foreach (DependencyProperty property in new[]
+            {
+                Window.TitleProperty, Control.BackgroundProperty, Control.ForegroundProperty,
+                Control.FontFamilyProperty, Control.FontSizeProperty, Control.FontWeightProperty,
+                FrameworkElement.UseLayoutRoundingProperty, UIElement.SnapsToDevicePixelsProperty
+            })
+                BindingOperations.SetBinding(host, property,
+                    new Binding { Source = _window, Path = new PropertyPath(property) });
+
+            bool placed = false;
+            host.SourceInitialized += (s, e) =>
+            {
+                IntPtr handle = new System.Windows.Interop.WindowInteropHelper(host).Handle;
+                var source = System.Windows.Interop.HwndSource.FromHwnd(handle);
+                var background = _window.Background as SolidColorBrush;
+                if (source != null && source.CompositionTarget != null && background != null)
+                    source.CompositionTarget.BackgroundColor = background.Color;
+
+                SetTransitionsDisabled(handle, true);
+                SetDwmValue(handle, DwmwaCornerPreference, DwmCornerDoNotRound);
+                SetDwmValue(handle, DwmwaBorderColor, DwmColorNone);
+
+                NativeRect r = monitor.Monitor;
+                placed = SetWindowPos(handle, IntPtr.Zero, r.Left, r.Top,
+                    r.Right - r.Left, r.Bottom - r.Top,
+                    SwpNoZOrder | SwpNoActivate | SwpNoOwnerZOrder);
+                LogResult(handle, "host", placed);
+            };
+
+            new System.Windows.Interop.WindowInteropHelper(host).EnsureHandle();
+            if (!placed)
+            {
+                host.Close();
+                return;
+            }
+
+            UIElement content = _window.Content as UIElement;
+            if (content == null)
+            {
+                host.Close();
+                return;
+            }
+
+            host.PreviewKeyDown += Window_PreviewKeyDown;
+            host.PreviewKeyDown += _hostKeys;
+            host.Closing += Host_Closing;
+
+            try
+            {
+                _window.Content = null;
+                host.Content = content;
+                _host = host;
+                _isFullScreen = true;
+                host.Show();
+                host.Activate();
+                host.Focus();
+                MarkFullScreen(new System.Windows.Interop.WindowInteropHelper(host).Handle, true);
+            }
+            catch (Exception ex)
+            {
+                _host = null;
+                _isFullScreen = false;
+                if (ReferenceEquals(host.Content, content))
+                    host.Content = null;
+                if (_window.Content == null)
+                    _window.Content = content;
+                host.Closing -= Host_Closing;
+                try { host.Close(); } catch { }
+                Log(owner, "host failed: " + ex.GetType().Name);
+            }
+        }
+
+        private void ExitHostFullScreen()
+        {
+            if (!_isFullScreen || _host == null) return;
+
+            Window host = _host;
+            UIElement content = host.Content as UIElement;
+            host.Content = null;
+            _window.Content = content;
+            _host = null;
+            _isFullScreen = false;
+            UpdateMenuLabel();
+
+            _window.UpdateLayout();
+            _window.Activate();
+            // Close the old host after the normal window has completed its layout/render work.
+            host.Dispatcher.BeginInvoke(new Action(() => CloseHost(host)),
+                System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        private void CloseHost(Window host)
+        {
+            if (host == null) return;
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(host).Handle;
+            if (handle != IntPtr.Zero) MarkFullScreen(handle, false);
+            host.Closing -= Host_Closing;
+            try { host.Close(); }
+            catch (InvalidOperationException) { }
+        }
+
+        private void Host_Closing(object sender, CancelEventArgs e)
+        {
+            // If the owner itself is closing, Window_Closed will dispose the host.
+            e.Cancel = true;
+            if (!_ownerClosing)
+                _window.Dispatcher.BeginInvoke(new Action(_window.Close));
+        }
+
+        private void Window_Closing(object sender, CancelEventArgs e)
+        {
+            _ownerClosing = true;
         }
 
         // Full screen is one native move of the window. Switching WindowStyle and
@@ -1429,6 +1588,11 @@ internal sealed class PreviewWindowChrome
         private void ExitFullScreen()
         {
             if (!_isFullScreen) return;
+            if (_host != null)
+            {
+                ExitHostFullScreen();
+                return;
+            }
             IntPtr handle = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
             if (handle == IntPtr.Zero) return;
             Log(handle, "exit");
@@ -1663,7 +1827,17 @@ internal sealed class PreviewWindowChrome
         private void Window_Closed(object sender, EventArgs e)
         {
             _window.PreviewKeyDown -= Window_PreviewKeyDown;
+            _window.Closing -= Window_Closing;
             _window.Closed -= Window_Closed;
+            if (_ownerActivatedHandler != null)
+                _window.Activated -= _ownerActivatedHandler;
+            if (_host != null)
+            {
+                Window host = _host;
+                _host = null;
+                _isFullScreen = false;
+                CloseHost(host);
+            }
             if (_isFullScreen)
             {
                 // The HWND is already gone here; only drop the hook reference.

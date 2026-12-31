@@ -38,7 +38,7 @@ namespace AWLauncherWpf
 
         private string _sourcePath;
         private readonly Func<string, string> _localize;
-        private readonly Action<string> _takcRequiredCallback;
+        private readonly Action<Window, string> _takcRequiredCallback;
         private string T(string key) { return _localize == null ? key : _localize(key); }
         private readonly string _windowTitle;
         private readonly string _previewClearedText;
@@ -192,6 +192,7 @@ namespace AWLauncherWpf
         private int _finalCrossfadeToken;
 
         public string SourcePath { get { return _sourcePath; } }
+        internal Window DialogOwner { get { return _windowChrome == null ? this : _windowChrome.DialogOwner; } }
         public event Action AddRequested;
         public event Action ClearRequested;
         public event Action<string[]> FilesDropped;
@@ -227,7 +228,7 @@ namespace AWLauncherWpf
                                          string fullScreenText, string exitFullScreenText,
                                          string fontFamily, double fontSize, bool fontBold,
                                          string dropFilesHint, Func<string, string> localize,
-                                         Action<string> takcRequiredCallback,
+                                         Action<Window, string> takcRequiredCallback,
                                          bool rememberOptions = false, bool rememberedGuides = false,
                                          bool rememberedAverage = false)
         {
@@ -517,6 +518,7 @@ namespace AWLauncherWpf
                 UpdateImagePanCursor();
             };
             PreviewKeyDown += SpectrogramPreviewWindow_PreviewKeyDown;
+            _windowChrome.UseHostWindow(SpectrogramPreviewWindow_PreviewKeyDown);
             Closing += PreviewWindow_Closing;
             if (string.IsNullOrWhiteSpace(_sourcePath))
             {
@@ -1671,7 +1673,7 @@ namespace AWLauncherWpf
                 OverwritePrompt = true,
                 FileName = Path.GetFileNameWithoutExtension(_sourcePath) + ".png"
             };
-            if (dialog.ShowDialog(this) != true) return;
+            if (dialog.ShowDialog(DialogOwner) != true) return;
 
             // Encode with the same Python encoder as the normal export (AW.exe
             // --encode-png) so both give the same, much smaller PNG. WPF's own
@@ -1696,7 +1698,7 @@ namespace AWLauncherWpf
             }
             catch (Exception ex)
             {
-                ShowWarning?.Invoke(this, _savePngFailedText + "\n\n" + ex.Message, Title);
+                ShowWarning?.Invoke(DialogOwner, _savePngFailedText + "\n\n" + ex.Message, Title);
                 return;
             }
 
@@ -1735,7 +1737,7 @@ namespace AWLauncherWpf
                     }
                     catch (Exception ex)
                     {
-                        ShowWarning?.Invoke(this, _savePngFailedText + "\n\n" + ex.Message
+                        ShowWarning?.Invoke(DialogOwner, _savePngFailedText + "\n\n" + ex.Message
                             + (string.IsNullOrEmpty(error) ? "" : "\n\n" + error), Title);
                     }
                 }, saveSessionId);
@@ -2123,8 +2125,15 @@ namespace AWLauncherWpf
                     const string takRequiredMarker = "AW_TAK_REQUIRED|";
                     if (e.Data.StartsWith(takRequiredMarker, StringComparison.Ordinal))
                     {
+                        string requiredPath = e.Data.Substring(takRequiredMarker.Length).Trim();
                         if (_takcRequiredCallback != null)
-                            _takcRequiredCallback(e.Data.Substring(takRequiredMarker.Length).Trim());
+                        {
+                            Dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                if (!_closing && sessionId == Volatile.Read(ref _sessionGeneration))
+                                    _takcRequiredCallback(DialogOwner, requiredPath);
+                            }));
+                        }
                         return;
                     }
                     lock (_processLock)

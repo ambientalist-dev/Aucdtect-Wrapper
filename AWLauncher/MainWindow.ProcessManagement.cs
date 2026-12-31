@@ -1243,6 +1243,11 @@ namespace AWLauncherWpf
 
         internal void ShowTakcRequiredWarning(string sourcePath)
         {
+            ShowTakcRequiredWarning(this, sourcePath);
+        }
+
+        internal void ShowTakcRequiredWarning(Window dialogOwner, string sourcePath)
+        {
             if (System.Threading.Interlocked.Exchange(ref takcRequiredWarningShown, 1) != 0)
                 return;
 
@@ -1259,7 +1264,8 @@ namespace AWLauncherWpf
                     "\n\n" + L("The bundled Takc.exe is missing from the tools folder. Restore it and restart Aucdtect Wrapper.");
                 if (!string.IsNullOrWhiteSpace(file))
                     message += "\n\n" + L("File:") + "\n" + file;
-                LauncherMessageBox(this, message, L("Additional TAK decoder required"),
+                Window owner = dialogOwner != null && dialogOwner.IsLoaded ? dialogOwner : this;
+                LauncherMessageBox(owner, message, L("Additional TAK decoder required"),
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             };
 

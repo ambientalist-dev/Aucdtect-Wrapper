@@ -1939,7 +1939,7 @@ namespace AWLauncherWpf
                 {
                     preview.EndDropResolution();
                     if (paths.Count > 1)
-                        LauncherMessageBox(preview, L("Drop one audio file at a time."), AppTitle,
+                        LauncherMessageBox(preview.DialogOwner, L("Drop one audio file at a time."), AppTitle,
                             MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
@@ -1951,7 +1951,7 @@ namespace AWLauncherWpf
             {
                 preview.EndDropResolution();
                 if (preview.IsVisible)
-                    LauncherMessageBox(preview, L("Preview failed:") + "\n\n" + ex.Message,
+                    LauncherMessageBox(preview.DialogOwner, L("Preview failed:") + "\n\n" + ex.Message,
                         AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -2295,7 +2295,7 @@ namespace AWLauncherWpf
             preview.AddRequested += () =>
             {
                 if (isRunning || preparingInputs) return;
-                List<string> selected = SelectAudioFiles(preview, false);
+                List<string> selected = SelectAudioFiles(preview.DialogOwner, false);
                 if (selected.Count > 0) OpenSpectrogramMode(selected[0]);
             };
             preview.ClearRequested += () => ClearSpectrogramPreview(preview);
