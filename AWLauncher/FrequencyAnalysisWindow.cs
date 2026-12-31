@@ -1337,7 +1337,7 @@ namespace AWLauncherWpf
                 {
                     _plot.SetSpectrum(cached);
                     UpdatePlotView();
-                    ShowAnalysisResult(_readyText + " | " +
+                    ShowAnalysisResult(_readyText + ", " +
                         string.Format(CultureInfo.CurrentCulture, _windowsFormat, cached.WindowCount), _descriptionText);
                     _analysisInProgress = false;
                     UpdateFrequencyToolbarStates();
@@ -1438,7 +1438,7 @@ namespace AWLauncherWpf
                     _plot.SetSpectrum(data);
                     UpdatePlotView();
                     _exportButton.IsEnabled = true;
-                    ShowAnalysisResult(_readyText + " | " +
+                    ShowAnalysisResult(_readyText + ", " +
                         string.Format(CultureInfo.CurrentCulture, _windowsFormat, data.WindowCount), _descriptionText);
                 }
                 finally

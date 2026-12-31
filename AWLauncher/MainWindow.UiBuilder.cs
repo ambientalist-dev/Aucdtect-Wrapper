@@ -1355,14 +1355,22 @@ namespace AWLauncherWpf
             // material rather than floating controls. No boxes around counters; the verdict dot carries the color.
             // The entire lower status strip is a silent report drop surface.
             // It has no hover highlight, only a short tooltip; the clock keeps its original visibility.
+            // The tooltip sits on a layer behind the controls: set on the surface itself it would be
+            // inherited by every child, including the Open report button.
+            var bottomLayers = new Grid();
+            bottomLayers.Children.Add(new Border
+            {
+                Background = Brushes.Transparent,
+                ToolTip = L("Drop an HTML or TXT Aucdtect Wrapper report here to verify its SHA-256.")
+            });
+            bottomLayers.Children.Add(bottomBar);
             reportDropSurface = new Border
             {
                 Background = Theme.Fill("Surface"),
                 BorderBrush = Theme.Brush("Line"),
                 BorderThickness = new Thickness(0, 1, 0, 0),
-                Child = bottomBar,
-                AllowDrop = true,
-                ToolTip = L("Drop an HTML or TXT Aucdtect Wrapper report here to verify its SHA-256.")
+                Child = bottomLayers,
+                AllowDrop = true
             };
             reportDropSurface.DragEnter += ReportDropSurface_DragEnter;
             reportDropSurface.DragOver += ReportDropSurface_DragOver;
@@ -1593,9 +1601,9 @@ namespace AWLauncherWpf
                                    VerticalAlignment='Center'
                                    Visibility='Collapsed'/>
                         <!-- Non-fatal per-track warning; the slot stays clear of the overlay scrollbar. -->
-                        <TextBlock x:Name='TrackWarningIcon' Text='⚠'
-                                   FontFamily='Segoe UI Symbol'
-                                   FontSize='14' FontWeight='Bold'
+                        <TextBlock x:Name='TrackWarningIcon' Text='&#xE7BA;'
+                                   FontFamily='Segoe Fluent Icons, Segoe MDL2 Assets'
+                                   FontSize='14'
                                    Foreground='$Warn$'
                                    HorizontalAlignment='Right' VerticalAlignment='Center'
                                    Margin='0,0,17,0' Width='14' TextAlignment='Center'
@@ -3014,7 +3022,7 @@ namespace AWLauncherWpf
             {
                 if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double rate) ||
                     double.IsNaN(rate) || double.IsInfinity(rate) || rate <= 0.0) return "";
-                return (rate / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " kb/s";
+                return (rate / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " kbps";
             }
             string FormatFileSize(string raw)
             {
@@ -3063,7 +3071,7 @@ namespace AWLauncherWpf
                 TrackInfoLogLine("packet bitrate stage waited " + packetWatch.ElapsedMilliseconds + " ms (" +
                     (earlyPacketScan != null ? "parallel" : "sequential") + ")");
                 if (packetRate.HasValue)
-                    streamBitrate = packetRate.Value.ToString("0.#", CultureInfo.InvariantCulture) + " kb/s (from audio packets)";
+                    streamBitrate = packetRate.Value.ToString("0.#", CultureInfo.InvariantCulture) + " kbps (from audio packets)";
                 else if (isVorbis && !string.IsNullOrWhiteSpace(streamBitrate))
                     streamBitrate += " (nominal)";
             }

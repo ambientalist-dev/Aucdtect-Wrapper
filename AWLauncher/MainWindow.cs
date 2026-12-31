@@ -601,8 +601,8 @@ namespace AWLauncherWpf
             };
             heading.Children.Add(new TextBlock
             {
-                Text = "ⓘ",
-                FontFamily = new FontFamily("Segoe UI Symbol"),
+                Text = "\uE946",
+                FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
                 FontSize = ScaledFontSize(22),
                 Foreground = Theme.Brush("Accent"),
                 VerticalAlignment = VerticalAlignment.Center,

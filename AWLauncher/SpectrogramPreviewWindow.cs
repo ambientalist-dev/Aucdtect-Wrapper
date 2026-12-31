@@ -2282,9 +2282,9 @@ namespace AWLauncherWpf
                         throw new InvalidDataException("DONE payload must be empty.");
                     if (!_finalFrameReceived || !_edgeReceived)
                         throw new InvalidDataException("DONE arrived before the final FRAME and FRAME_EDGE.");
-                    _gotDone = true;
                     DispatchUi(() =>
                     {
+                        _gotDone = true;
                         CacheCurrentSpectrogram();
                         if (_holdImageUntilDone)
                         {
@@ -2301,7 +2301,7 @@ namespace AWLauncherWpf
                     }, sessionId);
                     break;
                 case 6:
-                    _gotError = true;
+                    DispatchUi(() => _gotError = true, sessionId);
                     SetFailure(Encoding.UTF8.GetString(payload), sessionId);
                     break;
                 case 7:
@@ -2512,12 +2512,15 @@ namespace AWLauncherWpf
 
             int width = (int)filled;
             bool isFinalFrame = (flags & 1) != 0;
-            _lastAnalysisProgress = progress;
-            // DispatchUi uses synchronous Dispatcher.Invoke. Keep the sequence update below
-            // the call so CaptureLiveFrameForCrossfade() sees the previous frame number and
-            // can skip the transition when the final FRAME is also the first frame.
+            if (isFinalFrame && (progress != 100 || filled != _plotWidth))
+                throw new InvalidDataException("Final FRAME must cover the complete plot at 100%.");
+            // Session state is written inside DispatchUi, on the UI thread after the generation
+            // check: a reader of an abandoned track must not touch the next track's counters.
+            // The sequence is updated last, so CaptureLiveFrameForCrossfade() sees the previous
+            // frame number and skips the transition when the final FRAME is also the first one.
             DispatchUi(() =>
             {
+                _lastAnalysisProgress = progress;
                 BitmapSource previousLive = isFinalFrame ? CaptureLiveFrameForCrossfade() : null;
                 _bitmap.WritePixels(new Int32Rect(_plotX, _plotY, width, _plotHeight),
                     bgra, width * 4, 0);
@@ -2528,16 +2531,13 @@ namespace AWLauncherWpf
                 {
                     ShowPreviewProgress(false, progress);
                 }
+                _lastFrameSequence = (int)sequence;
+                if (isFinalFrame)
+                {
+                    _finalFrameReceived = true;
+                    _finalFrameSequence = (int)sequence;
+                }
             }, sessionId);
-
-            _lastFrameSequence = (int)sequence;
-            if ((flags & 1) != 0)
-            {
-                if (progress != 100 || filled != _plotWidth)
-                    throw new InvalidDataException("Final FRAME must cover the complete plot at 100%.");
-                _finalFrameReceived = true;
-                _finalFrameSequence = (int)sequence;
-            }
         }
 
         private void ReadFrameReplacement(byte[] payload, int sessionId)
@@ -2586,8 +2586,8 @@ namespace AWLauncherWpf
                 else
                     ShowPreviewProgress(false, _lastAnalysisProgress);
                 UpdatePreviewToolbarStates();
+                _lastFrameSequence = (int)sequence;
             }, sessionId);
-            _lastFrameSequence = (int)sequence;
         }
 
         // The other Average state of the finished picture: cached, never shown from here.
@@ -2611,8 +2611,11 @@ namespace AWLauncherWpf
             for (int i = 0, dst = 0; i < pixelCount; i++, dst += 4)
                 Buffer.BlockCopy(_palette, payload[12 + i] * 4, bgra, dst, 4);
 
-            DispatchUi(() => CacheSpectrogram(mode == 1, bgra), sessionId);
-            _lastFrameSequence = (int)sequence;
+            DispatchUi(() =>
+            {
+                CacheSpectrogram(mode == 1, bgra);
+                _lastFrameSequence = (int)sequence;
+            }, sessionId);
         }
 
         private void ReadFrameEdge(byte[] payload, int sessionId)
@@ -2650,8 +2653,8 @@ namespace AWLauncherWpf
                     _averageUpdatePending = false;
                     UpdatePreviewToolbarStates();
                 }
+                _edgeReceived = true;
             }, sessionId);
-            _edgeReceived = true;
         }
 
         private void ReadFullResolutionViewStarted(byte[] payload, int sessionId)

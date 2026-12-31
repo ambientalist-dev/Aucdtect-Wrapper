@@ -728,12 +728,12 @@ internal static class PreviewZoom
 internal static class PreviewWindowToolbar
     {
         // Zoom readout shown at the right end of the footer line in both preview
-        // windows: "Fit · 0.76x" while Fit is active, otherwise just "1.5x".
+        // windows: "Fit 0.76x" while Fit is active, otherwise just "1.5x".
         public static string FormatZoomLabel(string fitText, bool fit, double zoom)
         {
             string scale = (Math.Round(zoom, 2, MidpointRounding.AwayFromZero))
                 .ToString("0.##", CultureInfo.InvariantCulture) + "x";
-            return fit && !string.IsNullOrEmpty(fitText) ? fitText + " \u00B7 " + scale : scale;
+            return fit && !string.IsNullOrEmpty(fitText) ? fitText + " " + scale : scale;
         }
 
         public static TextBlock CreateZoomLabel(string fontFamily, double fontSize, bool fontBold)
@@ -1326,12 +1326,29 @@ internal sealed class PreviewWindowChrome
             _savedRect = current;
             var style = ToStyle((_savedStyle.ToInt64() & ~WsOverlappedWindow) | WsPopup);
             var exStyle = new IntPtr(_savedExStyle.ToInt64() & ~WsExWindowEdge);
-            if (!ApplyFrame(handle, style, exStyle, monitor.Monitor))
+            // While the frame is being removed Windows can still paint the old classic caption
+            // into the window: a red Close button flashes in the top right corner. There is no
+            // non-client area to draw in full screen, so those paint requests are dropped.
+            var source = System.Windows.Interop.HwndSource.FromHwnd(handle);
+            System.Windows.Interop.HwndSourceHook hook = SuppressFramePaint;
+            bool applied;
+            if (source != null) source.AddHook(hook);
+            try { applied = ApplyFrame(handle, style, exStyle, monitor.Monitor); }
+            finally { if (source != null) source.RemoveHook(hook); }
+            if (!applied)
             {
                 ApplyFrame(handle, _savedStyle, _savedExStyle, _savedRect);
                 return;
             }
             _isFullScreen = true;
+        }
+
+        private static IntPtr SuppressFramePaint(IntPtr hwnd, int message,
+            IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            // WM_NCPAINT and the two undocumented themed caption/frame paint messages.
+            if (message == 0x0085 || message == 0x00AE || message == 0x00AF) handled = true;
+            return IntPtr.Zero;
         }
 
         private void ExitFullScreen()

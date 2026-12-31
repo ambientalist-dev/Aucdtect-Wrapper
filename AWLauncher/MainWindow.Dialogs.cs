@@ -72,13 +72,13 @@ namespace AWLauncherWpf
             switch (icon)
             {
                 case MessageBoxImage.Error:
-                    glyph = "✖"; brush = "Error"; break;
+                    glyph = "\uEA39"; brush = "Error"; break;
                 case MessageBoxImage.Warning:
-                    glyph = "⚠"; brush = "Warn"; break;
+                    glyph = "\uE7BA"; brush = "Warn"; break;
                 case MessageBoxImage.Question:
-                    glyph = "?"; brush = "Accent"; break;
+                    glyph = "\uE9CE"; brush = "Accent"; break;
                 case MessageBoxImage.Information:
-                    glyph = "ⓘ"; brush = "Accent"; break;
+                    glyph = "\uE946"; brush = "Accent"; break;
                 default:
                     glyph = null; brush = "Accent"; break;
             }
@@ -170,7 +170,7 @@ namespace AWLauncherWpf
                 heading.Children.Add(new TextBlock
                 {
                     Text = glyph,
-                    FontFamily = new FontFamily("Segoe UI Symbol"),
+                    FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
                     FontSize = ScaledFontSize(22),
                     FontWeight = FontWeights.Normal,
                     Foreground = Theme.Brush(glyphBrushKey),
