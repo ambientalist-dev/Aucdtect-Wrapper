@@ -3365,26 +3365,84 @@ namespace AWLauncherWpf
             return document;
         }
 
-        private static string FormatTrackInfoCodecName(string codecName)
+        // Accepts FFprobe codec_name values and the lowercased labels sent by AW.py to the Preview window.
+        internal static string FormatTrackInfoCodecName(string codecName)
         {
             if (string.IsNullOrWhiteSpace(codecName)) return "";
-            switch (codecName.Trim().ToLowerInvariant())
+            string codec = codecName.Trim().ToLowerInvariant();
+
+            // Byte order and sample layout are of no interest here; depth is shown separately.
+            if (codec == "pcm_alaw") return "A-law";
+            if (codec == "pcm_mulaw") return "\u03bc-law";
+            if (codec == "pcm_zork") return "PCM Zork";
+            if (codec.StartsWith("pcm_", StringComparison.Ordinal)) return "PCM";
+            if (codec == "dsd" || codec.StartsWith("dsd_", StringComparison.Ordinal)) return "DSD";
+            if (codec == "adpcm_g722") return "G.722";
+            if (codec == "adpcm_g726" || codec == "adpcm_g726le") return "G.726";
+            if (codec.StartsWith("adpcm_", StringComparison.Ordinal)) return "ADPCM";
+            if (codec.EndsWith("_dpcm", StringComparison.Ordinal)) return "DPCM";
+
+            switch (codec)
             {
                 case "flac": return "FLAC";
                 case "alac": return "ALAC";
-                case "aac": return "AAC";
-                case "mp3": return "MP3";
-                case "ac3": return "AC-3";
-                case "eac3": return "E-AC-3";
-                case "dts": return "DTS";
-                case "truehd": return "TrueHD";
-                case "wavpack": return "WavPack";
                 case "ape": return "APE";
                 case "tta": return "TTA";
                 case "tak": return "TAK";
-                case "opus": return "Opus";
+                case "wavpack": return "WavPack";
+                case "wv": return "WavPack";
+                case "shorten": return "Shorten";
+                case "mlp": return "MLP";
+                case "truehd": return "TrueHD";
+                case "mp4als": return "MPEG-4 ALS";
+                case "ralf": return "RealAudio Lossless";
+                case "dst": return "DST";
+                case "s302m": return "SMPTE 302M";
+                case "mp1": return "MP1";
+                case "mp2": return "MP2";
+                case "mp3": return "MP3";
+                case "mp3adu": return "MP3";
+                case "mp3on4": return "MP3";
+                case "aac": return "AAC";
+                case "aac_latm": return "AAC";
                 case "vorbis": return "Vorbis";
-                default: return codecName.Trim();
+                case "opus": return "Opus";
+                case "ac3": return "AC-3";
+                case "eac3": return "E-AC-3";
+                case "ac4": return "AC-4";
+                case "dts": return "DTS";
+                case "dca": return "DTS";
+                case "dts-hd ma": return "DTS-HD MA";
+                case "dts-hd hra": return "DTS-HD HRA";
+                case "musepack7": return "Musepack SV7";
+                case "musepack8": return "Musepack SV8";
+                case "mpc": return "Musepack";
+                case "wma": return "WMA";
+                case "wmav1": return "WMA v1";
+                case "wmav2": return "WMA v2";
+                case "wmapro": return "WMA Pro";
+                case "wmalossless": return "WMA Lossless";
+                case "wmavoice": return "WMA Voice";
+                case "atrac1": return "ATRAC1";
+                case "atrac3": return "ATRAC3";
+                case "atrac3p": return "ATRAC3+";
+                case "atrac3al": return "ATRAC3 AL";
+                case "atrac3pal": return "ATRAC3+ AL";
+                case "atrac9": return "ATRAC9";
+                case "amr_nb": return "AMR-NB";
+                case "amr_wb": return "AMR-WB";
+                case "speex": return "Speex";
+                case "gsm": return "GSM";
+                case "gsm_ms": return "GSM";
+                case "cook": return "Cook";
+                case "sipr": return "SIPR";
+                case "ra_144": return "RealAudio 1.0";
+                case "ra_288": return "RealAudio 2.0";
+                case "nellymoser": return "Nellymoser";
+                case "dvaudio": return "DV Audio";
+                case "mace3": return "MACE 3:1";
+                case "mace6": return "MACE 6:1";
+                default: return codec.ToUpperInvariant();
             }
         }
 
@@ -4643,17 +4701,34 @@ namespace AWLauncherWpf
         private static string GetTrackEncodingKind(string codecName)
         {
             string codec = (codecName ?? "").Trim().ToLowerInvariant();
-            if (codec == "pcm_alaw" || codec == "pcm_mulaw") return "lossy";
-            if (codec == "flac" || codec == "alac" || codec == "ape" || codec == "tak" || codec == "tta" || codec == "shorten" ||
-                codec.StartsWith("pcm_", StringComparison.Ordinal) || codec.StartsWith("pcm-", StringComparison.Ordinal) ||
-                codec.StartsWith("dsd_", StringComparison.Ordinal) || codec == "dsf" || codec == "dff" || codec == "wmalossless") return "lossless";
-            if (codec == "mp1" || codec == "mp2" || codec == "mp3" || codec == "aac" || codec == "vorbis" || codec == "opus" ||
-                codec == "ac3" || codec == "eac3" || codec == "amr_nb" || codec == "amr_wb" || codec == "speex" ||
-                codec == "wmav1" || codec == "wmav2" || codec == "atrac3" || codec == "atrac3plus" || codec == "cook" ||
-                codec == "sipr" || codec == "ra_144" || codec == "ra_288") return "lossy";
-            // WavPack, DTS and WMA variants are intentionally left unclassified because their
-            // lossless modes depend on profile, correction files or stream variants.
-            return "";
+            // Companded PCM, VIDC PCM, PCM Zork and ADPCM/DPCM are lossy; check these before the PCM prefix.
+            if (codec == "pcm_alaw" || codec == "pcm_mulaw" || codec == "pcm_vidc" || codec == "pcm_zork" ||
+                codec.StartsWith("adpcm_", StringComparison.Ordinal) || codec.EndsWith("_dpcm", StringComparison.Ordinal)) return "lossy";
+            if (codec.StartsWith("pcm_", StringComparison.Ordinal) || codec.StartsWith("pcm-", StringComparison.Ordinal) ||
+                codec.StartsWith("dsd_", StringComparison.Ordinal)) return "lossless";
+            switch (codec)
+            {
+                case "flac": case "alac": case "ape": case "tak": case "tta":
+                case "shorten": case "mlp": case "truehd": case "wmalossless": case "mp4als":
+                case "ralf": case "atrac3al": case "atrac3pal": case "dst": case "dsf":
+                case "dff": case "s302m":
+                    return "lossless";
+                case "mp1": case "mp2": case "mp3": case "mp3adu": case "mp3on4":
+                case "aac": case "aac_latm": case "vorbis": case "opus": case "ac3":
+                case "eac3": case "ac4": case "musepack7": case "musepack8": case "wmav1":
+                case "wmav2": case "wmapro": case "wmavoice": case "atrac1": case "atrac3":
+                case "atrac3p": case "atrac9": case "amr_nb": case "amr_wb": case "speex":
+                case "gsm": case "gsm_ms": case "cook": case "sipr": case "ra_144":
+                case "ra_288": case "nellymoser": case "dvaudio": case "mace3": case "mace6":
+                case "qdm2": case "qdmc": case "qcelp": case "evrc": case "ilbc":
+                case "g723_1": case "g729": case "truespeech": case "twinvq": case "sbc":
+                case "aptx": case "aptx_hd": case "mpegh_3d_audio":
+                    return "lossy";
+                // WavPack, DTS and WMA variants are intentionally left unclassified because their
+                // lossless modes depend on profile, correction files or stream variants.
+                default:
+                    return "";
+            }
         }
 
         private static string FitTrackInfoMiddleEllipsis(string value, double availableWidth,

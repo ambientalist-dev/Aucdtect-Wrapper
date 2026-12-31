@@ -2436,7 +2436,8 @@ namespace AWLauncherWpf
         private string BuildBitrateTooltip()
         {
             var lines = new List<string>();
-            if (!string.IsNullOrWhiteSpace(_codecName)) lines.Add("Codec: " + _codecName);
+            if (!string.IsNullOrWhiteSpace(_codecName))
+                lines.Add("Codec: " + MainWindow.FormatTrackInfoCodecName(_codecName));
             if (_streamBitrateKbps.HasValue)
             {
                 bool isPcm = _bitrateBasis == "pcm" || (_codecName ?? "").StartsWith("pcm_", StringComparison.OrdinalIgnoreCase);
