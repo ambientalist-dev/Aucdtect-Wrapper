@@ -3374,7 +3374,6 @@ namespace AWLauncherWpf
             // Byte order and sample layout are of no interest here; depth is shown separately.
             if (codec == "pcm_alaw") return "A-law";
             if (codec == "pcm_mulaw") return "\u03bc-law";
-            if (codec == "pcm_zork") return "PCM Zork";
             if (codec.StartsWith("pcm_", StringComparison.Ordinal)) return "PCM";
             if (codec == "dsd" || codec.StartsWith("dsd_", StringComparison.Ordinal)) return "DSD";
             if (codec == "adpcm_g722") return "G.722";
@@ -3411,7 +3410,6 @@ namespace AWLauncherWpf
                 case "eac3": return "E-AC-3";
                 case "ac4": return "AC-4";
                 case "dts": return "DTS";
-                case "dca": return "DTS";
                 case "dts-hd ma": return "DTS-HD MA";
                 case "dts-hd hra": return "DTS-HD HRA";
                 case "musepack7": return "Musepack SV7";
@@ -4701,8 +4699,8 @@ namespace AWLauncherWpf
         private static string GetTrackEncodingKind(string codecName)
         {
             string codec = (codecName ?? "").Trim().ToLowerInvariant();
-            // Companded PCM, VIDC PCM, PCM Zork and ADPCM/DPCM are lossy; check these before the PCM prefix.
-            if (codec == "pcm_alaw" || codec == "pcm_mulaw" || codec == "pcm_vidc" || codec == "pcm_zork" ||
+            // Companded PCM, VIDC PCM and ADPCM/DPCM are lossy; check these before the PCM prefix.
+            if (codec == "pcm_alaw" || codec == "pcm_mulaw" || codec == "pcm_vidc" ||
                 codec.StartsWith("adpcm_", StringComparison.Ordinal) || codec.EndsWith("_dpcm", StringComparison.Ordinal)) return "lossy";
             if (codec.StartsWith("pcm_", StringComparison.Ordinal) || codec.StartsWith("pcm-", StringComparison.Ordinal) ||
                 codec.StartsWith("dsd_", StringComparison.Ordinal)) return "lossless";
