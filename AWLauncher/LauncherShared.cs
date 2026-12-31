@@ -1159,12 +1159,11 @@ internal sealed class PreviewWindowChrome
         private readonly MenuItem _toggleItem;
         private bool _isFullScreen;
         public bool IsFullScreen { get { return _isFullScreen; } }
-        private IntPtr _savedStyle;
-        private IntPtr _savedExStyle;
         private NativeRect _savedRect;
+        private NativePlacement _savedPlacement;
+        private bool _wasMaximized;
 
         // Frame-preserving full screen: styles stay, WM_NCCALCSIZE gives the client the whole window.
-        private bool _useNativeClient;
         private bool _nativeClientActive;
         private Action _restoreFrame;
         private System.Windows.Interop.HwndSource _nativeSource;
@@ -1173,7 +1172,6 @@ internal sealed class PreviewWindowChrome
 
         public void EnableNativeClientFullScreen(Action restoreFrame)
         {
-            _useNativeClient = true;
             _restoreFrame = restoreFrame;
         }
 
@@ -1323,89 +1321,104 @@ internal sealed class PreviewWindowChrome
             UpdateMenuLabel();
         }
 
-        // Full screen is one native move of the window without its frame. Switching
-        // WindowStyle and WindowState instead shows several half-finished windows.
+        // Full screen is one native move of the window. Switching WindowStyle and
+        // WindowState instead shows several half-finished windows.
         private void EnterFullScreen()
         {
             if (_isFullScreen || !_window.IsVisible) return;
             IntPtr handle = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
             var monitor = new NativeMonitorInfo { Size = Marshal.SizeOf(typeof(NativeMonitorInfo)) };
+            var placement = new NativePlacement { Length = Marshal.SizeOf(typeof(NativePlacement)) };
             NativeRect current;
-            if (handle == IntPtr.Zero || !GetWindowRect(handle, out current) ||
+            if (handle == IntPtr.Zero || IsIconic(handle) || !GetWindowRect(handle, out current) ||
+                !GetWindowPlacement(handle, ref placement) ||
                 !GetMonitorInfo(MonitorFromWindow(handle, MonitorDefaultToNearest), ref monitor))
                 return;
-
-            if (_useNativeClient)
-            {
-                EnterNativeClient(handle, current, monitor.Monitor);
-                return;
-            }
-
-            _savedStyle = GetWindowLongPtr(handle, GwlStyle);
-            _savedExStyle = GetWindowLongPtr(handle, GwlExStyle);
-            _savedRect = current;
-            var style = ToStyle((_savedStyle.ToInt64() & ~WsOverlappedWindow) | WsPopup);
-            var exStyle = new IntPtr(_savedExStyle.ToInt64() & ~WsExWindowEdge);
-            // The old surface of the framed window also holds the classic caption that Windows
-            // painted underneath the visible frame. Copied into the full-screen window it flashes
-            // as a red Close button in the top right corner, so no old pixels are carried over.
-            // Until WPF draws the new frame, the window shows its own background colour.
-            var source = System.Windows.Interop.HwndSource.FromHwnd(handle);
-            var background = _window.Background as System.Windows.Media.SolidColorBrush;
-            if (source != null && source.CompositionTarget != null && background != null)
-                source.CompositionTarget.BackgroundColor = background.Color;
-            bool applied = ApplyFrame(handle, style, exStyle, monitor.Monitor, SwpNoCopyBits);
-            if (!applied)
-            {
-                ApplyFrame(handle, _savedStyle, _savedExStyle, _savedRect);
-                return;
-            }
-            _isFullScreen = true;
-        }
-
-        private void ExitFullScreen()
-        {
-            if (!_isFullScreen) return;
-            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
-            if (_useNativeClient)
-            {
-                ExitNativeClient(handle);
-                return;
-            }
-            // On failure stay marked as full screen, so F or Esc can try again.
-            if (handle == IntPtr.Zero ||
-                !ApplyFrame(handle, _savedStyle, _savedExStyle, _savedRect))
-                return;
-            _isFullScreen = false;
-            UpdateMenuLabel();
-        }
-
-        private void EnterNativeClient(IntPtr handle, NativeRect current, NativeRect monitor)
-        {
             _nativeSource = System.Windows.Interop.HwndSource.FromHwnd(handle);
             if (_nativeSource == null) return;
+
             _savedRect = current;
+            _savedPlacement = placement;
+            _wasMaximized = IsZoomed(handle);
             _nativeSource.AddHook(NativeClientHook);
             _nativeClientActive = true;
             Log(handle, "enter");
             SetDwmValue(handle, DwmwaCornerPreference, DwmCornerDoNotRound);
             SetDwmValue(handle, DwmwaBorderColor, DwmColorNone);
-            if (!MoveWithFrameChange(handle, monitor))
+            if (!MoveToMonitor(handle, monitor))
             {
+                _nativeClientActive = false;
+                RestoreWindow(handle);
                 RemoveNativeClient(handle);
-                MoveWithFrameChange(handle, current);
                 return;
             }
             _isFullScreen = true;
             MarkFullScreen(handle, true);
         }
 
-        private void ExitNativeClient(IntPtr handle)
+        // SetWindowPos leaves a maximized window where it is. One placement call takes it
+        // out of the maximized state and puts it on the monitor in the same step.
+        private bool MoveToMonitor(IntPtr handle, NativeMonitorInfo monitor)
         {
+            bool applied;
+            if (_wasMaximized)
+            {
+                NativePlacement placement = _savedPlacement;
+                placement.Flags = 0;
+                placement.ShowCmd = SwShowNormal;
+                // NormalPosition is in workspace coordinates, the monitor in screen ones.
+                int dx = monitor.Monitor.Left - monitor.Work.Left;
+                int dy = monitor.Monitor.Top - monitor.Work.Top;
+                placement.NormalPosition = new NativeRect
+                {
+                    Left = monitor.Monitor.Left + dx,
+                    Top = monitor.Monitor.Top + dy,
+                    Right = monitor.Monitor.Right + dx,
+                    Bottom = monitor.Monitor.Bottom + dy
+                };
+                applied = SetWindowPlacement(handle, ref placement);
+            }
+            else
+            {
+                applied = MoveWithFrameChange(handle, monitor.Monitor);
+            }
+            LogResult(handle, "move", applied);
+
+            NativeRect actual;
+            return applied && !IsZoomed(handle) && GetWindowRect(handle, out actual) &&
+                actual.Left == monitor.Monitor.Left && actual.Top == monitor.Monitor.Top &&
+                actual.Right == monitor.Monitor.Right && actual.Bottom == monitor.Monitor.Bottom;
+        }
+
+        // Call with the hook inactive, so the frame is calculated the normal way again.
+        private bool RestoreWindow(IntPtr handle)
+        {
+            if (!_wasMaximized)
+            {
+                bool moved = MoveWithFrameChange(handle, _savedRect);
+                LogResult(handle, "restore", moved);
+                return moved;
+            }
+            // Brings back both the maximized state and the previous normal position.
+            NativePlacement placement = _savedPlacement;
+            placement.ShowCmd = SwShowMaximized;
+            bool applied = SetWindowPlacement(handle, ref placement);
+            LogResult(handle, "restore", applied);
+            // The window may still be maximized after a failed entry: recalculate its frame.
+            SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0,
+                SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpNoOwnerZOrder | SwpFrameChanged);
+            return applied && IsZoomed(handle);
+        }
+
+        private void ExitFullScreen()
+        {
+            if (!_isFullScreen) return;
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
             if (handle == IntPtr.Zero) return;
             Log(handle, "exit");
             _nativeClientActive = false;
-            if (!MoveWithFrameChange(handle, _savedRect))
+            // On failure stay marked as full screen, so F or Esc can try again.
+            if (!RestoreWindow(handle))
             {
                 _nativeClientActive = true;
                 return;
@@ -1434,8 +1447,10 @@ internal sealed class PreviewWindowChrome
 
         private IntPtr NativeClientHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            // STYLECHANGED, NCCALCSIZE, WINDOWPOSCHANGED, SIZE
-            if (LogFullScreen && (message == 0x007D || message == 0x0083 || message == 0x0047 || message == 0x0005))
+            // SIZE, PAINT, WINDOWPOSCHANGING/CHANGED, STYLECHANGING/CHANGED, NCCALCSIZE, NCPAINT, NCACTIVATE
+            if (LogFullScreen && (message == 0x0005 || message == 0x000F || message == 0x0046 ||
+                message == 0x0047 || message == 0x007C || message == 0x007D || message == 0x0083 ||
+                message == 0x0085 || message == 0x0086))
                 Log(hwnd, "0x" + message.ToString("X4", CultureInfo.InvariantCulture));
             if (!_nativeClientActive || IsIconic(hwnd)) return IntPtr.Zero;
             switch (message)
@@ -1479,16 +1494,33 @@ internal sealed class PreviewWindowChrome
             DwmSetWindowAttribute(handle, attribute, ref value, sizeof(int));
         }
 
+        private static void LogResult(IntPtr handle, string call, bool succeeded)
+        {
+            int error = succeeded ? 0 : Marshal.GetLastWin32Error();
+            if (!LogFullScreen) return;
+            Log(handle, string.Format(CultureInfo.InvariantCulture, "{0} ok={1} error={2}",
+                call, succeeded, error));
+        }
+
         private static void Log(IntPtr handle, string text)
         {
             if (!LogFullScreen) return;
-            NativeRect r;
+            NativeRect r, client;
             GetWindowRect(handle, out r);
+            GetClientRect(handle, out client);
+            var p = new NativePlacement { Length = Marshal.SizeOf(typeof(NativePlacement)) };
+            GetWindowPlacement(handle, ref p);
             try
             {
                 File.AppendAllText(Path.Combine(Path.GetTempPath(), "AWLauncher_fullscreen.log"),
-                    string.Format(CultureInfo.InvariantCulture, "{0:HH:mm:ss.fff} {1} [{2},{3},{4},{5}]\r\n",
-                        DateTime.Now, text, r.Left, r.Top, r.Right, r.Bottom));
+                    string.Format(CultureInfo.InvariantCulture,
+                        "{0:HH:mm:ss.fff} {1} [{2},{3},{4},{5}] client={6}x{7} zoomed={8} " +
+                        "showCmd={9} normal=[{10},{11},{12},{13}] style=0x{14:X8}\r\n",
+                        DateTime.Now, text, r.Left, r.Top, r.Right, r.Bottom,
+                        client.Right, client.Bottom, IsZoomed(handle), p.ShowCmd,
+                        p.NormalPosition.Left, p.NormalPosition.Top,
+                        p.NormalPosition.Right, p.NormalPosition.Bottom,
+                        GetWindowLongPtr(handle, GwlStyle).ToInt64() & 0xFFFFFFFFL));
             }
             catch (IOException) { }
         }
@@ -1523,40 +1555,35 @@ internal sealed class PreviewWindowChrome
         [DllImport("user32.dll")]
         private static extern bool IsIconic(IntPtr handle);
 
-        // Sets both style words, then moves the window without touching activation
-        // or Z order. False when the frame or the move was not applied.
-        private static bool ApplyFrame(IntPtr handle, IntPtr style, IntPtr exStyle, NativeRect rect,
-            uint extraFlags = 0)
-        {
-            SetWindowLongPtr(handle, GwlStyle, style);
-            SetWindowLongPtr(handle, GwlExStyle, exStyle);
-            // Read back: a zero return value alone does not tell whether setting failed.
-            long applied = GetWindowLongPtr(handle, GwlStyle).ToInt64();
-            if ((applied & WsFrameBits) != (style.ToInt64() & WsFrameBits)) return false;
-            long appliedExStyle = GetWindowLongPtr(handle, GwlExStyle).ToInt64();
-            if ((appliedExStyle & WsExWindowEdge) != (exStyle.ToInt64() & WsExWindowEdge)) return false;
-            return SetWindowPos(handle, IntPtr.Zero, rect.Left, rect.Top,
-                rect.Right - rect.Left, rect.Bottom - rect.Top,
-                SwpNoZOrder | SwpNoActivate | SwpNoOwnerZOrder | SwpFrameChanged | extraFlags);
-        }
-
         private const int GwlStyle = -16;
-        private const int GwlExStyle = -20;
-        private const long WsOverlappedWindow = 0x00CF0000L;
-        private const long WsPopup = 0x80000000L;
-        private const long WsFrameBits = 0x80C40000L; // popup, caption, sizing border
-        private const long WsExWindowEdge = 0x00000100L;
+        private const uint SwpNoSize = 0x0001;
+        private const uint SwpNoMove = 0x0002;
         private const uint SwpNoZOrder = 0x0004;
         private const uint SwpNoActivate = 0x0010;
         private const uint SwpFrameChanged = 0x0020;
-        private const uint SwpNoCopyBits = 0x0100;
         private const uint SwpNoOwnerZOrder = 0x0200;
         private const uint MonitorDefaultToNearest = 2;
+        private const int SwShowNormal = 1;
+        private const int SwShowMaximized = 3;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct NativeRect
         {
             public int Left, Top, Right, Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativePoint
+        {
+            public int X, Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativePlacement
+        {
+            public int Length, Flags, ShowCmd;
+            public NativePoint MinPosition, MaxPosition;
+            public NativeRect NormalPosition;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -1568,23 +1595,11 @@ internal sealed class PreviewWindowChrome
             public uint Flags;
         }
 
-        // A 32-bit IntPtr cannot be built from a long with the WS_POPUP bit set.
-        private static IntPtr ToStyle(long value)
-        {
-            return IntPtr.Size == 8 ? new IntPtr(value) : new IntPtr(unchecked((int)value));
-        }
-
         // The launcher is built for x64 and x86; only the *Ptr names differ.
         private static IntPtr GetWindowLongPtr(IntPtr handle, int index)
         {
             return IntPtr.Size == 8 ? GetWindowLongPtr64(handle, index)
                                     : new IntPtr(GetWindowLong32(handle, index));
-        }
-
-        private static void SetWindowLongPtr(IntPtr handle, int index, IntPtr value)
-        {
-            if (IntPtr.Size == 8) SetWindowLongPtr64(handle, index, value);
-            else SetWindowLong32(handle, index, unchecked((int)value.ToInt64()));
         }
 
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
@@ -1593,16 +1608,22 @@ internal sealed class PreviewWindowChrome
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
         private static extern int GetWindowLong32(IntPtr handle, int index);
 
-        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
-        private static extern IntPtr SetWindowLongPtr64(IntPtr handle, int index, IntPtr value);
-
-        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
-        private static extern int SetWindowLong32(IntPtr handle, int index, int value);
-
         [DllImport("user32.dll")]
         private static extern bool GetWindowRect(IntPtr handle, out NativeRect rect);
 
         [DllImport("user32.dll")]
+        private static extern bool GetClientRect(IntPtr handle, out NativeRect rect);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsZoomed(IntPtr handle);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowPlacement(IntPtr handle, ref NativePlacement placement);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPlacement(IntPtr handle, ref NativePlacement placement);
+
+        [DllImport("user32.dll", SetLastError = true)]
         private static extern bool SetWindowPos(IntPtr handle, IntPtr insertAfter,
             int x, int y, int width, int height, uint flags);
 
@@ -1616,7 +1637,7 @@ internal sealed class PreviewWindowChrome
         {
             _window.PreviewKeyDown -= Window_PreviewKeyDown;
             _window.Closed -= Window_Closed;
-            if (_isFullScreen && _useNativeClient)
+            if (_isFullScreen)
             {
                 // The HWND is already gone here; only drop the hook reference.
                 _nativeSource = null;

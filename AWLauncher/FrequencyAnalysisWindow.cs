@@ -607,6 +607,10 @@ namespace AWLauncherWpf
             Content = _root;
             _windowChrome = PreviewWindowChrome.Attach(this, fullScreenText, exitFullScreenText,
                 _fontFamily, _fontSize, _fontBold, _root, toolbar, _plotBorder, _footerBorder);
+            _windowChrome.EnableNativeClientFullScreen(() =>
+            {
+                if (_owner != null) _owner.ApplyWindowFrame(this, true);
+            });
             Loaded += (s, e) =>
             {
                 UpdateMinWidthForBars();
