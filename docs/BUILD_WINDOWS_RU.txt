@@ -6,7 +6,7 @@
 1. Скачайте ZIP исходников через GitHub → Code → Download ZIP или клонируйте репозиторий в `C:\src\Aucdtect-Wrapper`. В корне проекта должен лежать `AW.py`, а не ещё одна вложенная папка проекта.
 2. В Visual Studio Installer установите workload «Средства сборки классических приложений .NET» (.NET desktop build tools) и компонент «.NET Framework 4.7.2 Targeting Pack». Компилятор C++ не нужен: используется штатный Bootloader из официального PyInstaller wheel.
 3. Установите Python 3.13 x64.
-4. Подготовьте каталог `tools\` с четырьмя EXE. Скачайте опубликованный [Portable ZIP `v0.7.5`](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-0.7.5-win-x64-portable.zip) и скопируйте только его каталог `tools\` в корень исходников. Все четыре файла должны соответствовать SHA-256 из `tools\TOOLS_SHA256.txt`. Не распаковывайте остальные файлы Portable ZIP поверх исходного проекта. Перед сборкой скрипт проверит SHA-256 всех четырёх файлов и отклонит любое несовпадение.
+4. Подготовьте каталог `tools\` с четырьмя EXE. Сначала соберите FFmpeg/FFprobe по инструкции `tools\ffmpeg-build\README_RU.txt` и скопируйте новые `ffmpeg.exe` и `ffprobe.exe` в `tools\`. Старые версии из Portable ZIP v0.7.5 не подходят: их SHA-256 не совпадают с текущим манифестом и в них нет требуемого `pcm_s32le`. Из опубликованного [Portable ZIP `v0.7.5`](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-0.7.5-win-x64-portable.zip) скопируйте только `auCDtect.exe` и `Takc.exe`. Не распаковывайте остальные файлы ZIP поверх исходного проекта. Перед сборкой скрипт проверит SHA-256 всех четырёх файлов и наличие `pcm_s32le` encoder/muxer.
 5. Дважды щёлкните `Build-Release.cmd` в корне проекта. Скрипт создаст `.venv_final`, установит зависимости из бинарных wheel, проверит исходники, соберёт WPF-лаунчер и AW.exe, запустит регрессионные тесты и подготовит папку portable-релиза вместе с `Aucdtect-Wrapper-<версия>-win-x64-portable.zip` и его SHA-256.
 6. Для запуска откройте `release\Aucdtect-Wrapper-<версия>\AWLauncher.exe`. SHA-256 основных EXE и внешних инструментов находится в `SHA256SUMS.txt`; журнал сборки — в `build-logs`.
 
@@ -30,7 +30,7 @@ Set-Location "C:\src\Aucdtect-Wrapper"
 из описанной сборки FFmpeg, скачайте `auCDtect.exe` с официальной страницы авторов
 (https://aucdtect.narod.ru/index-en.html), а `Takc.exe` извлеките из оригинального TAK 2.3.3
 (`Applications\Takc.exe`). Все четыре файла положите в `tools` рядом с `AW.py`.
-Для получения бинарных инструментов используйте каталог `tools\` из Portable ZIP соответствующей версии, опубликованного в GitHub Releases. Эти EXE не коммитятся в исходный репозиторий; сборка сверяет их SHA-256 по `tools\TOOLS_SHA256.txt`.
+FFmpeg/FFprobe собираются отдельно по инструкции `tools\ffmpeg-build\README_RU.txt`; старые бинарники из Portable ZIP v0.7.5 не подходят для текущего манифеста. `auCDtect.exe` и оригинальный `Takc.exe` можно получить из каталога `tools\` опубликованного Portable ZIP v0.7.5. Эти EXE не коммитятся в исходный репозиторий; сборка сверяет их SHA-256 по `tools\TOOLS_SHA256.txt` и проверяет поддержку `pcm_s32le`.
 
 Публичное распространение и лицензии
 

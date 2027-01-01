@@ -128,6 +128,9 @@ try {
 
     $env:PATH = "$toolsDir;$env:PATH"
 
+    Write-Step 'Проверка FFmpeg для расширенной MD5-проверки FLAC'
+    & (Join-Path $PSScriptRoot 'Check-FfmpegMd5Support.ps1') -FfmpegPath (Join-Path $toolsDir 'ffmpeg.exe')
+
     Write-Step '1/3 — Пересборка AWLauncher.exe'
     Push-Location (Join-Path $repoRoot 'AWLauncher')
     try {
@@ -242,6 +245,7 @@ try {
         '',
         'auCDtect.exe is included unchanged as a separate freeware component; see ThirdPartyNotices.txt and the authors'' official page.',
         'Official auCDtect page: https://aucdtect.narod.ru/index-en.html',
+        'IMPORTANT: This rebuilt FFmpeg includes pcm_s32le. The v0.7.5 source/relink archive listed below documents the earlier binary configuration and is not matching relink material for this pair; refresh and verify relink materials before redistribution.',
         'FFmpeg LGPL and zlib license texts are included in the licenses directory.',
         'FFmpeg n9.1 source/relink materials are distributed separately as a GitHub Release asset:',
         'Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst',

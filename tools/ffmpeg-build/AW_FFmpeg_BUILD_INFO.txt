@@ -1,3 +1,5 @@
+HISTORICAL BUILD RECORD — this file documents the earlier FFmpeg/FFprobe binaries whose hashes appear below. It does not describe the rebuilt pair currently pinned in tools/TOOLS_SHA256.txt (the current recipe now includes pcm_s32le). A fresh build generates a new AW_FFmpeg_BUILD_INFO.txt beside the new EXEs; retain that generated file with the binaries and replace this historical record only after checking its contents.
+
 Aucdtect Wrapper - custom minimal FFmpeg build
 ================================================
 Build date (UTC): 2026-11-21T10:14:37Z

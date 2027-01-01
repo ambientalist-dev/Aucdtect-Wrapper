@@ -29,11 +29,12 @@ Aucdtect-Wrapper-<версия>-win-x64-portable.zip и файл контрол�
 - LICENSE, README.md, README_RU.md и docs\THIRD_PARTY_NOTICES.txt;
 - tools\ffmpeg-build\licenses\FFmpeg-COPYING.LGPLv2.1.txt и tools\ffmpeg-build\licenses\zlib-LICENSE.txt.
 
-Если сборка выполняется из чистого source-only git clone, скачайте опубликованный Portable ZIP
-v0.7.5 и скопируйте только каталог tools\\ в корень проекта. В нём уже находятся все
-четыре файла: ffmpeg.exe, ffprobe.exe, auCDtect.exe и оригинальный Takc.exe из TAK 2.3.3.
-Их хэши должны совпадать с tools\\TOOLS_SHA256.txt. Не распаковывайте остальные файлы ZIP
-поверх исходников. Можно также получить четыре оригинальных EXE отдельно.
+Если сборка выполняется из чистого source-only git clone, сначала соберите новую пару
+ffmpeg.exe/ffprobe.exe по инструкции tools\\ffmpeg-build\\README_RU.txt и скопируйте её в tools\\.
+Не берите FFmpeg/FFprobe из Portable ZIP v0.7.5: они не совпадают с текущим манифестом
+и не содержат pcm_s32le encoder/muxer. Из опубликованного Portable ZIP v0.7.5 скопируйте
+только auCDtect.exe и оригинальный Takc.exe из TAK 2.3.3.
+Хэши всех четырёх файлов должны совпадать с tools\\TOOLS_SHA256.txt.
 
 Запуск
 ------

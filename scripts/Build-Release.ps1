@@ -124,6 +124,8 @@ try {
     }
     $env:PATH = "$toolsDir;$env:PATH"
     Write-Host 'Внешние программы найдены и прошли проверку SHA-256.'
+    Write-Step 'Дополнительная проверка FFmpeg для расширенной MD5-проверки FLAC'
+    & (Join-Path $PSScriptRoot 'Check-FfmpegMd5Support.ps1') -FfmpegPath (Join-Path $toolsDir 'ffmpeg.exe')
 
     Write-Step '2/8 — Проверка Python 3.13 x64 и создание окружения'
     $pyLauncher = Get-Command 'py.exe' -ErrorAction SilentlyContinue
@@ -314,6 +316,7 @@ try {
         '',
         'auCDtect.exe is included unchanged as a separate freeware component; see ThirdPartyNotices.txt and the authors'' official page.',
         'Official auCDtect page: https://aucdtect.narod.ru/index-en.html',
+        'IMPORTANT: This rebuilt FFmpeg includes pcm_s32le. The v0.7.5 source/relink archive listed below documents the earlier binary configuration and is not matching relink material for this pair; refresh and verify relink materials before redistribution.',
         'FFmpeg LGPL and zlib license texts are included in the licenses directory.',
         'FFmpeg n9.1 source/relink materials are distributed separately as a GitHub Release asset:',
         'Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst',

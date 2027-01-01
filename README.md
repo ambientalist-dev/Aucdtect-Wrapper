@@ -41,7 +41,7 @@ The Wrapper's GPL license applies to the first-party code in this repository. It
 
 ## External tools
 
-The source-only Git repository does not contain or track the four helper executables listed below. For a build from a clean `git clone`, place matching copies of all four files in `tools/`. The published [v0.7.5 Portable ZIP](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-0.7.5-win-x64-portable.zip) contains all four under `tools/`; for a clean source checkout, download it and copy only its `tools/` directory into the checkout. The Portable ZIP is an application package, not a source-code archive:
+The source-only Git repository does not contain or track the four helper executables listed below. For a clean source checkout, build the matching `ffmpeg.exe` and `ffprobe.exe` pair using the recipe in `tools/ffmpeg-build/` and copy the two new binaries into `tools/`. This pair includes the `pcm_s32le` encoder and `s32le` muxer required for full FLAC STREAMINFO MD5 verification above 24 bits. Do not use the older FFmpeg/FFprobe files from the v0.7.5 Portable ZIP: their hashes do not match the current manifest. That ZIP can still supply only `auCDtect.exe` and `Takc.exe`; copy those two files into `tools/`. The Portable ZIP is an application package, not a source-code archive:
 
 | Tool | Purpose | Notes |
 |---|---|---|
@@ -50,7 +50,7 @@ The source-only Git repository does not contain or track the four helper executa
 | `auCDtect.exe` | Analyze prepared PCM audio | The authors describe the Windows console version as freeware; the portable package includes the original executable unchanged. See the [official page](https://aucdtect.narod.ru/index-en.html). |
 | `Takc.exe` | Decoder for TAK variants not supported by FFmpeg | Original, unmodified TAK 2.3.3 executable; included unchanged as a separate third-party component. |
 
-The full build script checks the SHA-256 values of all four external helpers — `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe`, and `Takc.exe` — against [`tools/TOOLS_SHA256.txt`](tools/TOOLS_SHA256.txt). The manifest contains hashes, not the executables themselves. For a clean source-only checkout, use the published v0.7.5 Portable ZIP and copy only its `tools/` directory, as described in [`tools/README.md`](tools/README.md). The Takc.exe hash is pinned to the original TAK 2.3.3 binary.
+Both build scripts check the SHA-256 values of all four external helpers — `ffmpeg.exe`, `ffprobe.exe`, `auCDtect.exe`, and `Takc.exe` — against [`tools/TOOLS_SHA256.txt`](tools/TOOLS_SHA256.txt). They also reject an FFmpeg executable that lacks the `pcm_s32le` encoder or `s32le` muxer. The manifest contains hashes, not the executables themselves. See [`tools/README.md`](tools/README.md) for the correct source of each binary. The Takc.exe hash is pinned to the original TAK 2.3.3 binary.
 
 `auCDtect.exe` and `Takc.exe` are not committed to the source repository; both are included unchanged as separate third-party components in the generated portable Release ZIP. The original, unmodified `Takc.exe` from TAK 2.3.3 remains a separate component and is not relicensed under the Wrapper's GPL-3.0-or-later license.
 
@@ -87,7 +87,7 @@ For the full one-click build, use Windows x64 with:
 - Python 3.13 x64 and the Python Launcher (`py.exe`)
 - .NET SDK / Visual Studio Build Tools
 - .NET Framework 4.7.2 Developer Pack or Targeting Pack
-- The four external executables listed above, placed in `tools/` and matching `tools/TOOLS_SHA256.txt`. For convenience, extract the `tools/` directory from the matching Windows x64 Portable ZIP published under Releases; a clean source-only `git clone` does not contain these files. The published [0.7.5 Portable ZIP](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-0.7.5-win-x64-portable.zip) contains all four matching files; extract only its `tools/` directory. See [`tools/README.md`](tools/README.md).
+- The four external executables listed above, placed in `tools/` and matching `tools/TOOLS_SHA256.txt`. Build `ffmpeg.exe` and `ffprobe.exe` using the repository recipe; obtain only `auCDtect.exe` and `Takc.exe` from the v0.7.5 Portable ZIP. See [`tools/README.md`](tools/README.md).
 
 Then run:
 
