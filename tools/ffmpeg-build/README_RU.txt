@@ -113,24 +113,20 @@ VirusTotal и ложные срабатывания антивирусов
 библиотеки и результаты предыдущей конфигурации перед новой сборкой. Для
 каждой отдельной сборки используйте выделенный каталог.
 
-Для каждой распространяемой пары FFmpeg/FFprobe создавайте отдельный matching
-архив исходников и материалов статической перелинковки командой
-package_lgpl_materials.sh. Скрипт использует уже собранные EXE и сохранённое
-дерево сборки: он не выполняет повторную сборку и не меняет бинарники.
+Для текущей пары ffmpeg.exe/ffprobe.exe matching source/relink-архив уже подготовлен
+и очищен от локальных имён компьютера и пользовательских путей. Его не нужно
+создавать заново при каждом выпуске Aucdtect Wrapper: пока SHA-256 двух EXE
+не меняются, используется тот же архив.
 
-Перед упаковкой проверьте, что ffmpeg.exe и ffprobe.exe в каталоге сборки
-совпадают с tools/TOOLS_SHA256.txt. Скрипт создаёт архив и SHA-256 sidecar в
-каталоге release-assets/ корня Wrapper, а также копирует проверенный
-AW_FFmpeg_BUILD_INFO.txt в tools/. Для упаковки matching архива из существующего дерева сборки дополнительно установите в MSYS2 UCRT64 утилиту zstd (pacman -S --needed zstd). Не удаляйте точный пакет zlib из кэша pacman до завершения package_lgpl_materials.sh.
+Build record, SHA-256 двух бинарников и SHA-256 архива закреплены в:
+  AW_FFmpeg_BUILD_INFO.txt
+  DISTRIBUTED_BINARY_SHA256.txt
+  Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256
 
-Для архива требуется утилита zstd и точный
-установленный пакет zlib должен оставаться в кэше pacman.
-
-Архив не добавляется в Git и не помещается внутрь Portable ZIP. Его следует
-публиковать отдельным asset того же GitHub Release, что и portable-пакет.
-Постоянная ссылка для документации:
-  https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/latest/download/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
-
-Сценарии portable-сборки сверяют архив, SHA-256 sidecar, provenance и хеши
-двух FFmpeg EXE. Если хотя бы один файл не соответствует другому, сборка
-останавливается до создания ZIP.
+При полной сборке положите сам архив
+Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
+в release-assets/ корня Wrapper. Контрольная сумма и бинарный манифест
+уже находятся в репозитории. Пересборка и повторная очистка архива для
+новой версии Wrapper не требуются. Если изменится пара FFmpeg/FFprobe,
+нужно обновить всю связанную группу provenance и source/relink материалов
+одновременно. Подробности: docs/FFMPEG_LGPL_MATERIALS_RU.md.

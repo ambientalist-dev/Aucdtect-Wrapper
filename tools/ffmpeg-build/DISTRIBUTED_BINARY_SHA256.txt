@@ -1,0 +1,5 @@
+Matching FFmpeg n9.1-AW-minimal Windows x64 binaries.
+The executable files are distributed separately with Aucdtect Wrapper.
+
+3a5ba892c754df9e64771cbb92b49c47f453019d6798e14af0aac3eb68b3a518 *ffmpeg.exe
+df0b43068003e83b9ae8d3b93343540fcb423dfdc4eb6435312de82445de3fc4 *ffprobe.exe

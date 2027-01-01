@@ -1,61 +1,49 @@
-# FFmpeg n9.1: исходный код и материалы для статической линковки
+# FFmpeg n9.1: provenance и LGPL source/relink archive
 
-## Назначение
+## Текущая пара FFmpeg
 
-Каждая распространяемая пара ffmpeg.exe и ffprobe.exe должна сопровождаться отдельным source/relink-архивом, соответствующим именно этим бинарникам. Нельзя повторно использовать архив от предыдущей сборки только потому, что версия FFmpeg осталась n9.1: конфигурация, toolchain, zlib и сами EXE могут отличаться.
+Wrapper использует отдельные ffmpeg.exe и ffprobe.exe. Их лицензия и исходные материалы не зависят от версии Aucdtect Wrapper.
 
-Имя Release asset остаётся постоянным:
+Закреплённая пара FFmpeg n9.1-AW-minimal x64:
 
-Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
+- ffmpeg.exe: SHA-256 3a5ba892c754df9e64771cbb92b49c47f453019d6798e14af0aac3eb68b3a518;
+- ffprobe.exe: SHA-256 df0b43068003e83b9ae8d3b93343540fcb423dfdc4eb6435312de82445de3fc4;
+- исходный commit FFmpeg: 74e4393595cf2b5857f0da925c4e0dd74ea306e5;
+- сборка включает encoder pcm_s32le и muxer pcm_s32le (s32le).
 
-Постоянная ссылка для документации:
+Build record находится в tools/ffmpeg-build/AW_FFmpeg_BUILD_INFO.txt. Манифест пары — tools/ffmpeg-build/DISTRIBUTED_BINARY_SHA256.txt. SHA-256 соответствующего source/relink-архива хранится в tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256.
+
+## Уже подготовленный архив
+
+Matching архив уже создан и очищен от локальных имён компьютера, пользовательских каталогов, OneDrive-путей, локального UID и DWARF/debug-секций из копий объектных файлов и статических библиотек.
+
+- Файл: Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst;
+- размер: 24 413 344 байта;
+- SHA-256: eabb706f70b5c1b61bde7d52b6f50ff24e09d1ed5d41552c70f172794640408d;
+- внутренний SHA256-манифест: 12 504 записи, проверены без ошибок;
+- FFmpeg object files: 557;
+- FFmpeg static archives: 6;
+- готовые EXE/DLL в архив не включены.
+
+Внутри находятся полный FFmpeg source snapshot, сгенерированная конфигурация, relink inputs, статическая libz.a, исходники и пакет MSYS2 zlib 1.4-2, заголовки, лицензии, provenance и инструкции. Файл provenance/DISTRIBUTED_BINARY_SHA256.txt указывает точные EXE, к которым относится архив.
+
+## Как использовать при выпуске Wrapper
+
+Этот архив не нужно создавать заново для каждой версии Aucdtect Wrapper. Он повторно используется, пока SHA-256 ffmpeg.exe и ffprobe.exe остаются теми же.
+
+Для локальной полной сборки положите архив в release-assets/ корня репозитория. Отдельные .binary-sha256 или новый build-info из MSYS2 не требуются: актуальные build record, бинарный манифест и checksum sidecar уже закреплены в tools/ffmpeg-build/. Сценарий сборки сверяет реальную пару EXE и SHA-256 архива перед созданием portable ZIP.
+
+В GitHub Release архив загружается отдельным asset рядом с portable ZIP. Его постоянная ссылка:
 
 https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/latest/download/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
 
-## Подготовка архива без пересборки FFmpeg
+## Когда нужен новый архив
 
-Скрипт tools/ffmpeg-build/package_lgpl_materials.sh использует уже существующее дерево исходников/сборки FFmpeg и уже собранные EXE. Он не запускает make, не меняет ffmpeg.exe или ffprobe.exe и не пересобирает Wrapper.
+Только при замене ffmpeg.exe или ffprobe.exe, изменении их конфигурации, toolchain или статических библиотек. Тогда создаётся новый matching archive, проверяются приватные данные и внутренние SHA-256, после чего синхронно обновляются TOOLS_SHA256.txt, build record, бинарный манифест и archive checksum. Обычное обновление версии Wrapper этого не требует.
 
-Перед запуском:
+## Лицензирование и ограничения
 
-1. В каталоге исходников FFmpeg должны сохраниться результаты той сборки, из которой взяты бинарники: объектные файлы .o, статические библиотеки .a, сгенерированные заголовки и конфигурация.
-2. Там же должны находиться ffmpeg.exe, ffprobe.exe, AW_FFmpeg_BUILD_INFO.txt и aw_ffmpeg_9_1.sh.
-3. В каталоге tools/ проекта Wrapper должны лежать та же пара ffmpeg.exe/ffprobe.exe и tools/TOOLS_SHA256.txt с их действительными SHA-256.
-4. В MSYS2 UCRT64 должны быть доступны zstd и pacman. Установите zstd командой pacman -S --needed zstd. Точный установленный пакет mingw-w64-ucrt-x86_64-zlib должен оставаться в кэше pacman.
-
-Запуск из MSYS2 UCRT64 из корня исходников Wrapper:
-
-    bash tools/ffmpeg-build/package_lgpl_materials.sh /путь/к/FFmpeg-9.1-build /путь/к/Aucdtect-Wrapper
-
-Первый аргумент — существующий каталог исходников/сборки FFmpeg n9.1. Второй — корень репозитория Wrapper. Укажите реальные пути в формате MSYS2, например /c/src/project.
-
-Скрипт проверяет точный FFmpeg commit, сравнивает хеши обоих EXE в каталоге сборки и tools/ с манифестом Wrapper, сверяет бинарные хеши с исходным AW_FFmpeg_BUILD_INFO.txt, сохраняет очищенную от имени компьютера запись provenance и создаёт:
-
-- release-assets/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst;
-- sidecar с SHA-256 самого архива;
-- локальный sidecar с SHA-256 двух EXE, для которых был создан архив;
-- tools/AW_FFmpeg_BUILD_INFO.txt — ту же build-specific запись, включаемую в portable ZIP.
-
-Архив содержит снимок исходников FFmpeg, объектные файлы и статические библиотеки, сгенерированную конфигурацию, скрипт сборки, сведения о точном пакете zlib MSYS2, libz.a, заголовки, тексты лицензий и внутренний SHA-256-манифест. Готовые EXE/DLL в архив не включаются. Внутренний манифест позволяет отдельно проверить содержимое архива.
-
-Если точный пакет zlib отсутствует в кэше pacman, скрипт завершится с ошибкой и сообщит, какой пакетный архив нужно вернуть в кэш. Не заменяйте его другой версией zlib: это уже другая сборочная зависимость.
-
-## Включение в релиз
-
-Архив и его .sha256 sidecar загружаются отдельными assets того же GitHub Release, где опубликован portable ZIP. Не помещайте архив внутрь portable ZIP и не коммитьте его в Git. Локальный .binary-sha256 sidecar служит для проверки соответствия пары FFmpeg/FFprobe при сборке и не требуется пользователю.
-
-Полная и быстрая сборки portable-пакета требуют наличие:
-
-- tools/AW_FFmpeg_BUILD_INFO.txt, совпадающего с FFmpeg/FFprobe в tools/;
-- архива в release-assets/;
-- корректного .sha256 sidecar архива;
-- .binary-sha256 sidecar с хешами этой же пары EXE.
-
-При несовпадении любого из этих материалов сборка останавливается до создания portable ZIP. Это предотвращает публикацию EXE с чужим или устаревшим source/relink-архивом.
-
-## Состав и ограничения
-
-Архив сохраняет исходный код и материалы для возможной статической перелинковки. Сам факт наличия исходников, объектных файлов и библиотек не доказывает успешную процедуру relink с изменённой библиотекой. До заявления о полном выполнении LGPL-2.1 §6 проверьте практическую процедуру перелинковки и все статически связанные внешние runtime-компоненты. Этот документ не является юридическим заключением.
+Конфигурация FFmpeg использует статическую линковку и zlib. LGPL-2.1-or-later и zlib license texts входят в portable-пакет. Архив сохраняет исходники и relink inputs, но сам по себе не доказывает end-to-end проверку перелинковки с изменённой библиотекой. До юридического заявления о полном выполнении LGPL-2.1 §6 нужно отдельно проверить процедуру relink и все статически связанные runtime-компоненты.
 
 Официальные материалы:
 - https://ffmpeg.org/legal.html

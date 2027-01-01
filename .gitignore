@@ -53,4 +53,3 @@ tools/**/*.otf
 
 # Local, version-specific release materials (never commit archives or private build provenance)
 /release-assets/
-/tools/AW_FFmpeg_BUILD_INFO.txt

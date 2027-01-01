@@ -1,14 +1,14 @@
 # FFmpeg n9.1 build
 
-This directory contains the source-build recipe, build instructions and license texts for the minimal static FFmpeg/FFprobe pair used by Aucdtect Wrapper.
+This directory contains the source-build recipe, pinned build provenance and license texts for the minimal static FFmpeg/FFprobe pair used by Aucdtect Wrapper.
 
-The source-only Wrapper repository does not contain the upstream FFmpeg source tree, built executables, object files or static libraries. Build the pair using aw_ffmpeg_9_1.sh in a dedicated FFmpeg n9.1 checkout. The script verifies the expected upstream commit and enables pcm_s32le encoder/muxer support required for full FLAC STREAMINFO MD5 verification above 24 bits.
+The source-only Wrapper repository does not contain the upstream FFmpeg source tree or executable files. The pair currently pinned in tools/ is described by AW_FFmpeg_BUILD_INFO.txt and DISTRIBUTED_BINARY_SHA256.txt. The build recipe aw_ffmpeg_9_1.sh is retained so the pair can be reproduced when a deliberate FFmpeg update is needed.
 
-The generated AW_FFmpeg_BUILD_INFO.txt beside the executables records the actual build date, upstream commit, toolchain, configure options, source-file hashes, DLL imports and SHA-256 hashes of both executables. Keep that record with the build tree.
+The matching LGPL source/relink archive has already been created, privacy-cleaned and checked against its internal SHA-256 manifest. Its checksum is pinned in Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256. This archive belongs to the exact FFmpeg/FFprobe pair, not to a Wrapper version. Reuse it for each Wrapper release while those two executable hashes remain unchanged.
 
-Before distributing the binaries, prepare matching source/relink materials from the same build tree using package_lgpl_materials.sh. This packaging step does not rebuild or modify the executables. It verifies their hashes against tools/TOOLS_SHA256.txt, preserves the FFmpeg source/build files and exact zlib relink inputs, and creates an archive with internal and external SHA-256 manifests.
+For a local portable build, place the archive itself in the repository-root release-assets/ directory. Build-Release.cmd and Build-Quick-Release.cmd verify its SHA-256 against the pinned checksum and verify that the installed FFmpeg/FFprobe match the recorded hashes. No MSYS2 rebuild, repackaging or additional sidecar is needed for an ordinary Wrapper release.
 
-The archive is a separate GitHub Release asset alongside the portable ZIP. It must not be committed to Git or placed inside the portable ZIP. Each release archive is tied to one exact FFmpeg/FFprobe pair; do not reuse an archive from a different build. See docs/FFMPEG_LGPL_MATERIALS_RU.md for the release procedure and limitations.
+When either FFmpeg executable is intentionally replaced, update the binaries, tools/TOOLS_SHA256.txt, AW_FFmpeg_BUILD_INFO.txt, DISTRIBUTED_BINARY_SHA256.txt, archive checksum and matching source/relink archive as one set. Do not update only one of these files.
 
 The build configuration does not enable --enable-gpl, --enable-nonfree or --enable-version3. FFmpeg is distributed under LGPL-2.1-or-later for this configuration, with zlib licensed separately. The archive preserves relink inputs but is not proof that a modified-library relink has been tested end to end. Review FFmpeg licensing at https://ffmpeg.org/legal.html and the LGPL terms before distribution.
 

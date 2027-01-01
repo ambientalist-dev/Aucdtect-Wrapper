@@ -66,7 +66,7 @@ ZIP: release\Aucdtect-Wrapper-<версия>-win-x64-portable.zip
 Контрольная сумма ZIP: release\Aucdtect-Wrapper-<версия>-win-x64-portable.zip.sha256
 Контрольные суммы файлов внутри папки: SHA256SUMS.txt
 
-Matching исходный/relink-архив FFmpeg n9.1 не включается в portable ZIP. Перед созданием ZIP он должен быть подготовлен из той же локальной пары FFmpeg/FFprobe и находиться в release-assets/ вместе с .sha256 и .binary-sha256 sidecar. Build-Quick-Release.ps1 проверяет соответствие всех материалов; статическую контрольную сумму архива в документации не фиксируют. Подробности: docs\FFMPEG_LGPL_MATERIALS_RU.md и docs\RELEASE_PROCESS_RU.md.
+Matching LGPL-архив FFmpeg не включается в portable ZIP. Положите уже подготовленный Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst в release-assets\ корня проекта. SHA-256 sidecar и манифест бинарников закреплены в tools\ffmpeg-build\; рядом с архивом дополнительные файлы не нужны. Пока хеши ffmpeg.exe и ffprobe.exe не меняются, этот же архив используется для всех версий Wrapper. Подробности: docs\FFMPEG_LGPL_MATERIALS_RU.md и docs\RELEASE_PROCESS_RU.md.
 
 Перед запуском учтите, что сценарий удаляет и заново создаёт build_onedir,
 dist_onedir, spec_onedir и release\Aucdtect-Wrapper-<версия>, а также заменяет

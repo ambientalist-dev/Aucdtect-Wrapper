@@ -15,3 +15,6 @@ For a local build, place all four files in this directory:
 The auCDtect authors describe the Windows console version as freeware. The portable package copies the supplied executable unchanged as a separate component; the Wrapper does not claim authorship or relicense it. The original Takc.exe is also included unchanged as a separate third-party component and is used automatically as a fallback for TAK variants that FFmpeg cannot decode.
 
 `Build-Release.cmd` and `Build-Quick-Release.cmd` check all four files against `TOOLS_SHA256.txt`. Both build paths additionally verify that FFmpeg exposes the `pcm_s32le` encoder and `s32le` muxer before building the applications.
+
+
+For a portable release, also place the already prepared matching FFmpeg LGPL archive in the repository-root release-assets/ folder. Its checksum and the exact binary manifest are tracked under ffmpeg-build/. This archive is reused across Wrapper versions while the FFmpeg/FFprobe hashes remain unchanged; it does not need to be rebuilt for each app release.

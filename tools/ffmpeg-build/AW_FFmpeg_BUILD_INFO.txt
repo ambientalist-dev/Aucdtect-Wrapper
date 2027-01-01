@@ -1,17 +1,168 @@
-REPOSITORY NOTE
-===============
+Aucdtect Wrapper - custom minimal FFmpeg build
+================================================
+Build date (UTC): 2027-01-01T09:18:25Z
+Product suffix: AW-minimal
 
-This tracked file is intentionally not a build-specific provenance record.
-The exact AW_FFmpeg_BUILD_INFO.txt is generated beside ffmpeg.exe and
-ffprobe.exe by aw_ffmpeg_9_1.sh. It records the toolchain, configuration,
-source hashes and the SHA-256 values of those exact binaries.
+SOURCE
+------
+Repository: https://git.ffmpeg.org/ffmpeg.git
+Release tag: n9.1
+Git commit: 74e4393595cf2b5857f0da925c4e0dd74ea306e5
+Commit date: 2026-11-19T19:47:40+01:00
+Tracked source modifications: none
+AC3 Float correction: present in libavcodec/ac3dec.c
 
-For a release, run package_lgpl_materials.sh against the same FFmpeg source
-and build directory used to produce the executables. The packaging script
-verifies both binary hashes against tools/TOOLS_SHA256.txt and creates the
-sanitized build record at tools/AW_FFmpeg_BUILD_INFO.txt in the Wrapper
-repository. That file is copied into the portable package and its SHA-256
-is included in SHA256SUMS.txt.
+BUILD ENVIRONMENT
+-----------------
+MSYSTEM: UCRT64
+Host: MSYS2 UCRT64, Windows x64 (host-specific identifiers redacted)
+Compiler: gcc.exe (Rev7, Built by MSYS2 project) 16.2.0
+Compiler target: x86_64-w64-mingw32
+Linker: GNU ld (GNU Binutils) 2.47.20260726
+Make: GNU Make 4.4.1
+NASM: NASM version 3.02 compiled on Sep 18 2026
+YASM: yasm 1.3.0
+pkg-config: 3.0.11
+zlib pkg-config: 1.4
 
-Do not copy a CI build record or a record from another FFmpeg build here.
-Do not edit generated build records by hand.
+MSYS2 PACKAGES
+--------------
+mingw-w64-ucrt-x86_64-gcc 16.2.0-7
+mingw-w64-ucrt-x86_64-zlib 1.4-2
+make 4.4.1-3
+nasm 3.02-1
+yasm 1.3.0-3
+pkgconf 3.0.11-1
+
+FFMPEG VERSION
+--------------
+ffmpeg version n9.1-AW-minimal Copyright (c) 2000-2026 the FFmpeg developers
+built with gcc 16.2.0 (Rev7, Built by MSYS2 project)
+configuration: --target-os=mingw32 --arch=x86_64 --disable-everything --disable-autodetect --disable-avdevice --disable-network --disable-doc --disable-htmlpages --disable-manpages --disable-podpages --disable-ffplay --extra-version=AW-minimal --enable-ffmpeg --enable-ffprobe --enable-static --disable-shared --enable-swresample --enable-zlib --pkg-config-flags=--static --extra-ldflags=-static --enable-decoder='flac,alac,ape,tta,tak,wavpack,shorten' --enable-decoder='aac,aac_latm,vorbis,opus' --enable-decoder='mp1,mp1float,mp2,mp2float,mp3,mp3float' --enable-decoder='mpc7,mpc8' --enable-decoder='wmav1,wmav2,wmapro,wmalossless,wmavoice' --enable-decoder='ac3,eac3,dca,truehd,mlp' --enable-decoder='dsd_lsbf,dsd_msbf,dsd_lsbf_planar,dsd_msbf_planar,dst' --enable-decoder='pcm_s16le,pcm_s16be' --enable-decoder='pcm_s24le,pcm_s24be' --enable-decoder='pcm_s32le,pcm_s32be' --enable-decoder='pcm_u8,pcm_s8' --enable-decoder='pcm_u16le,pcm_u16be' --enable-decoder='pcm_u24le,pcm_u24be' --enable-decoder='pcm_u32le,pcm_u32be' --enable-decoder='pcm_f32le,pcm_f32be' --enable-decoder='pcm_f64le,pcm_f64be' --enable-decoder='pcm_s64le,pcm_s64be' --enable-decoder='pcm_alaw,pcm_mulaw,pcm_dvd,pcm_bluray' --enable-encoder='pcm_s16le,pcm_f32le,pcm_s32le' --enable-demuxer='flac,wav,mov,mp3,ogg,ape,aiff,wv,tta,matroska' --enable-demuxer='asf,mpegps,mpegts,aac,loas,avi' --enable-demuxer='ac3,eac3,dts,dtshd,truehd,mlp' --enable-demuxer='shorten,mpc,mpc8,w64,caf' --enable-demuxer='dsf,iff,tak' --enable-muxer='wav,pcm_f32le,pcm_s32le' --enable-parser='flac,aac,aac_latm,mpegaudio,vorbis,opus,tta,tak,ac3,dca,mlp' --enable-filter='aresample,aformat,asplit,channelmap,amerge' --enable-protocol='file,pipe'
+libavutil      61. 19.100 / 61. 19.100
+libavcodec     63. 24.100 / 63. 24.100
+libavformat    63. 16.100 / 63. 16.100
+
+FFPROBE VERSION
+---------------
+ffprobe version n9.1-AW-minimal Copyright (c) 2007-2026 the FFmpeg developers
+built with gcc 16.2.0 (Rev7, Built by MSYS2 project)
+configuration: --target-os=mingw32 --arch=x86_64 --disable-everything --disable-autodetect --disable-avdevice --disable-network --disable-doc --disable-htmlpages --disable-manpages --disable-podpages --disable-ffplay --extra-version=AW-minimal --enable-ffmpeg --enable-ffprobe --enable-static --disable-shared --enable-swresample --enable-zlib --pkg-config-flags=--static --extra-ldflags=-static --enable-decoder='flac,alac,ape,tta,tak,wavpack,shorten' --enable-decoder='aac,aac_latm,vorbis,opus' --enable-decoder='mp1,mp1float,mp2,mp2float,mp3,mp3float' --enable-decoder='mpc7,mpc8' --enable-decoder='wmav1,wmav2,wmapro,wmalossless,wmavoice' --enable-decoder='ac3,eac3,dca,truehd,mlp' --enable-decoder='dsd_lsbf,dsd_msbf,dsd_lsbf_planar,dsd_msbf_planar,dst' --enable-decoder='pcm_s16le,pcm_s16be' --enable-decoder='pcm_s24le,pcm_s24be' --enable-decoder='pcm_s32le,pcm_s32be' --enable-decoder='pcm_u8,pcm_s8' --enable-decoder='pcm_u16le,pcm_u16be' --enable-decoder='pcm_u24le,pcm_u24be' --enable-decoder='pcm_u32le,pcm_u32be' --enable-decoder='pcm_f32le,pcm_f32be' --enable-decoder='pcm_f64le,pcm_f64be' --enable-decoder='pcm_s64le,pcm_s64be' --enable-decoder='pcm_alaw,pcm_mulaw,pcm_dvd,pcm_bluray' --enable-encoder='pcm_s16le,pcm_f32le,pcm_s32le' --enable-demuxer='flac,wav,mov,mp3,ogg,ape,aiff,wv,tta,matroska' --enable-demuxer='asf,mpegps,mpegts,aac,loas,avi' --enable-demuxer='ac3,eac3,dts,dtshd,truehd,mlp' --enable-demuxer='shorten,mpc,mpc8,w64,caf' --enable-demuxer='dsf,iff,tak' --enable-muxer='wav,pcm_f32le,pcm_s32le' --enable-parser='flac,aac,aac_latm,mpegaudio,vorbis,opus,tta,tak,ac3,dca,mlp' --enable-filter='aresample,aformat,asplit,channelmap,amerge' --enable-protocol='file,pipe'
+libavutil      61. 19.100 / 61. 19.100
+
+CONFIGURE OPTIONS (from ffmpeg.exe -buildconf)
+-----------------------------------------------
+ffmpeg version n9.1-AW-minimal Copyright (c) 2000-2026 the FFmpeg developers
+  built with gcc 16.2.0 (Rev7, Built by MSYS2 project)
+  configuration: --target-os=mingw32 --arch=x86_64 --disable-everything --disable-autodetect --disable-avdevice --disable-network --disable-doc --disable-htmlpages --disable-manpages --disable-podpages --disable-ffplay --extra-version=AW-minimal --enable-ffmpeg --enable-ffprobe --enable-static --disable-shared --enable-swresample --enable-zlib --pkg-config-flags=--static --extra-ldflags=-static --enable-decoder='flac,alac,ape,tta,tak,wavpack,shorten' --enable-decoder='aac,aac_latm,vorbis,opus' --enable-decoder='mp1,mp1float,mp2,mp2float,mp3,mp3float' --enable-decoder='mpc7,mpc8' --enable-decoder='wmav1,wmav2,wmapro,wmalossless,wmavoice' --enable-decoder='ac3,eac3,dca,truehd,mlp' --enable-decoder='dsd_lsbf,dsd_msbf,dsd_lsbf_planar,dsd_msbf_planar,dst' --enable-decoder='pcm_s16le,pcm_s16be' --enable-decoder='pcm_s24le,pcm_s24be' --enable-decoder='pcm_s32le,pcm_s32be' --enable-decoder='pcm_u8,pcm_s8' --enable-decoder='pcm_u16le,pcm_u16be' --enable-decoder='pcm_u24le,pcm_u24be' --enable-decoder='pcm_u32le,pcm_u32be' --enable-decoder='pcm_f32le,pcm_f32be' --enable-decoder='pcm_f64le,pcm_f64be' --enable-decoder='pcm_s64le,pcm_s64be' --enable-decoder='pcm_alaw,pcm_mulaw,pcm_dvd,pcm_bluray' --enable-encoder='pcm_s16le,pcm_f32le,pcm_s32le' --enable-demuxer='flac,wav,mov,mp3,ogg,ape,aiff,wv,tta,matroska' --enable-demuxer='asf,mpegps,mpegts,aac,loas,avi' --enable-demuxer='ac3,eac3,dts,dtshd,truehd,mlp' --enable-demuxer='shorten,mpc,mpc8,w64,caf' --enable-demuxer='dsf,iff,tak' --enable-muxer='wav,pcm_f32le,pcm_s32le' --enable-parser='flac,aac,aac_latm,mpegaudio,vorbis,opus,tta,tak,ac3,dca,mlp' --enable-filter='aresample,aformat,asplit,channelmap,amerge' --enable-protocol='file,pipe'
+  libavutil      61. 19.100 / 61. 19.100
+  libavcodec     63. 24.100 / 63. 24.100
+  libavformat     63. 16.100 / 63.16.100
+  libavfilter     12.8.100 / 12.8.100
+  libswscale      10.5.100 / 10.5.100
+  libswresample    7.6.100 / 7.6.100
+
+  configuration:
+    --target-os=mingw32
+    --arch=x86_64
+    --disable-everything
+    --disable-autodetect
+    --disable-avdevice
+    --disable-network
+    --disable-doc
+    --disable-htmlpages
+    --disable-manpages
+    --disable-podpages
+    --disable-ffplay
+    --extra-version=AW-minimal
+    --enable-ffmpeg
+    --enable-ffprobe
+    --enable-static
+    --disable-shared
+    --enable-swresample
+    --enable-zlib
+    --pkg-config-flags=--static
+    --extra-ldflags=-static
+    --enable-decoder='flac,alac,ape,tta,tak,wavpack,shorten'
+    --enable-decoder='aac,aac_latm,vorbis,opus'
+    --enable-decoder='mp1,mp1float,mp2,mp2float,mp3,mp3float'
+    --enable-decoder='mpc7,mpc8'
+    --enable-decoder='wmav1,wmav2,wmapro,wmalossless,wmavoice'
+    --enable-decoder='ac3,eac3,dca,truehd,mlp'
+    --enable-decoder='dsd_lsbf,dsd_msbf,dsd_lsbf_planar,dst'
+    --enable-decoder='pcm_s16le,pcm_s16be'
+    --enable-decoder='pcm_s24le,pcm_s24be'
+    --enable-decoder='pcm_s32le,pcm_s32be'
+    --enable-decoder='pcm_u8,pcm_s8'
+    --enable-decoder='pcm_u16le,pcm_u16be'
+    --enable-decoder='pcm_u24le,pcm_u24be'
+    --enable-decoder='pcm_u32le,pcm_u32be'
+    --enable-decoder='pcm_f32le,pcm_f32be'
+    --enable-decoder='pcm_f64le,pcm_f64be'
+    --enable-decoder='pcm_s64le,pcm_s64be'
+    --enable-decoder='pcm_alaw,pcm_mulaw,pcm_dvd,pcm_bluray'
+    --enable-encoder='pcm_s16le,pcm_f32le,pcm_s32le'
+    --enable-demuxer='flac,wav,mov,mp3,ogg,ape,aiff,wv,tta,matroska'
+    --enable-demuxer='asf,mpegps,mpegts,aac,loas,avi'
+    --enable-demuxer='ac3,eac3,dts,dtshd,truehd,mlp'
+    --enable-demuxer='shorten,mpc,mpc8,w64,caf'
+    --enable-demuxer='dsf,iff,tak'
+    --enable-muxer='wav,pcm_f32le,pcm_s32le'
+    --enable-parser='flac,aac,aac_latm,mpegaudio,vorbis,opus,tta,tak,ac3,dca,mlp'
+    --enable-filter='aresample,aformat,asplit,channelmap,amerge'
+    --enable-protocol='file,pipe'
+
+Exiting with exit code 0
+
+CONFIGURE LOG / SOURCE FILE HASHES
+----------------------------------
+cef6d8a2bbe34a2752665187ac6853a33eb2981c4d253909af16c0fb0372ee63 *configure
+ddf626af314250c86f7fe62ba2f7d64cfc1be8e213b1ded431174ca56d11eee9 *libavcodec/ac3dec.c
+210f0c7861b9aaa7b6f53e42b1fb5a906f1ff8ab96303c8106f9f03a69efab1d *aw_ffmpeg_9_1.sh
+
+FINAL BINARY SHA-256
+--------------------
+3a5ba892c754df9e64771cbb92b49c47f453019d6798e14af0aac3eb68b3a518 *ffmpeg.exe
+df0b43068003e83b9ae8d3b93343540fcb423dfdc4eb6435312de82445de3fc4 *ffprobe.exe
+
+DLL IMPORTS (for provenance; Windows system DLLs are expected)
+--------------------------------------------------------------
+[ffmpeg.exe]
+	DLL Name: bcrypt.dll
+	DLL Name: KERNEL32.dll
+	DLL Name: api-ms-win-crt-conio-l1-1-0.dll
+	DLL Name: api-ms-win-crt-convert-l1-1-0.dll
+	DLL Name: api-ms-win-crt-environment-l1-1-0.dll
+	DLL Name: api-ms-win-crt-filesystem-l1-1-0.dll
+	DLL Name: api-ms-win-crt-heap-l1-1-0.dll
+	DLL Name: api-ms-win-crt-locale-l1-1-0.dll
+	DLL Name: api-ms-win-crt-math-l1-1-0.dll
+	DLL Name: api-ms-win-crt-private-l1-1-0.dll
+	DLL Name: api-ms-win-crt-runtime-l1-1-0.dll
+	DLL Name: api-ms-win-crt-stdio-l1-1-0.dll
+	DLL Name: api-ms-win-crt-string-l1-1-0.dll
+	DLL Name: api-ms-win-crt-time-l1-1-0.dll
+	DLL Name: api-ms-win-crt-utility-l1-1-0.dll
+	DLL Name: SHELL32.dll
+[ffprobe.exe]
+	DLL Name: bcrypt.dll
+	DLL Name: KERNEL32.dll
+	DLL Name: api-ms-win-crt-convert-l1-1-0.dll
+	DLL Name: api-ms-win-crt-environment-l1-1-0.dll
+	DLL Name: api-ms-win-crt-filesystem-l1-1-0.dll
+	DLL Name: api-ms-win-crt-heap-l1-1-0.dll
+	DLL Name: api-ms-win-crt-locale-l1-1-0.dll
+	DLL Name: api-ms-win-crt-math-l1-1-0.dll
+	DLL Name: api-ms-win-crt-private-l1-1-0.dll
+	DLL Name: api-ms-win-crt-runtime-l1-1-0.dll
+	DLL Name: api-ms-win-crt-stdio-l1-1-0.dll
+	DLL Name: api-ms-win-crt-string-l1-1-0.dll
+	DLL Name: api-ms-win-crt-time-l1-1-0.dll
+	DLL Name: api-ms-win-crt-utility-l1-1-0.dll
+	DLL Name: SHELL32.dll
+
+REPRODUCIBILITY NOTE
+--------------------
+This file records source, toolchain, configuration and binary hashes.
+It does not by itself guarantee bit-for-bit reproducibility.
+No executable packer or obfuscator is used by this build script.

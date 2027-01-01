@@ -14,15 +14,15 @@ The package includes the original, unmodified Takc.exe from TAK 2.3.3 by Thomas 
 
 ## FFmpeg and zlib
 
-The minimal FFmpeg n9.1 build is statically linked and configured without the GPL, nonfree or version3 components. It uses zlib statically. The exact source commit, configure flags, toolchain, generated configuration and SHA-256 values for the distributed binaries are recorded in the build-specific AW_FFmpeg_BUILD_INFO.txt file.
+The Wrapper uses a pinned FFmpeg n9.1-AW-minimal pair. The exact commit, configure options, toolchain, package inputs, DLL imports and binary SHA-256 values are recorded in tools/ffmpeg-build/AW_FFmpeg_BUILD_INFO.txt and tools/ffmpeg-build/DISTRIBUTED_BINARY_SHA256.txt.
 
-The source-only repository contains the build recipe and license texts, but not the built FFmpeg executables or object files. A matching source/relink archive must be prepared from the same FFmpeg build tree as the two distributed executables. The packaging script verifies the binary hashes against tools/TOOLS_SHA256.txt and creates an archive-specific checksum and a binary-hash sidecar. A portable build is blocked when the build record or archive does not match the pinned FFmpeg pair.
+The matching LGPL source/relink archive is tied to that FFmpeg pair, not to an Aucdtect Wrapper version. It is prepared once and reused with subsequent Wrapper releases while the two executable hashes remain unchanged. Its SHA-256 is pinned in tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256. The archive includes the FFmpeg source/build snapshot, object files, static archives, generated configuration, zlib source and static relink inputs, licenses, provenance and an internal SHA-256 manifest. It does not include the executable files.
 
-The archive is published as a separate asset alongside the portable ZIP, not inside the ZIP and not in Git. Stable download URL for documentation:
+The archive is published as a separate GitHub Release asset alongside each portable package that redistributes this same FFmpeg pair. Stable download URL:
 
 https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/latest/download/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
 
-Each package containing the static FFmpeg binaries must also include the full LGPL-2.1 text and zlib license text under licenses/, together with ThirdPartyNotices.txt. The relink archive preserves source and build inputs; it is not proof that a modified-library relink has been tested end to end.
+Each portable package includes the full LGPL-2.1 and zlib license texts under licenses/, together with ThirdPartyNotices.txt and the build-specific FFmpeg record. The archive preserves source and relink inputs; a modified-library relink has not been tested end to end.
 
 Official information: https://ffmpeg.org/legal.html
 LGPL-2.1 text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
