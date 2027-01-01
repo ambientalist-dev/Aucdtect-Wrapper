@@ -6,6 +6,7 @@ $launcherDir = Join-Path $repoRoot 'AWLauncher'
 $requiredFiles = @(
     'AWLauncher.csproj',
     'AwWarmPool.cs',
+    'SpectrumCsv.cs',
     'FrequencyAnalysisWindow.cs',
     'LauncherShared.cs',
     'MainWindow.Core.cs',
