@@ -33,6 +33,19 @@ done
 
 sha_file() { sha256sum "$1" | awk '{print tolower($1)}'; }
 manifest_hash() { awk -v name="$1" 'tolower($2) == tolower(name) { print tolower($1); exit }' "$TOOLS_DIR/TOOLS_SHA256.txt"; }
+# Refuse to package an EXE-only or otherwise incomplete build directory.
+for required in "$BUILD_DIR/ffbuild/config.mak" "$BUILD_DIR/config.h" "$BUILD_DIR/config_components.h"; do
+  [[ -f "$required" ]] || { echo "ERROR: missing generated FFmpeg configuration file: $required"; exit 1; }
+done
+find "$BUILD_DIR" -type f -name '*.o' -print -quit | grep -q . || {
+  echo "ERROR: no FFmpeg object files (.o) remain in the supplied build tree."
+  exit 1
+}
+find "$BUILD_DIR" -type f -name '*.a' -print -quit | grep -q . || {
+  echo "ERROR: no FFmpeg static archives (.a) remain in the supplied build tree."
+  exit 1
+}
+
 for file in ffmpeg.exe ffprobe.exe; do
   build_hash="$(sha_file "$BUILD_DIR/$file")"
   tools_hash="$(sha_file "$TOOLS_DIR/$file")"
@@ -130,7 +143,51 @@ mv -f "$ARCHIVE_TMP" "$ARCHIVE_PATH"
   sha256sum "$ARCHIVE_NAME" > "$ARCHIVE_NAME.sha256"
   cp "$ROOT/provenance/DISTRIBUTED_BINARY_SHA256.txt" "$ARCHIVE_NAME.binary-sha256"
 )
-if tar -I zstd -tf "$ARCHIVE_PATH" | grep -Eiq '\.(exe|dll)$'; then
+ARCHIVE_LIST="$(tar -I zstd -tf "$ARCHIVE_PATH")"
+printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '/ffbuild/config\.mak  echo "ERROR: executable or DLL found in LGPL source/relink archive."
+  exit 1
+fi
+
+echo
+echo "LGPL materials created for the exact FFmpeg pair in tools/."
+echo "Archive: $ARCHIVE_PATH"
+echo "SHA-256: $(sha_file "$ARCHIVE_PATH")"
+echo "Build record: $SANITIZED_INFO"
+echo "No executable was rebuilt or modified."
+ || { echo "ERROR: packaged archive is missing ffbuild/config.mak."; exit 1; }
+printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '\.o  echo "ERROR: executable or DLL found in LGPL source/relink archive."
+  exit 1
+fi
+
+echo
+echo "LGPL materials created for the exact FFmpeg pair in tools/."
+echo "Archive: $ARCHIVE_PATH"
+echo "SHA-256: $(sha_file "$ARCHIVE_PATH")"
+echo "Build record: $SANITIZED_INFO"
+echo "No executable was rebuilt or modified."
+ || { echo "ERROR: packaged archive has no object files."; exit 1; }
+printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '\.a  echo "ERROR: executable or DLL found in LGPL source/relink archive."
+  exit 1
+fi
+
+echo
+echo "LGPL materials created for the exact FFmpeg pair in tools/."
+echo "Archive: $ARCHIVE_PATH"
+echo "SHA-256: $(sha_file "$ARCHIVE_PATH")"
+echo "Build record: $SANITIZED_INFO"
+echo "No executable was rebuilt or modified."
+ || { echo "ERROR: packaged archive has no static libraries."; exit 1; }
+if printf '%s\n' "$ARCHIVE_LIST" | grep -Eiq '\.(exe|dll)  echo "ERROR: executable or DLL found in LGPL source/relink archive."
+  exit 1
+fi
+
+echo
+echo "LGPL materials created for the exact FFmpeg pair in tools/."
+echo "Archive: $ARCHIVE_PATH"
+echo "SHA-256: $(sha_file "$ARCHIVE_PATH")"
+echo "Build record: $SANITIZED_INFO"
+echo "No executable was rebuilt or modified."
+; then
   echo "ERROR: executable or DLL found in LGPL source/relink archive."
   exit 1
 fi
