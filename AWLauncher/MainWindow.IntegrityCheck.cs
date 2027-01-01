@@ -422,7 +422,18 @@ namespace AWLauncherWpf
 
             dlg.SourceInitialized += (s, e) => ApplyWindowFrame(dlg, true);
             dlg.Loaded += (s, e) => skip.Focus();
-            dlg.Content = root;
+            // The caption divider sits outside the padded panel, so it spans the full client width.
+            var shell = new Grid();
+            shell.Children.Add(root);
+            shell.Children.Add(new Border
+            {
+                Height = 1,
+                Background = Theme.BrushOr("PreviewDivider", "LineStrong"),
+                VerticalAlignment = VerticalAlignment.Top,
+                IsHitTestVisible = false,
+                SnapsToDevicePixels = true
+            });
+            dlg.Content = shell;
             return dlg;
         }
     }

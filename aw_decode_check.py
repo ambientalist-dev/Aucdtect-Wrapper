@@ -1,9 +1,9 @@
 """Checks of FFmpeg decoding results."""
 from __future__ import annotations
 
-from aw_config import (TARGET_CHANNELS, TARGET_SR, _DECODE_FRAME_TOLERANCE, _FFMPEG_TRAILING_ID3V1_STDERR, _FLAC_AUDIO_ERROR_RE, _FLAC_PCM_MD5_INFO, _FLAC_PICTURE_MISSING_MIME_INFO, _FLAC_PICTURE_MISSING_MIME_RE, _FLAC_TRAILING_ID3V1_INFO, _SF_UNKNOWN_FRAMES)
+from aw_config import (TARGET_CHANNELS, TARGET_SR, _DECODE_FRAME_TOLERANCE, _FFMPEG_TRAILING_ID3V1_STDERR, _FLAC_AUDIO_ERROR_RE, _FLAC_PCM_MD5_INFO, _FLAC_PICTURE_MISSING_MIME_INFO, _FLAC_PICTURE_MISSING_MIME_RE, _FLAC_TRAILING_ID3V1_INFO, _SF_UNIMPLEMENTED, _SF_UNKNOWN_FRAMES)
 from aw_md5_verify import extended_md5_streaminfo
-from aw_flac import _has_flac_picture_without_mime, _id3v1_follows_last_flac_frame, _read_flac_streaminfo
+from aw_flac import _has_flac_picture_without_mime, _flac_metadata_chain_is_valid, _id3v1_follows_last_flac_frame, _read_flac_streaminfo
 from pathlib import Path
 import hashlib
 import logging
@@ -53,7 +53,7 @@ def _pop_decode_warning(task_id) -> list:
 
 
 def _is_known_source_frames(source_frames) -> bool:
-    """Whether libsndfile's frame count is a real, usable positive sample count."""
+    """Whether a source frame count is a real, usable positive sample count."""
     try:
         value = int(source_frames)
     except (TypeError, ValueError, OverflowError):
@@ -161,9 +161,10 @@ def _flac_decode_diagnosis(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tup
 
     This check runs only for FLAC. FFmpeg is invoked with -loglevel error, so
     stderr from an otherwise successful conversion is normally worth surfacing.
-    The decoded WAV frame count is also checked against FLAC STREAMINFO as
-    exposed by libsndfile. Unreadable or incomplete source metadata is reported
-    separately from a decode warning.
+    The decoded WAV frame count is also checked against FLAC STREAMINFO, as
+    exposed by libsndfile or, for bit depths libsndfile does not implement, read
+    directly once the metadata block chain has been checked. Unreadable or
+    incomplete source metadata is reported separately from a decode warning.
 
     FFmpeg stderr is either empty, matches one of the narrowly validated benign
     cases (information, no decode warning), or remains a warning. In addition to
@@ -202,8 +203,16 @@ def _flac_decode_diagnosis(src: Path, wav_path: Path, ffmpeg_stderr: str) -> tup
             )
     except Exception as exc:
         logger.debug("FLAC decode check: could not read FLAC source metadata for %s: %s", src, exc)
-        source_frames = source_rate = 0
-        source_info_problem = True
+        source_frames = source_rate = source_channels = 0
+        # libsndfile implements only 8/16/24-bit FLAC. Only its "unimplemented"
+        # answer for another depth is expected; any other failure stays visible.
+        streaminfo = _read_flac_streaminfo(src)
+        if (getattr(exc, "code", None) == _SF_UNIMPLEMENTED
+                and streaminfo is not None and streaminfo[2] not in (8, 16, 24)
+                and _flac_metadata_chain_is_valid(src)):
+            source_rate, source_channels, _bits, source_frames, _md5 = streaminfo
+        else:
+            source_info_problem = True
 
     # A zero STREAMINFO total-samples field can legitimately mean that the
     # exact stream length is unspecified. Do not call that a metadata failure;

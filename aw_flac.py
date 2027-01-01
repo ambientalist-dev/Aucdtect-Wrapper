@@ -70,6 +70,33 @@ def _read_flac_streaminfo(path: Path) -> tuple[int, int, int, int, bytes] | None
     return sample_rate, channels, bits_per_sample, total_samples, md5
 
 
+def _flac_metadata_chain_is_valid(path: Path) -> bool:
+    """True when the metadata blocks fit the file and end with a last-block flag."""
+    try:
+        with open(path, "rb") as handle:
+            size = os.fstat(handle.fileno()).st_size
+            if handle.read(4) != b"fLaC":
+                return False
+            first = True
+            while True:
+                header = handle.read(4)
+                if len(header) != 4:
+                    return False
+                block_type = header[0] & 0x7F
+                # STREAMINFO comes first and only once; type 127 is forbidden.
+                if block_type == 127 or (block_type == 0) != first:
+                    return False
+                end = handle.tell() + int.from_bytes(header[1:4], "big")
+                if end > size:
+                    return False
+                handle.seek(end)
+                first = False
+                if header[0] & 0x80:
+                    return True
+    except OSError:
+        return False
+
+
 def _has_flac_picture_without_mime(path: Path) -> bool:
     """Return True for a structurally complete PICTURE block with an empty MIME field.
 

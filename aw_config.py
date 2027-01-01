@@ -20,6 +20,8 @@ _DECODE_FRAME_TOLERANCE = 2  # output PCM frames at TARGET_SR
 # libsndfile uses SF_COUNT_MAX when a FLAC STREAMINFO total-samples field is zero.
 # That value is an "unknown length" sentinel, not a real frame count.
 _SF_UNKNOWN_FRAMES = (1 << 63) - 1
+# LibsndfileError.code for "File contains data in an unimplemented format" (libsndfile 1.2.2).
+_SF_UNIMPLEMENTED = 18
 # FFmpeg's stderr (-loglevel error, "@ 0x..." addresses removed) when it reaches the 128-byte
 # ID3v1 tag that follows the last FLAC frame: the stream decodes completely and then the tag is
 # read as if it were another frame. Taken from the six real files of one album (flac_diag.txt,
