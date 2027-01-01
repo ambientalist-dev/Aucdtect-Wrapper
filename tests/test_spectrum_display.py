@@ -119,6 +119,19 @@ static class Program
         flat[3000] = -83f; flat[5000] = -81f;
         Check(SpectrumDisplay.FindProminentPeaks(flat, binHz).SequenceEqual(new[] { 5000 }), "8 dB threshold");
 
+        bool columns = true;
+        foreach (double scale in new[] { 1.0, 1.25, 1.5, 1.75, 2.0 })
+            for (int dips = 200; dips <= 3840; dips++)
+            {
+                int pixels = (int)Math.Ceiling(dips * scale);
+                for (int c = 0; c < pixels; c++)
+                {
+                    double left = c * ((double)dips / pixels);
+                    columns &= SpectrumDisplay.PixelColumn(left, dips, pixels) == c;
+                }
+            }
+        Check(columns, "the left edge of every pixel column maps to that column");
+
         Check(tone.SequenceEqual(original), "source spectrum is not modified");
         return failures == 0 ? 0 : 1;
     }

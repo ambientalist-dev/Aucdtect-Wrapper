@@ -2286,8 +2286,7 @@ internal sealed class FrequencySpectrumPlot : FrameworkElement
         private int GetPixelColumn(double x, Rect plot, double pixelsPerDip)
         {
             int pixelWidth = Math.Max(1, (int)Math.Ceiling(plot.Width * pixelsPerDip));
-            int column = (int)Math.Floor((x - plot.Left) / plot.Width * pixelWidth);
-            return Math.Max(0, Math.Min(pixelWidth - 1, column));
+            return SpectrumDisplay.PixelColumn(x - plot.Left, plot.Width, pixelWidth);
         }
 
         private double GetSpectrumValueAtX(float[] values, double x, Rect plot,

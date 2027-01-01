@@ -53,6 +53,14 @@ namespace AWLauncherWpf
             return (scratch[(count - 1) / 2] + (double)scratch[count / 2]) * 0.5;
         }
 
+        // Pixel column under an x offset from the left edge of the plot.
+        internal static int PixelColumn(double offset, double plotWidth, int pixelWidth)
+        {
+            // (k / width) * width can come out just below k, which picked the column to the left.
+            int column = (int)Math.Floor(offset / plotWidth * pixelWidth + 1e-9);
+            return Math.Max(0, Math.Min(pixelWidth - 1, column));
+        }
+
         // Value of the column covering [bin0, bin1), in fractional bins.
         internal static double ValueForBand(float[] values, int[] peaks, double bin0, double bin1)
         {
