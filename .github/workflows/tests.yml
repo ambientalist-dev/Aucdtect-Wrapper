@@ -72,7 +72,7 @@ jobs:
           msystem: UCRT64
           update: true
           install: >-
-            git make diffutils nasm yasm pkgconf
+            git make diffutils nasm pkgconf
             mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib
       - name: Build the minimal FFmpeg
         if: steps.ffmpeg.outputs.cache-hit != 'true'
