@@ -113,20 +113,24 @@ VirusTotal и ложные срабатывания антивирусов
 библиотеки и результаты предыдущей конфигурации перед новой сборкой. Для
 каждой отдельной сборки используйте выделенный каталог.
 
-Соответствующий архив исходников и материалов для статической перелинковки
-распространяется отдельно:
-  Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
-SHA-256:
-  a82e126b135ead7ca6691e98fa499b39564012f3c53e6363fb95b2b11361882d
+Для каждой распространяемой пары FFmpeg/FFprobe создавайте отдельный matching
+архив исходников и материалов статической перелинковки командой
+package_lgpl_materials.sh. Скрипт использует уже собранные EXE и сохранённое
+дерево сборки: он не выполняет повторную сборку и не меняет бинарники.
 
-Архив уже опубликован отдельным asset релиза v0.7.5:
-  https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
-Не добавляйте архив размером около 44 MiB в Git и не помещайте его внутрь
-Portable ZIP. Пакеты приложения содержат тексты лицензий LGPL
-и zlib в каталоге licenses/.
+Перед упаковкой проверьте, что ffmpeg.exe и ffprobe.exe в каталоге сборки
+совпадают с tools/TOOLS_SHA256.txt. Скрипт создаёт архив и SHA-256 sidecar в
+каталоге release-assets/ корня Wrapper, а также копирует проверенный
+AW_FFmpeg_BUILD_INFO.txt в tools/. Для упаковки matching архива из существующего дерева сборки дополнительно установите в MSYS2 UCRT64 утилиту zstd (pacman -S --needed zstd). Не удаляйте точный пакет zlib из кэша pacman до завершения package_lgpl_materials.sh.
 
-Важно: опубликованный LGPL/relink-архив v0.7.5 описывает прежнюю конфигурацию
-FFmpeg и старые EXE без pcm_s32le encoder/muxer. Он не является matching
-relink-материалом для новой сборки. Перед распространением новой пары EXE
-нужно подготовить и проверить обновлённый набор исходников и материалов
-статической перелинковки.
+Для архива требуется утилита zstd и точный
+установленный пакет zlib должен оставаться в кэше pacman.
+
+Архив не добавляется в Git и не помещается внутрь Portable ZIP. Его следует
+публиковать отдельным asset того же GitHub Release, что и portable-пакет.
+Постоянная ссылка для документации:
+  https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/latest/download/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
+
+Сценарии portable-сборки сверяют архив, SHA-256 sidecar, provenance и хеши
+двух FFmpeg EXE. Если хотя бы один файл не соответствует другому, сборка
+останавливается до создания ZIP.

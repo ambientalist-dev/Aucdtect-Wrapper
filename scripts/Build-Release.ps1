@@ -4,6 +4,8 @@ param()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+. (Join-Path $PSScriptRoot 'Release-Common.ps1')
+
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $toolsDir = Join-Path $repoRoot 'tools'
 $venvDir = Join-Path $repoRoot '.venv_final'
@@ -124,6 +126,7 @@ try {
     }
     $env:PATH = "$toolsDir;$env:PATH"
     Write-Host 'Внешние программы найдены и прошли проверку SHA-256.'
+    $releaseMaterials = Assert-ReleaseMaterials -RepoRoot $repoRoot -ToolsDir $toolsDir -ToolManifestPath $toolManifest
     Write-Step 'Дополнительная проверка FFmpeg для расширенной MD5-проверки FLAC'
     & (Join-Path $PSScriptRoot 'Check-FfmpegMd5Support.ps1') -FfmpegPath (Join-Path $toolsDir 'ffmpeg.exe')
 
@@ -285,14 +288,14 @@ try {
     Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $releaseRoot 'LICENSE') -Force
     Copy-Item -LiteralPath (Join-Path $repoRoot 'README.md') -Destination (Join-Path $releaseRoot 'README.md') -Force
     Copy-Item -LiteralPath (Join-Path $repoRoot 'README_RU.md') -Destination (Join-Path $releaseRoot 'README_RU.md') -Force
-    $notices = Get-Content -LiteralPath (Join-Path $repoRoot 'docs\THIRD_PARTY_NOTICES.txt') -Raw -Encoding UTF8
-    Set-Content -LiteralPath (Join-Path $releaseRoot 'ThirdPartyNotices.txt') -Value $notices.Replace('{VERSION}', $appVersion) -Encoding UTF8 -NoNewline
+    New-ReleaseThirdPartyNotices -PythonExe $pythonExe -TemplatePath (Join-Path $repoRoot 'docs\THIRD_PARTY_NOTICES.txt') -OutputPath (Join-Path $releaseRoot 'ThirdPartyNotices.txt') -Version $appVersion -ArchiveHash $releaseMaterials.ArchiveHash -FfmpegHash $releaseMaterials.FfmpegHash -FfprobeHash $releaseMaterials.FfprobeHash
     Copy-Item -LiteralPath (Join-Path $toolsDir 'ffmpeg-build\licenses\FFmpeg-COPYING.LGPLv2.1.txt') -Destination (Join-Path $releaseRoot 'licenses\FFmpeg-COPYING.LGPLv2.1.txt') -Force
     Copy-Item -LiteralPath (Join-Path $toolsDir 'ffmpeg-build\licenses\zlib-LICENSE.txt') -Destination (Join-Path $releaseRoot 'licenses\zlib-LICENSE.txt') -Force
 
     foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe', 'auCDtect.exe', 'Takc.exe')) {
         Copy-Item -LiteralPath (Join-Path $toolsDir $tool) -Destination (Join-Path $releaseRoot "tools\$tool") -Force
     }
+    Copy-Item -LiteralPath $releaseMaterials.BuildInfoPath -Destination (Join-Path $releaseRoot 'tools\AW_FFmpeg_BUILD_INFO.txt') -Force
     $optionalFont = Join-Path $repoRoot 'unifont.otf'
     if (Test-Path -LiteralPath $optionalFont -PathType Leaf) {
         Copy-Item -LiteralPath $optionalFont -Destination (Join-Path $releaseRoot 'unifont.otf') -Force
@@ -316,11 +319,14 @@ try {
         '',
         'auCDtect.exe is included unchanged as a separate freeware component; see ThirdPartyNotices.txt and the authors'' official page.',
         'Official auCDtect page: https://aucdtect.narod.ru/index-en.html',
-        'IMPORTANT: This rebuilt FFmpeg includes pcm_s32le. The v0.7.5 source/relink archive listed below documents the earlier binary configuration and is not matching relink material for this pair; refresh and verify relink materials before redistribution.',
         'FFmpeg LGPL and zlib license texts are included in the licenses directory.',
-        'FFmpeg n9.1 source/relink materials are distributed separately as a GitHub Release asset:',
-        'Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst',
-        'Source archive SHA-256: a82e126b135ead7ca6691e98fa499b39564012f3c53e6363fb95b2b11361882d'
+        'The matching FFmpeg build record is included as tools\AW_FFmpeg_BUILD_INFO.txt.',
+        "ffmpeg.exe SHA-256: $($releaseMaterials.FfmpegHash)",
+        "ffprobe.exe SHA-256: $($releaseMaterials.FfprobeHash)",
+        "Matching source/relink archive: $($releaseMaterials.ArchiveName)",
+        "Matching archive SHA-256: $($releaseMaterials.ArchiveHash)",
+        'The archive is a separate GitHub Release asset:',
+        'https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/latest/download/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst'
     )
     Set-Content -LiteralPath (Join-Path $releaseRoot 'BUILD-INFO.txt') -Value $buildInfo -Encoding UTF8
 
@@ -332,6 +338,7 @@ try {
         (Join-Path $releaseRoot 'tools\ffprobe.exe'),
         (Join-Path $releaseRoot 'tools\auCDtect.exe'),
         (Join-Path $releaseRoot 'tools\Takc.exe'),
+        (Join-Path $releaseRoot 'tools\AW_FFmpeg_BUILD_INFO.txt'),
         (Join-Path $releaseRoot 'licenses\FFmpeg-COPYING.LGPLv2.1.txt'),
         (Join-Path $releaseRoot 'licenses\zlib-LICENSE.txt')
     )

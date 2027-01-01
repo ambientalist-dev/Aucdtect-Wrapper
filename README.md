@@ -43,7 +43,7 @@ The Wrapper's GPL license applies to the first-party code in this repository. It
 
 ## External tools
 
-The source-only Git repository does not contain or track the four helper executables listed below. For a clean source checkout, build the matching `ffmpeg.exe` and `ffprobe.exe` pair using the recipe in `tools/ffmpeg-build/` and copy the two new binaries into `tools/`. This pair includes the `pcm_s32le` encoder and `s32le` muxer required for full FLAC STREAMINFO MD5 verification above 24 bits. Do not use the older FFmpeg/FFprobe files from the v0.7.5 Portable ZIP: their hashes do not match the current manifest. That ZIP can still supply only `auCDtect.exe` and `Takc.exe`; copy those two files into `tools/`. The Portable ZIP is an application package, not a source-code archive:
+The source-only Git repository does not contain or track the four helper executables listed below. For a clean source checkout, build the matching ffmpeg.exe and ffprobe.exe pair using the recipe in tools/ffmpeg-build/ and copy them into tools/. This pair includes the pcm_s32le encoder and s32le muxer required for full FLAC STREAMINFO MD5 verification above 24 bits. Obtain only the original auCDtect.exe and Takc.exe helper binaries from a published portable package on the Releases page (https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/latest), or from their original sources. Always use tools/TOOLS_SHA256.txt as the authority for the exact binaries accepted by the build. A Portable ZIP is an application package, not a source-code archive:
 
 | Tool | Purpose | Notes |
 |---|---|---|
@@ -89,7 +89,7 @@ For the full one-click build, use Windows x64 with:
 - Python 3.13 x64 and the Python Launcher (`py.exe`)
 - .NET SDK / Visual Studio Build Tools
 - .NET Framework 4.7.2 Developer Pack or Targeting Pack
-- The four external executables listed above, placed in `tools/` and matching `tools/TOOLS_SHA256.txt`. Build `ffmpeg.exe` and `ffprobe.exe` using the repository recipe; obtain only `auCDtect.exe` and `Takc.exe` from the v0.7.5 Portable ZIP. See [`tools/README.md`](tools/README.md).
+- The four external executables listed above, placed in `tools/` and matching `tools/TOOLS_SHA256.txt`. Build `ffmpeg.exe` and `ffprobe.exe` using the repository recipe; obtain only `auCDtect.exe` and `Takc.exe` from a published portable package or their original sources. See [`tools/README.md`](tools/README.md).
 
 Then run:
 
@@ -134,9 +134,11 @@ python -c "import AW"
 
 ## Preparing a binary release
 
+The versioned release workflow, including the matching FFmpeg provenance and LGPL source/relink archive, is documented in [docs/RELEASE_PROCESS_RU.md](docs/RELEASE_PROCESS_RU.md). The build scripts derive the application version and package metadata automatically; the release guide describes the few steps that still require local build materials.
+
 A binary release is separate from this source repository. `Build-Release.cmd` and `Build-Quick-Release.cmd` create `release/Aucdtect-Wrapper-<version>-win-x64-portable.zip` and a `.sha256` sidecar. The archive contains `AWLauncher.exe`, `AW.exe`, `runtime/`, `tools/ffmpeg.exe`, `tools/ffprobe.exe`, the unmodified `tools/auCDtect.exe` and `tools/Takc.exe`, `LICENSE`, both READMEs, `ThirdPartyNotices.txt`, `BUILD-INFO.txt` and `SHA256SUMS.txt`. Attach that generated portable ZIP and its checksum file to the GitHub Release after Windows acceptance testing.
 
-The source repository keeps external executables and the 44 MiB FFmpeg source/relink archive out of Git. For every binary release that contains FFmpeg/FFprobe, upload the archive as a separate GitHub Release asset named `Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst`; its SHA-256 is recorded in [`tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256`](tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256). Attach that asset to the same release as the portable package. The portable build scripts include the LGPL-2.1 and zlib license texts under `licenses/`. See [the FFmpeg source/relink instructions](docs/FFMPEG_LGPL_MATERIALS_RU.md) and [third-party notices](docs/THIRD_PARTY_NOTICES.md). The authors describe the Windows console version of [auCDtect](https://aucdtect.narod.ru/index-en.html) as freeware; the binary is included unmodified as a separate component. The original `Takc.exe` from TAK 2.3.3, developed by Thomas Becker, is also included unchanged as a separate third-party component. For background on TAK, see the [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak).
+Every binary release containing FFmpeg/FFprobe must include a matching source/relink archive as a separate GitHub Release asset. Create it from the same FFmpeg build tree as the distributed EXE pair with tools/ffmpeg-build/package_lgpl_materials.sh. The archive hash and binary hashes are generated for each build; they are not stored as static values in this repository. See docs/FFMPEG_LGPL_MATERIALS_RU.md and docs/RELEASE_PROCESS_RU.md. The portable build scripts verify that the archive matches tools/TOOLS_SHA256.txt before creating the ZIP. The portable package includes the LGPL-2.1 and zlib license texts under licenses/. The authors describe the Windows console version of auCDtect as freeware; the binary is included unmodified as a separate component. The original Takc.exe from TAK 2.3.3, developed by Thomas Becker, is also included unchanged as a separate third-party component. For background on TAK, see https://wiki.hydrogenaudio.org/index.php?title=Tak.
 
 ## Repository contents
 

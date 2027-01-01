@@ -1,55 +1,73 @@
-﻿# Юридический чек-лист перед публичным релизом
+# Юридический чек-лист перед публичным релизом
 
 ## 1. Лицензия Wrapper
 
-Собственный код проекта опубликован под GNU GPL-3.0-or-later. Это полноценная open-source лицензия с сильным copyleft.
+Собственный код проекта опубликован под GNU GPL-3.0-or-later.
 
 - GPL разрешает коммерческое использование и продажу копий.
-- Если распространяется изменённая производная версия под GPL, её получатели должны сохранять права GPL и иметь доступ к соответствующим исходникам.
-- Запрет коммерческого использования нельзя добавлять к GPL: условие NonCommercial несовместимо с общепринятым определением open-source.
-- Полная лицензия находится в `LICENSE`; лаунчер показывает уведомление в меню More → Info.
+- При распространении изменённой производной версии под GPL получатели сохраняют права GPL и должны получить соответствующие исходники.
+- Запрет коммерческого использования нельзя добавлять к GPL: условие NonCommercial несовместимо с open-source.
+- Полный текст находится в LICENSE; лаунчер показывает уведомление в More → Info.
 
 ## 2. auCDtect
 
-Официальная страница авторов называет Windows-консольную версию auCDtect freeware и предоставляет ссылку на загрузку. Утилита Oleg Berngardt и Alexander Djourik включается в portable-пакет без изменений как отдельный сторонний компонент; она не становится частью GPL-кода Wrapper. В исходном Git-репозитории хранятся ссылка и SHA-256. При сборке оригинальный `auCDtect.exe` должен находиться в каталоге `tools\` и без изменений попасть в новый portable ZIP. В `ThirdPartyNotices.txt` указываются авторы, происхождение и официальная страница утилиты.
+Официальная страница авторов называет Windows-консольную версию auCDtect freeware. Утилита Oleg Berngardt и Alexander Djourik включается без изменений как отдельный сторонний компонент; она не становится частью GPL-кода Wrapper. Её SHA-256 закреплён в tools/TOOLS_SHA256.txt.
 
 Официальная страница: https://aucdtect.narod.ru/index-en.html
 
 ## 3. FFmpeg / FFprobe
 
-Для `n9.1-AW-minimal` сохранены исходный commit, параметры configure, build script и SHA-256 в `tools/ffmpeg-build/AW_FFmpeg_BUILD_INFO.txt`.
+Для используемой минимальной статической сборки FFmpeg n9.1 сохраняются точный исходный commit, параметры configure, build script, версии toolchain и SHA-256 фактических ffmpeg.exe/ffprobe.exe в build-specific файле AW_FFmpeg_BUILD_INFO.txt. При сборке портативного пакета этот файл помещается в tools/ и включается в SHA256SUMS.txt.
 
-По сохранённой конфигурации не включены GPL, nonfree и version3-компоненты; FFmpeg обозначен как LGPL-2.1-or-later, zlib подключён статически. Wrapper запускает FFmpeg отдельным процессом и не линкуется с его библиотеками.
+Поскольку включена статическая линковка (--enable-static --disable-shared), для распространения бинарников требуется корректно подготовленный matching набор исходников/relink-материалов и соответствующие уведомления LGPL/zlib. Набор создаётся скриптом tools/ffmpeg-build/package_lgpl_materials.sh из того же дерева сборки, что и распространяемая пара EXE. Скрипт не пересобирает бинарники; он проверяет оба SHA-256 против tools/TOOLS_SHA256.txt и записывает их в provenance архива.
 
-Сборка использует `--enable-static --disable-shared`, поэтому применим отдельный маршрут LGPL-2.1 §6 для статической линковки. Для существующих `n9.1-AW-minimal` бинарников подготовлен отдельный архив исходных и relink-материалов: `Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst`. SHA-256: `a82e126b135ead7ca6691e98fa499b39564012f3c53e6363fb95b2b11361882d`. Архив содержит полный снимок исходников FFmpeg на commit `74e4393595cf2b5857f0da925c4e0dd74ea306e5`, 557 объектных файлов `.o`, шесть статических библиотек `.a`, сгенерированную конфигурацию и журнал, скрипт сборки, исходники zlib 1.4, материалы MSYS2 для zlib 1.4-2, точную `libz.a`, заголовки и тексты лицензий. Все 11 935 записей внутреннего SHA-256-манифеста проверены; архив не содержит сами `ffmpeg.exe` и `ffprobe.exe`, их хеши записаны отдельно.
+Архив включает FFmpeg source/build tree, сгенерированную конфигурацию, объектные файлы, статические архивы, точный пакет MSYS2 zlib, статическую libz.a, заголовки, лицензии и внутренний SHA-256-манифест. Сам архив не содержит ffmpeg.exe и ffprobe.exe: их хеши находятся в provenance/DISTRIBUTED_BINARY_SHA256.txt внутри архива. Внешняя контрольная сумма архива и sidecar бинарных хешей создаются при упаковке.
 
-Архив не помещается в Git из-за размера (около 44 MiB). Исходный/relink-архив FFmpeg n9.1 опубликован отдельным asset релиза [`v0.7.5`](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/tag/v0.7.5) под точным именем `Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst`; его SHA-256 `a82e126b135ead7ca6691e98fa499b39564012f3c53e6363fb95b2b11361882d` совпадает с манифестом и был проверен перед загрузкой. Архив доступен рядом с Portable ZIP. Это закрывает вопрос доступности сохранённых исходных/relink-материалов, но не заменяет практическую проверку процедуры relink по LGPL 2.1 §6 и анализ всех внешних статически связанных компонентов.
+Архив публикуется отдельным asset того же GitHub Release, что и portable ZIP. Постоянная ссылка:
+https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/latest/download/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
 
-Portable ZIP должен включать полные тексты лицензий в `licenses/FFmpeg-COPYING.LGPLv2.1.txt` и `licenses/zlib-LICENSE.txt`, а также заполненный `ThirdPartyNotices.txt`. Сборочные сценарии проверяют наличие этих файлов. Сам факт наличия исходного архива и контрольных сумм ещё не является проверкой успешной перелинковки: end-to-end тест с изменённой библиотекой не выполнялся. Перед заявлением о полном выполнении LGPL проверьте процедуру relink по §6(a), все внешние статически связанные runtime-компоненты и точный состав каждого бинарного пакета. Ссылка только на другой или более новый исходный код не подходит.
+В portable-пакет включаются:
+- licenses/FFmpeg-COPYING.LGPLv2.1.txt;
+- licenses/zlib-LICENSE.txt;
+- ThirdPartyNotices.txt;
+- tools/AW_FFmpeg_BUILD_INFO.txt.
 
-Официальные сведения: https://ffmpeg.org/legal.html
+Наличие архива само по себе не доказывает успешный relink с изменённой библиотекой. До заявления о полном выполнении LGPL-2.1 §6 проверьте точную процедуру relink и все внешние статически связанные компоненты. Ссылка на иной или более новый исходный код не заменяет matching build materials. Этот чек-лист не является юридическим заключением.
+
+Официальные сведения:
+https://ffmpeg.org/legal.html
 LGPL-2.1: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
-Пояснение FSF о relink при static linking: https://www.gnu.org/licenses/gpl-faq.html#LGPLStaticVsDynamic
+Пояснение FSF о static linking: https://www.gnu.org/licenses/gpl-faq.html#LGPLStaticVsDynamic
 
 ## 4. Takc.exe
 
-В поставку включается оригинальный, неизменённый `Takc.exe` из TAK 2.3.3 как отдельный сторонний компонент. Он не является частью исходного кода Wrapper и не распространяется под GPL Wrapper. SHA-256 оригинала: `a78a96a6fb7c0a83dfa6d2ed9156f11a51a5f1deed97187c18b24def82dbc195`. Сборка должна отклонять изменённый бинарник. Сведения о компоненте и его условиях следует сверять с документацией автора.
+В поставку включается оригинальный, неизменённый Takc.exe из TAK 2.3.3 как отдельный сторонний компонент. Он не является частью исходного кода Wrapper и не распространяется под GPL Wrapper. Его SHA-256 закреплён в tools/TOOLS_SHA256.txt. Сведения о компоненте и условиях следует сверять с документацией автора.
 
 ## 5. Python и системные компоненты
 
-Перед каждой сборкой frozen EXE снимите список точных версий из виртуального окружения и сохраните лицензии из поставленных wheel-пакетов и `_internal`. Особенно проверьте NumPy, SoundFile/libsndfile, Matplotlib и шрифты, Pillow, wcwidth, pyoxipng/oxipng и PyInstaller Bootloader Exception. `requirements.txt` не фиксирует версии NumPy, SoundFile, Matplotlib и Pillow, поэтому сверяйте их с фактическим содержимым собранного EXE и обновляйте `ThirdPartyNotices.txt` для каждой новой сборки.
+В portable-пакете используется CPython 3.13 x64 и фактические зависимости из release venv. Build script считывает версии Python, NumPy, SoundFile/libsndfile, Matplotlib, Pillow, wcwidth, pyoxipng и PyInstaller непосредственно из установленного окружения и подставляет их в ThirdPartyNotices.txt. Поэтому версии в уведомлении не требуется вручную переносить в документацию при каждом выпуске.
 
-## 6. Пакеты ZIP
+При изменении requirements или состава wheel-пакетов всё равно проверяйте лицензии и bundled dependency notices. В частности, отдельно учитывайте лицензии libsndfile, Rust-зависимостей pyoxipng и PyInstaller Bootloader Exception. .NET Framework 4.7.2 — системный компонент Microsoft со своими условиями.
 
-Каждый публичный бинарный дистрибутив должен содержать:
+## 6. Содержимое каждого portable ZIP
 
-- `LICENSE` рядом с исполняемыми файлами;
-- заполненный `ThirdPartyNotices.txt` для точных включённых компонентов;
-- `licenses/FFmpeg-COPYING.LGPLv2.1.txt` и `licenses/zlib-LICENSE.txt` для статически связанной сборки FFmpeg;
-- отдельный Release asset с исходными/relink-материалами FFmpeg n9.1, указанными в [`docs/FFMPEG_LGPL_MATERIALS_RU.md`](FFMPEG_LGPL_MATERIALS_RU.md);
-- ссылку на исходный репозиторий/тег, соответствующий опубликованной версии;
-- исходники и build information для каждого распространяемого компонента, для которого это требуется лицензией.
+Перед публикацией проверьте наличие:
 
-**Историческое состояние опубликованного portable-релиза 0.7.6 (29 декабря 2026 года):** релиз использовал прежнюю пару FFmpeg/FFprobe, получаемую из Portable ZIP v0.7.5, и соответствующий ей отдельный source/relink-архив v0.7.5. Сам релиз и его тег не изменяются этой записью. Начиная с обновлённого `main` от 1 января 2027 года, `tools/TOOLS_SHA256.txt` закрепляет новую локально пересобранную пару FFmpeg/FFprobe с `pcm_s32le` encoder/muxer; старые FFmpeg/FFprobe из v0.7.5 для неё не подходят. Архив исходников/relink v0.7.5 не соответствует новой конфигурации и не должен прикладываться как matching materials к этой паре. Перед публикацией бинарного релиза с новой сборкой нужно создать и проверить обновлённый source/relink-набор, сохранить лицензионные тексты LGPL/zlib и заполнить `ThirdPartyNotices.txt`. End-to-end перелинковка должна быть проверена отдельно; сам архив не является юридическим заключением по LGPL 2.1 §6.
+- LICENSE;
+- заполненного ThirdPartyNotices.txt для точных версий и бинарников этой сборки;
+- licenses/FFmpeg-COPYING.LGPLv2.1.txt и licenses/zlib-LICENSE.txt;
+- tools/AW_FFmpeg_BUILD_INFO.txt, совпадающего с текущими ffmpeg.exe/ffprobe.exe;
+- SHA256SUMS.txt со всеми основными EXE, внешними EXE, build record и текстами лицензий.
 
+Отдельным asset того же GitHub Release загрузите matching Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst и его .sha256 sidecar. До запуска Build-Release.cmd скрипт должен успешно проверить этот архив в локальной папке release-assets/.
 
+## 7. Перед публикацией
+
+1. Установите номер только в aw_version.py. Не меняйте вручную версию в csproj, ресурсах AW.exe, отчётах, имени ZIP или ThirdPartyNotices.
+2. Добавьте release notes в CHANGELOG.md и переместите готовый список изменений из Unreleased в заголовок новой версии с датой публикации.
+3. Сформируйте matching provenance и LGPL-архив из фактической пары FFmpeg/FFprobe, как описано в docs/FFMPEG_LGPL_MATERIALS_RU.md.
+4. Запустите полную Build-Release.cmd. Она должна проверить все SHA-256, исходники, тесты, сборку WPF и AW.exe и только затем создать portable ZIP.
+5. Выполните ручной чек-лист docs/WINDOWS_TEST_CHECKLIST_RU.md на получившемся пакете.
+6. Проверьте SHA-256 ZIP sidecar и SHA256SUMS.txt.
+7. Загрузите в один GitHub Release portable ZIP, его .sha256 sidecar, matching LGPL-архив и его .sha256 sidecar. Не публикуйте portable ZIP, если build script остановился на проверке provenance/relink-архива.
+8. Сохраните архив и build record именно от бинарников, вошедших в опубликованный пакет. Не заменяйте их результатом CI-сборки с другими хешами.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.7 (2027-01-01)
+
 - Fix the false `FLAC source metadata could not be read` note for 12/20/32-bit FLAC when libsndfile cannot read its metadata; use validated STREAMINFO fields so frame-count checks remain available.
 - Add the missing top divider to the Integrity check window.
 - Label 32-bit float WavPack as float in the analyzer and in Track information.

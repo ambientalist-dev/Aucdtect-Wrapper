@@ -31,10 +31,7 @@ Aucdtect-Wrapper-<версия>-win-x64-portable.zip и файл контрол�
 
 Если сборка выполняется из чистого source-only git clone, сначала соберите новую пару
 ffmpeg.exe/ffprobe.exe по инструкции tools\\ffmpeg-build\\README_RU.txt и скопируйте её в tools\\.
-Не берите FFmpeg/FFprobe из Portable ZIP v0.7.5: они не совпадают с текущим манифестом
-и не содержат pcm_s32le encoder/muxer. Из опубликованного Portable ZIP v0.7.5 скопируйте
-только auCDtect.exe и оригинальный Takc.exe из TAK 2.3.3.
-Хэши всех четырёх файлов должны совпадать с tools\\TOOLS_SHA256.txt.
+Оригинальные auCDtect.exe и Takc.exe можно взять из исходных источников или опубликованного portable-пакета на странице https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/latest. Хэши всех четырёх EXE должны совпадать с tools\\TOOLS_SHA256.txt.
 
 Запуск
 ------
@@ -69,10 +66,7 @@ ZIP: release\Aucdtect-Wrapper-<версия>-win-x64-portable.zip
 Контрольная сумма ZIP: release\Aucdtect-Wrapper-<версия>-win-x64-portable.zip.sha256
 Контрольные суммы файлов внутри папки: SHA256SUMS.txt
 
-Отдельный исходный/relink-архив FFmpeg n9.1 не включается в portable ZIP.
-Он публикуется отдельным asset GitHub Release: Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
-SHA-256: a82e126b135ead7ca6691e98fa499b39564012f3c53e6363fb95b2b11361882d
-См. docs\FFMPEG_LGPL_MATERIALS_RU.md.
+Matching исходный/relink-архив FFmpeg n9.1 не включается в portable ZIP. Перед созданием ZIP он должен быть подготовлен из той же локальной пары FFmpeg/FFprobe и находиться в release-assets/ вместе с .sha256 и .binary-sha256 sidecar. Build-Quick-Release.ps1 проверяет соответствие всех материалов; статическую контрольную сумму архива в документации не фиксируют. Подробности: docs\FFMPEG_LGPL_MATERIALS_RU.md и docs\RELEASE_PROCESS_RU.md.
 
 Перед запуском учтите, что сценарий удаляет и заново создаёт build_onedir,
 dist_onedir, spec_onedir и release\Aucdtect-Wrapper-<версия>, а также заменяет

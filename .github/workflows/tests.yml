@@ -16,6 +16,16 @@ jobs:
       - name: Install FFmpeg tools for integration tests
         shell: pwsh
         run: choco install ffmpeg --yes --no-progress
+      - name: Parse release build scripts with Windows PowerShell
+        shell: powershell
+        run: |
+          $paths = @('scripts\\Release-Common.ps1', 'scripts\\Build-Release.ps1', 'scripts\\Build-Quick-Release.ps1')
+          foreach ($path in $paths) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path).Path, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Host $_ }; throw "PowerShell parse failed: $path" }
+          }
       - name: Check launcher source
         shell: pwsh
         run: ./scripts/Check-LauncherSource.ps1

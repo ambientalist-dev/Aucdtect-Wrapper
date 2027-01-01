@@ -2,7 +2,7 @@
 
 Aucdtect Wrapper — Windows-программа для пакетного анализа аудио через **auCDtect**. Она подготавливает аудио с помощью FFmpeg, запускает auCDtect, при необходимости строит спектрограммы и сохраняет TXT/HTML-отчёты.
 
-**Версия:** см. [Releases](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases) · Windows x64. Номер версии задаётся только в `aw_version.py`; отчёты, метаданные WPF-сборки и оба сценария сборки получают его оттуда.
+**Версия:** см. [Releases](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases) · Windows x64. Номер версии задаётся только в `aw_version.py`; отчёты, метаданные WPF-сборки, папка релиза, ZIP и оба сценария сборки получают его оттуда. Для повторяющегося процесса подготовки релиза см. [инструкцию](docs/RELEASE_PROCESS_RU.md).
 
 ## Возможности
 
@@ -58,7 +58,7 @@ GPL разрешает коммерческое использование. Он
 
 ## Внешние программы
 
-Для сборки из чистого клона сначала соберите пару `ffmpeg.exe` и `ffprobe.exe` по инструкции в [tools/ffmpeg-build](tools/ffmpeg-build/README_RU.txt), затем скопируйте новые EXE в `tools\`. Эта сборка FFmpeg включает encoder `pcm_s32le` и muxer `s32le`, необходимые для полной MD5-проверки FLAC выше 24 бит. Не используйте FFmpeg/FFprobe из старого Portable ZIP `v0.7.5`: их хеши не совпадают с текущим манифестом. Из [Portable ZIP `v0.7.5`](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-0.7.5-win-x64-portable.zip) возьмите только `auCDtect.exe` и `Takc.exe`. Portable ZIP — готовый пакет приложения, а не архив исходников. Авторы называют Windows-консольную версию [auCDtect freeware](https://aucdtect.narod.ru/index-en.html); оригинальный `auCDtect.exe` включается без изменений как отдельная сторонняя программа. Оригинальный, неизменённый `Takc.exe` также включается в portable-пакет как отдельный сторонний компонент и не распространяется под GPL Wrapper. Справочную информацию о формате см. в [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak).
+Для сборки из чистого клона сначала соберите пару `ffmpeg.exe` и `ffprobe.exe` по инструкции в [tools/ffmpeg-build](tools/ffmpeg-build/README_RU.txt), затем скопируйте новые EXE в `tools\`. Эта сборка включает encoder `pcm_s32le` и muxer `s32le`, необходимые для полной MD5-проверки FLAC выше 24 бит. Оригинальные `auCDtect.exe` и `Takc.exe` можно взять из опубликованного portable-пакета на [странице Releases](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/latest) либо из исходных источников. Всегда сверяйте все четыре файла с `tools/TOOLS_SHA256.txt`: именно этот манифест определяет допустимые бинарники. Portable ZIP — готовый пакет приложения, а не архив исходников. Авторы называют Windows-консольную версию [auCDtect freeware](https://aucdtect.narod.ru/index-en.html); оригинальный `auCDtect.exe` включается без изменений как отдельная сторонняя программа. Оригинальный, неизменённый `Takc.exe` также включается в portable-пакет как отдельный сторонний компонент и не распространяется под GPL Wrapper. Справочную информацию о формате см. в [Hydrogenaudio Knowledgebase](https://wiki.hydrogenaudio.org/index.php?title=Tak).
 
 ## Установка зависимостей
 
@@ -86,7 +86,7 @@ Portable-версия использует `onedir` и штатный предв
 
 Для сборки в один клик скачайте ZIP исходников через GitHub → Code → Download ZIP или выполните `git clone` и распакуйте проект в `C:\src\Aucdtect-Wrapper`. Установите Python 3.13 x64 и .NET desktop build tools с .NET Framework 4.7.2 Targeting Pack. Подготовьте каталог `tools\` по инструкции из раздела «Внешние программы» и `tools/README.md`. Не распаковывайте остальные файлы Portable ZIP поверх исходников. Запустите `Build-Release.cmd`: скрипт сверит SHA-256 всех четырёх файлов с `tools\TOOLS_SHA256.txt`, проверит исходники, зависимости и тесты, соберёт оба EXE и сформирует portable-папку и ZIP для GitHub Release.
 
-Полная структура исходников находится в репозитории — извлекать вложенный архив и накладывать патч не требуется. Вспомогательные модули `aw_*.py` находятся рядом с `AW.py` и нужны для запуска и сборки из исходников. Чистый source-only `git clone` не содержит внешних EXE: FFmpeg/FFprobe собираются отдельно по инструкции выше, а `auCDtect.exe` и `Takc.exe` копируются из v0.7.5 Portable ZIP. SHA-256 всех четырёх файлов закреплены в `tools\TOOLS_SHA256.txt`.
+Полная структура исходников находится в репозитории — извлекать вложенный архив и накладывать патч не требуется. Вспомогательные модули aw_*.py находятся рядом с AW.py и нужны для запуска и сборки из исходников. Чистый source-only git clone не содержит внешних EXE: FFmpeg/FFprobe собираются отдельно по инструкции выше, а оригинальные auCDtect.exe и Takc.exe берутся из официальных источников или опубликованного portable-пакета на странице Releases. SHA-256 всех четырёх файлов закреплены в tools\\TOOLS_SHA256.txt.
 
 - [Сборка в один клик](Build-Release.cmd)
 - [Инструкция Windows-сборки](docs/BUILD_WINDOWS_RU.txt)

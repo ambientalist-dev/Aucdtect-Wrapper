@@ -1,8 +1,7 @@
-﻿Aucdtect Wrapper {VERSION} — third-party component notices
+Aucdtect Wrapper {VERSION} — third-party component notices
 =======================================================
 
-This notice is prepared for inclusion in the Aucdtect Wrapper {VERSION} Windows x64 Portable ZIP. Before distributing the package, verify that the exact component versions, licenses and hashes match this notice.
-The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does not relicense independent tools.
+This notice is prepared for inclusion in the Aucdtect Wrapper {VERSION} Windows x64 Portable ZIP. The build fills the version and dependency placeholders from the actual build environment. The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does not relicense independent tools.
 
 1. auCDtect Windows console utility (x86)
    Authors: Oleg Berngardt and Alexander Djourik.
@@ -27,38 +26,40 @@ The Wrapper's GNU GPL-3.0-or-later license applies to Wrapper code only and does
    Copyright (c) 2000-2026 the FFmpeg developers.
    License: GNU LGPL version 2.1 or later for this configuration; zlib is also enabled.
    Build configuration: --enable-static --disable-shared (static linking).
-   Exact source commit, configure flags, build script, environment and binary hashes are documented in
-   tools/ffmpeg-build/AW_FFmpeg_BUILD_INFO.txt and tools/ffmpeg-build/aw_ffmpeg_9_1.sh.
-   Matching source/relink archive (published as a separate GitHub Release asset):
-   Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
-   SHA-256: a82e126b135ead7ca6691e98fa499b39564012f3c53e6363fb95b2b11361882d
-   The archive contains the exact FFmpeg n9.1 source snapshot, saved FFmpeg object files
-   and static archives, generated configuration, zlib 1.4 source, MSYS2 zlib 1.4-2
-   build materials, static libz.a and checksums. It does not contain the ffmpeg.exe
-   and ffprobe.exe binaries; their SHA-256 values are recorded in its provenance folder.
-   The matching source/relink archive is published as a separate asset alongside
-   the v0.7.5 Portable ZIP and is available at:
-   https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
+   Exact source commit, configure flags, build environment and binary hashes
+   are documented in tools/AW_FFmpeg_BUILD_INFO.txt, included with this package.
+   Distributed ffmpeg.exe SHA-256: {FFMPEG_SHA256}
+   Distributed ffprobe.exe SHA-256: {FFPROBE_SHA256}
+   Matching source/relink archive SHA-256: {FFMPEG_LGPL_ARCHIVE_SHA256}
+   The matching archive is a separate asset in the same GitHub Release:
+   https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/latest/download/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
+   It contains the corresponding FFmpeg source/build tree, compiled object files,
+   static archives, generated configuration, the exact MSYS2 zlib package,
+   static libz.a, headers, license and SHA-256 inventory. The EXE files themselves
+   are not included in that archive; their hashes are recorded inside it.
    The full license texts are shipped with the application under:
    licenses/FFmpeg-COPYING.LGPLv2.1.txt and licenses/zlib-LICENSE.txt.
-   Review LGPL-2.1 section 6 for the exact static-link relinking requirements. The archive
-   has passed its internal checksum verification; a modified-library relink has not yet
-   been tested end to end.
+   Review LGPL-2.1 section 6 for the exact static-link relinking requirements.
+   The archive is a source/relink preservation package; a modified-library
+   relink has not yet been tested end to end.
    Official project: https://ffmpeg.org/ ; licensing: https://ffmpeg.org/legal.html
    LGPL-2.1 text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
    zlib license: https://zlib.net/zlib_license.html
 
 4. Python runtime and packages used to build AW.exe
-   CPython 3.13.17 — Python Software Foundation License.
-   NumPy 2.5.5 — BSD-3-Clause.
-   SoundFile 0.14.0 — BSD-3-Clause; bundled libsndfile uses LGPL-2.1-or-later.
-   Matplotlib 3.11.2 — Matplotlib license (BSD-compatible).
-   Pillow 13.0.0 — HPND license.
-   wcwidth 0.9.5 — MIT license.
-   pyoxipng 9.1.1 — the Python package is licensed under the MIT License. Author: Nick Frasser. Project: https://github.com/nfrasser/pyoxipng. Check the exact wheel's bundled Rust dependency notices separately when preparing future builds.
-   PyInstaller 6.22.3 — GPL-2.0-or-later with the PyInstaller bootloader exception.
+   CPython {PYTHON_VERSION} — Python Software Foundation License.
+   NumPy {NUMPY_VERSION} — BSD-3-Clause.
+   SoundFile {SOUNDFILE_VERSION} — BSD-3-Clause; bundled libsndfile {LIBSNDFILE_VERSION} uses LGPL-2.1-or-later.
+   Matplotlib {MATPLOTLIB_VERSION} — Matplotlib license (BSD-compatible).
+   Pillow {PILLOW_VERSION} — HPND license.
+   wcwidth {WCWIDTH_VERSION} — MIT license.
+   pyoxipng {PYOXIPNG_VERSION} — MIT License. Author: Nick Frasser.
+   Project: https://github.com/nfrasser/pyoxipng. Review the exact wheel's
+   bundled Rust dependency notices when changing this dependency.
+   PyInstaller {PYINSTALLER_VERSION} — GPL-2.0-or-later with the PyInstaller bootloader exception.
 
 5. Microsoft .NET Framework 4.7.2
    Microsoft runtime component used by the WPF launcher; it is not relicensed by this project.
 
-For exact versions, hashes and build provenance, see BUILD-INFO.txt, SHA256SUMS.txt and the Aucdtect Wrapper source repository.
+For exact versions, hashes and build provenance, see BUILD-INFO.txt,
+SHA256SUMS.txt and tools/AW_FFmpeg_BUILD_INFO.txt in this package.

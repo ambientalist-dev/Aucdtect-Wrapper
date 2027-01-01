@@ -1,56 +1,64 @@
 # FFmpeg n9.1: исходный код и материалы для статической линковки
 
-> **Важно для новой сборки с pcm_s32le:** опубликованный архив v0.7.5 и его контрольная сумма относятся к прежним бинарникам FFmpeg/FFprobe и прежней конфигурации без encoder/muxer `pcm_s32le`. Текущий скрипт сборки включает оба компонента. Старый архив нельзя считать matching source/relink materials для новой пары EXE. Он годится как исторический набор для старой сборки; перед распространением новых бинарников требуется создать и проверить обновлённый набор материалов статической перелинковки.
+## Назначение
 
-## Файл для GitHub Release
+Каждая распространяемая пара ffmpeg.exe и ffprobe.exe должна сопровождаться отдельным source/relink-архивом, соответствующим именно этим бинарникам. Нельзя повторно использовать архив от предыдущей сборки только потому, что версия FFmpeg осталась n9.1: конфигурация, toolchain, zlib и сами EXE могут отличаться.
 
-Имя отдельного Release asset:
+Имя Release asset остаётся постоянным:
 
-`Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst`
+Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
 
-SHA-256:
+Постоянная ссылка для документации:
 
-`a82e126b135ead7ca6691e98fa499b39564012f3c53e6363fb95b2b11361882d`
+https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/latest/download/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
 
-Размер загруженного архива: 45 831 552 байт (около 44 MiB). Распакованный комплект занимает около 137 MiB.
+## Подготовка архива без пересборки FFmpeg
 
-Контрольная сумма хранится в [`tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256`](../tools/ffmpeg-build/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst.sha256).
+Скрипт tools/ffmpeg-build/package_lgpl_materials.sh использует уже существующее дерево исходников/сборки FFmpeg и уже собранные EXE. Он не запускает make, не меняет ffmpeg.exe или ffprobe.exe и не пересобирает Wrapper.
 
-**Архив не добавляется в Git и не помещается внутрь Portable ZIP.** Он опубликован отдельным asset релиза [`v0.7.5`](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/tag/v0.7.5) под именем `Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst`; [прямая ссылка на архив](https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v0.7.5/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst) доступна. SHA-256 архива зафиксирован в репозитории и проверен перед публикацией. Для будущих бинарных релизов, использующих эту же статическую сборку FFmpeg, сохраняйте доступность соответствующего набора материалов рядом с бинарными пакетами.
+Перед запуском:
 
-## Что входит в архив
+1. В каталоге исходников FFmpeg должны сохраниться результаты той сборки, из которой взяты бинарники: объектные файлы .o, статические библиотеки .a, сгенерированные заголовки и конфигурация.
+2. Там же должны находиться ffmpeg.exe, ffprobe.exe, AW_FFmpeg_BUILD_INFO.txt и aw_ffmpeg_9_1.sh.
+3. В каталоге tools/ проекта Wrapper должны лежать та же пара ffmpeg.exe/ffprobe.exe и tools/TOOLS_SHA256.txt с их действительными SHA-256.
+4. В MSYS2 UCRT64 должны быть доступны zstd и pacman. Установите zstd командой pacman -S --needed zstd. Точный установленный пакет mingw-w64-ucrt-x86_64-zlib должен оставаться в кэше pacman.
 
-Архив собран из сохранённого каталога MSYS2 UCRT64 и содержит:
+Запуск из MSYS2 UCRT64 из корня исходников Wrapper:
 
-- полный снимок исходного дерева FFmpeg n9.1 на commit `74e4393595cf2b5857f0da925c4e0dd74ea306e5`;
-- 557 сохранённых объектных файлов `.o` и шесть статических библиотек FFmpeg `.a`;
-- `ffbuild/config.mak`, `ffbuild/config.log`, `config.h`, `config_components.h` и другие доступные сгенерированные файлы сборки;
-- исходный скрипт `aw_ffmpeg_9_1.sh` и запись о происхождении сборки;
-- zlib 1.4, точный пакет MSYS2 `mingw-w64-ucrt-x86_64-zlib 1.4-2`, его PKGBUILD и патчи;
-- точную статическую `libz.a`, заголовки zlib и тексты лицензий;
-- инвентаризацию и SHA-256-манифест.
+    bash tools/ffmpeg-build/package_lgpl_materials.sh /путь/к/FFmpeg-9.1-build /путь/к/Aucdtect-Wrapper
 
-Внутренний манифест содержит 11 935 записей. Все они проверены командой `sha256sum -c SHA256SUMS.txt` без ошибок. Архив **не содержит** готовые `ffmpeg.exe` и `ffprobe.exe`; их контрольные суммы записаны в `provenance/DISTRIBUTED_BINARY_SHA256.txt`.
+Первый аргумент — существующий каталог исходников/сборки FFmpeg n9.1. Второй — корень репозитория Wrapper. Укажите реальные пути в формате MSYS2, например /c/src/project.
 
-## Лицензионные файлы в приложении
+Скрипт проверяет точный FFmpeg commit, сравнивает хеши обоих EXE в каталоге сборки и tools/ с манифестом Wrapper, сверяет бинарные хеши с исходным AW_FFmpeg_BUILD_INFO.txt, сохраняет очищенную от имени компьютера запись provenance и создаёт:
 
-Каждый пакет, который включает статические `ffmpeg.exe` и `ffprobe.exe`, должен содержать:
+- release-assets/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst;
+- sidecar с SHA-256 самого архива;
+- локальный sidecar с SHA-256 двух EXE, для которых был создан архив;
+- tools/AW_FFmpeg_BUILD_INFO.txt — ту же build-specific запись, включаемую в portable ZIP.
 
-- `licenses/FFmpeg-COPYING.LGPLv2.1.txt`;
-- `licenses/zlib-LICENSE.txt`;
-- `ThirdPartyNotices.txt`.
+Архив содержит снимок исходников FFmpeg, объектные файлы и статические библиотеки, сгенерированную конфигурацию, скрипт сборки, сведения о точном пакете zlib MSYS2, libz.a, заголовки, тексты лицензий и внутренний SHA-256-манифест. Готовые EXE/DLL в архив не включаются. Внутренний манифест позволяет отдельно проверить содержимое архива.
 
-Оба текста лицензий хранятся в репозитории под `tools/ffmpeg-build/licenses/`. Полная сборка и быстрая пересборка копируют их в Portable ZIP.
+Если точный пакет zlib отсутствует в кэше pacman, скрипт завершится с ошибкой и сообщит, какой пакетный архив нужно вернуть в кэш. Не заменяйте его другой версией zlib: это уже другая сборочная зависимость.
 
-## Ограничения проверки
+## Включение в релиз
 
-Архив проверен на целостность и состав. Существующие FFmpeg EXE не пересобирались и не изменялись. Полная перелинковка после изменения библиотеки не выполнялась, поэтому этот архив нельзя описывать как прошедший end-to-end relink test.
+Архив и его .sha256 sidecar загружаются отдельными assets того же GitHub Release, где опубликован portable ZIP. Не помещайте архив внутрь portable ZIP и не коммитьте его в Git. Локальный .binary-sha256 sidecar служит для проверки соответствия пары FFmpeg/FFprobe при сборке и не требуется пользователю.
 
-Перед заявлением о полном выполнении LGPL 2.1 §6 нужно проверить практическую процедуру relink с изменённой библиотекой и провести отдельную проверку всех внешних статически связанных runtime-компонентов, включая то, что указывает фактическая конфигурация линковки. Само наличие архива и лицензий не является юридическим заключением.
+Полная и быстрая сборки portable-пакета требуют наличие:
 
-## Ссылки
+- tools/AW_FFmpeg_BUILD_INFO.txt, совпадающего с FFmpeg/FFprobe в tools/;
+- архива в release-assets/;
+- корректного .sha256 sidecar архива;
+- .binary-sha256 sidecar с хешами этой же пары EXE.
 
-- FFmpeg legal considerations: https://ffmpeg.org/legal.html
-- GNU LGPL 2.1: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
-- GNU FAQ, static linking: https://www.gnu.org/licenses/gpl-faq.html#LGPLStaticVsDynamic
-- zlib 1.4: https://www.zlib.net/
+При несовпадении любого из этих материалов сборка останавливается до создания portable ZIP. Это предотвращает публикацию EXE с чужим или устаревшим source/relink-архивом.
+
+## Состав и ограничения
+
+Архив сохраняет исходный код и материалы для возможной статической перелинковки. Сам факт наличия исходников, объектных файлов и библиотек не доказывает успешную процедуру relink с изменённой библиотекой. До заявления о полном выполнении LGPL-2.1 §6 проверьте практическую процедуру перелинковки и все статически связанные внешние runtime-компоненты. Этот документ не является юридическим заключением.
+
+Официальные материалы:
+- https://ffmpeg.org/legal.html
+- https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+- https://www.gnu.org/licenses/gpl-faq.html#LGPLStaticVsDynamic
+- https://zlib.net/zlib_license.html
