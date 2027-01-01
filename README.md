@@ -109,6 +109,12 @@ For an already prepared checkout, `Build-Quick-Release.cmd` rebuilds both `AW.ex
 - Russian legal release checklist: [`docs/LEGAL_RELEASE_CHECKLIST_RU.md`](docs/LEGAL_RELEASE_CHECKLIST_RU.md)
 - Manual Windows acceptance checklist: [`docs/WINDOWS_TEST_CHECKLIST_RU.md`](docs/WINDOWS_TEST_CHECKLIST_RU.md)
 
+## Extended FLAC integrity check
+
+If FFmpeg reports an FLAC audio decoding error and the temporary WAV cannot be used to verify the audio, the launcher pauses the report for that folder and offers **Verify integrity** or **Skip**. Verification decodes the original FLAC again in a separate process and compares the decoded PCM with the MD5 stored in STREAMINFO. It takes additional time and can be cancelled.
+
+Only a matching MD5 changes the warning from WARNING to INFO. Skipping, cancelling, a mismatch, incomplete decoding or any error keeps the WARNING with its reason. The bundled FFmpeg supports `pcm_s32le`, so files above 24-bit are supported. FLAC files without a STREAMINFO MD5 and files with ID3v2 data before the `fLaC` marker are not checked. The option is not offered in command-line runs. Closing the launcher while it is waiting for a choice is treated as Skip; the report is then generated with WARNING.
+
 ## Tests
 
 Install the base Python dependencies and make FFmpeg/FFprobe available on `PATH` or in `tools/`. Then run:

@@ -32,7 +32,7 @@ This notice is prepared for inclusion in the Aucdtect Wrapper {VERSION} Windows 
    Distributed ffprobe.exe SHA-256: {FFPROBE_SHA256}
    Matching source/relink archive SHA-256: {FFMPEG_LGPL_ARCHIVE_SHA256}
    The matching archive is a separate asset in the same GitHub Release:
-   https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/latest/download/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
+   https://github.com/ambientalist-dev/Aucdtect-Wrapper/releases/download/v{VERSION}/Aucdtect-Wrapper-FFmpeg-n9.1-LGPL-materials.tar.zst
    It contains the corresponding FFmpeg source/build tree, compiled object files,
    static archives, generated configuration, the exact MSYS2 zlib package,
    static libz.a, headers, license and SHA-256 inventory. The EXE files themselves
