@@ -144,50 +144,19 @@ mv -f "$ARCHIVE_TMP" "$ARCHIVE_PATH"
   cp "$ROOT/provenance/DISTRIBUTED_BINARY_SHA256.txt" "$ARCHIVE_NAME.binary-sha256"
 )
 ARCHIVE_LIST="$(tar -I zstd -tf "$ARCHIVE_PATH")"
-printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '/ffbuild/config\.mak  echo "ERROR: executable or DLL found in LGPL source/relink archive."
+printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '/ffbuild/config\.mak$' || {
+  echo "ERROR: packaged archive is missing ffbuild/config.mak."
   exit 1
-fi
-
-echo
-echo "LGPL materials created for the exact FFmpeg pair in tools/."
-echo "Archive: $ARCHIVE_PATH"
-echo "SHA-256: $(sha_file "$ARCHIVE_PATH")"
-echo "Build record: $SANITIZED_INFO"
-echo "No executable was rebuilt or modified."
- || { echo "ERROR: packaged archive is missing ffbuild/config.mak."; exit 1; }
-printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '\.o  echo "ERROR: executable or DLL found in LGPL source/relink archive."
+}
+printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '\.o$' || {
+  echo "ERROR: packaged archive has no object files."
   exit 1
-fi
-
-echo
-echo "LGPL materials created for the exact FFmpeg pair in tools/."
-echo "Archive: $ARCHIVE_PATH"
-echo "SHA-256: $(sha_file "$ARCHIVE_PATH")"
-echo "Build record: $SANITIZED_INFO"
-echo "No executable was rebuilt or modified."
- || { echo "ERROR: packaged archive has no object files."; exit 1; }
-printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '\.a  echo "ERROR: executable or DLL found in LGPL source/relink archive."
+}
+printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '\.a$' || {
+  echo "ERROR: packaged archive has no static libraries."
   exit 1
-fi
-
-echo
-echo "LGPL materials created for the exact FFmpeg pair in tools/."
-echo "Archive: $ARCHIVE_PATH"
-echo "SHA-256: $(sha_file "$ARCHIVE_PATH")"
-echo "Build record: $SANITIZED_INFO"
-echo "No executable was rebuilt or modified."
- || { echo "ERROR: packaged archive has no static libraries."; exit 1; }
-if printf '%s\n' "$ARCHIVE_LIST" | grep -Eiq '\.(exe|dll)  echo "ERROR: executable or DLL found in LGPL source/relink archive."
-  exit 1
-fi
-
-echo
-echo "LGPL materials created for the exact FFmpeg pair in tools/."
-echo "Archive: $ARCHIVE_PATH"
-echo "SHA-256: $(sha_file "$ARCHIVE_PATH")"
-echo "Build record: $SANITIZED_INFO"
-echo "No executable was rebuilt or modified."
-; then
+}
+if printf '%s\n' "$ARCHIVE_LIST" | grep -Eiq '\.(exe|dll)$'; then
   echo "ERROR: executable or DLL found in LGPL source/relink archive."
   exit 1
 fi
