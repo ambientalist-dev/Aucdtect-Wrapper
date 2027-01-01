@@ -18,6 +18,7 @@ $requiredFiles = @(
     'MainWindow.cs',
     'NativeFolderBrowserDialog.cs',
     'SpectrogramPreviewWindow.cs',
+    'SpectrumDisplay.cs',
     'TrackNavigation.cs',
     'Launcher.ico'
 )
