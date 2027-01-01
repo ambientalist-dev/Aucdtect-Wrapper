@@ -56,6 +56,11 @@ namespace AWLauncherWpf
         private readonly string _savedPngFormat;
         private readonly string _clearedText;
         private readonly Button _exportButton;
+        private readonly Button _csvButton;
+        private readonly string _exportCsvText;
+        private readonly string _csvFileText;
+        private readonly string _saveCsvFailedText;
+        private readonly string _savedCsvFormat;
         private Button _addButton;
         private Button _clearButton;
         private TrackNavigationBar _navigation;
@@ -251,6 +256,7 @@ namespace AWLauncherWpf
             string windowsFormat, string savePngText, string pngImageText, string savePngFailedText,
             string savingPngFormat, string savedPngFormat, string fullScreenText, string exitFullScreenText,
             string fitText, string zoomOutTooltip, string zoomInTooltip,
+            string exportCsvText, string csvFileText, string saveCsvFailedText, string savedCsvFormat,
             string fontFamily, double fontSize, bool fontBold)
         {
             // Keep the launcher reference for theme/resources, but do not set Window.Owner.
@@ -282,6 +288,10 @@ namespace AWLauncherWpf
             _savingPngFormat = savingPngFormat ?? "Saving PNG: {0}…";
             _savedPngFormat = savedPngFormat ?? "Saved PNG: {0}";
             _clearedText = clearedText ?? "Cleared";
+            _exportCsvText = exportCsvText ?? "Export CSV…";
+            _csvFileText = csvFileText ?? "CSV file";
+            _saveCsvFailedText = saveCsvFailedText ?? "Unable to save CSV:";
+            _savedCsvFormat = savedCsvFormat ?? "Saved CSV: {0}";
             _fitText = string.IsNullOrWhiteSpace(fitText) ? "Fit" : fitText;
             _fontFamily = string.IsNullOrWhiteSpace(fontFamily) ? "Segoe UI" : fontFamily;
             _fontSize = fontSize;
@@ -367,6 +377,11 @@ namespace AWLauncherWpf
             _exportButton.IsEnabled = false;
             _exportButton.Click += (s, e) => ExportCurrentViewPng();
             controls.Children.Add(_exportButton);
+            _csvButton = PreviewWindowToolbar.CreateButton("CSV…", _exportCsvText, 68,
+                _fontFamily, _fontSize, _fontBold);
+            _csvButton.IsEnabled = false;
+            _csvButton.Click += (s, e) => ExportSpectrumCsv();
+            controls.Children.Add(_csvButton);
             toolbar.Children.Add(controls);
 
             Grid.SetRow(toolbar, 0);
@@ -829,6 +844,7 @@ namespace AWLauncherWpf
             PreviewWindowToolbar.ApplyButtonTheme(_clearButton);
             if (_navigation != null) _navigation.ApplyTheme();
             PreviewWindowToolbar.ApplyButtonTheme(_exportButton);
+            PreviewWindowToolbar.ApplyButtonTheme(_csvButton);
             PreviewWindowToolbar.ApplyButtonTheme(_zoomOutButton);
             PreviewWindowToolbar.ApplyButtonTheme(_zoomInButton);
             PreviewWindowToolbar.ApplyButtonTheme(_fitButton);
@@ -992,6 +1008,54 @@ namespace AWLauncherWpf
             }
         }
 
+        private async void ExportSpectrumCsv()
+        {
+            if (_exportInProgress || _analysisInProgress || _closing || _plot == null) return;
+            // Taken before the dialog: the file name and the data belong to the same track.
+            Action<TextWriter> write = _plot.CreateCsvWriter();
+            if (write == null) return;
+            var dialog = new SaveFileDialog
+            {
+                Title = _exportCsvText,
+                Filter = _csvFileText + " (*.csv)|*.csv",
+                DefaultExt = ".csv",
+                AddExtension = true,
+                OverwritePrompt = true,
+                FileName = Path.GetFileNameWithoutExtension(_sourcePath) + "_Frequency_Analysis.csv"
+            };
+            if (dialog.ShowDialog(DialogOwner) != true) return;
+
+            string destination = dialog.FileName;
+            _exportInProgress = true;
+            UpdateFrequencyToolbarStates();
+            try
+            {
+                await Task.Run(() =>
+                {
+                    using (var writer = new StreamWriter(destination, false, new UTF8Encoding(false)))
+                        write(writer);
+                });
+                if (!_analysisInProgress)
+                {
+                    _status.Text = string.Format(CultureInfo.CurrentCulture, _savedCsvFormat,
+                        Path.GetFileName(destination));
+                    _status.ToolTip = destination;
+                    _status.Visibility = Visibility.Visible;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (_owner != null)
+                    _owner.LauncherMessageBox(DialogOwner, _saveCsvFailedText + "\n\n" + ex.Message,
+                        Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                _exportInProgress = false;
+                UpdateFrequencyToolbarStates();
+            }
+        }
+
         // Equal-tempered note name, A4 = 440 Hz, e.g. " (E10)".
         private static string FormatNote(double frequency)
         {
@@ -1047,6 +1111,13 @@ namespace AWLauncherWpf
                 _exportButton.FontSize = _fontSize;
                 _exportButton.FontWeight = FontWeight;
                 _exportButton.Height = Math.Max(32.0, Math.Ceiling(_fontSize * 1.75));
+            }
+            if (_csvButton != null)
+            {
+                _csvButton.FontFamily = FontFamily;
+                _csvButton.FontSize = _fontSize;
+                _csvButton.FontWeight = FontWeight;
+                _csvButton.Height = Math.Max(32.0, Math.Ceiling(_fontSize * 1.75));
             }
             foreach (Button iconButton in new[] { _levelZoomInButton, _levelZoomOutButton })
             {
@@ -1210,6 +1281,8 @@ namespace AWLauncherWpf
             if (_navigation != null) _navigation.SetBlocked(_exportInProgress || _dropResolutionInProgress);
             if (_exportButton != null)
                 _exportButton.IsEnabled = _plot != null && _plot.HasSpectrum && !_analysisInProgress && !_exportInProgress;
+            if (_csvButton != null)
+                _csvButton.IsEnabled = _plot != null && _plot.HasSpectrum && !_analysisInProgress && !_exportInProgress;
             UpdateZoomUi();
         }
 
