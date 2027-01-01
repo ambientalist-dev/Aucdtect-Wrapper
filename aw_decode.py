@@ -5,7 +5,7 @@ Tool paths and AW.py helpers arrive as arguments, so this module keeps no copy o
 from __future__ import annotations
 
 from aw_config import (DECODE_FAST_EXT, DECODE_PROGRESS_SHARE, DECODE_PROGRESS_SHARE_FAST, DECODE_PROGRESS_SHARE_FAST_MIN, DECODE_PROGRESS_SHARE_MIN, DECODE_SHARE_LONG_S, DECODE_SHARE_SHORT_S, FFMPEG_STDERR_MAX_LINES, FFMPEG_TERMINATE_GRACE_SECONDS, RC_TIMEOUT, TARGET_CHANNELS, TARGET_SR, _TAK_UNSUPPORTED_CODEC_RE)
-from aw_decode_check import (_DECODE_INFO, _DECODE_WARNINGS, _DECODE_WARNINGS_LOCK, _SOURCE_INFO_WARNINGS, _record_decode_warning)
+from aw_decode_check import (_DECODE_INFO, _DECODE_WARNINGS, _DECODE_WARNINGS_LOCK, _MD5_CANDIDATES, _SOURCE_INFO_WARNINGS, _record_decode_warning)
 import logging
 import os
 import shutil
@@ -420,6 +420,7 @@ def _reset_track_state(dst: Path, task_id, hash_warnings: set) -> None:
         with _DECODE_WARNINGS_LOCK:
             _DECODE_WARNINGS.pop(task_id, None)
             _DECODE_INFO.pop(task_id, None)
+            _MD5_CANDIDATES.discard(task_id)
             _SOURCE_INFO_WARNINGS.discard(task_id)
             hash_warnings.discard(task_id)
     for stale_path in (dst, _ascii_temp_wav_path(dst)):

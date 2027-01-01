@@ -972,7 +972,7 @@ namespace AWLauncherWpf
                     return;
                 }
             }
-            string args = inputArgs + " --protocol --jobs " + jobsValue;
+            string args = inputArgs + " --protocol --md5-offer --jobs " + jobsValue;
             args += " --report-theme " + (reportTheme == "Light" ? "light" : "dark");
             if (logFormat == "Txt") args += " --log-format txt";
             if (optimizePng) args += " --optimize-png";
@@ -993,11 +993,15 @@ namespace AWLauncherWpf
             process.StartInfo.CreateNoWindow = true;
             process.StartInfo.RedirectStandardOutput = true;
             process.StartInfo.RedirectStandardError = true;
+            process.StartInfo.RedirectStandardInput = true; // answer to @MD5_WAIT
             process.StartInfo.StandardOutputEncoding = Encoding.UTF8;
             process.StartInfo.StandardErrorEncoding = Encoding.UTF8;
             process.EnableRaisingEvents = true;
 
             currentProcess = process;
+            lock (integrityOffers) integrityOffers.Clear();
+            integritySession = null;
+            integrityWaiting = false;
             lock (stderrBufferLock) stderrBuffer.Clear();
 
             process.OutputDataReceived += (s, a) =>

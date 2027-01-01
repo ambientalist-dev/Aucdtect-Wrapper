@@ -123,7 +123,7 @@ echo "==> Configure"
   --enable-decoder=pcm_s64le,pcm_s64be \
   --enable-decoder=pcm_alaw,pcm_mulaw,pcm_dvd,pcm_bluray \
   \
-  --enable-encoder=pcm_s16le,pcm_f32le \
+  --enable-encoder=pcm_s16le,pcm_f32le,pcm_s32le \
   \
   --enable-demuxer=flac,wav,mov,mp3,ogg,ape,aiff,wv,tta,matroska \
   --enable-demuxer=asf,mpegps,mpegts,aac,loas,avi \
@@ -131,7 +131,7 @@ echo "==> Configure"
   --enable-demuxer=shorten,mpc,mpc8,w64,caf \
   --enable-demuxer=dsf,iff,tak \
   \
-  --enable-muxer=wav,pcm_f32le \
+  --enable-muxer=wav,pcm_f32le,pcm_s32le \
   \
   --enable-parser=flac,aac,aac_latm,mpegaudio,vorbis,opus,tta,tak,ac3,dca,mlp \
   \
@@ -308,6 +308,19 @@ if ! grep -q " f32le " <<<"$muxer_list"; then
 fi
 
 echo "  pcm_f32le muxer present"
+
+# Integer 32-bit output: MD5 check of FLAC sources above 24 bits.
+echo
+echo "==> Checking pcm_s32le encoder and muxer"
+if ! grep -q " pcm_s32le " <<<"$encoder_list"; then
+  echo "ERROR: pcm_s32le encoder missing"
+  exit 1
+fi
+if ! grep -q " s32le " <<<"$muxer_list"; then
+  echo "ERROR: pcm_s32le muxer missing"
+  exit 1
+fi
+echo "  pcm_s32le encoder and muxer present"
 
 echo
 echo "==> Checking aresample filter"

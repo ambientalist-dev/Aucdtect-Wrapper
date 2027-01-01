@@ -940,9 +940,14 @@ namespace AWLauncherWpf
             var completion = new TaskCompletionSource<bool>();
             stopTask = completion.Task;
             string stopTempDirectory = GetEffectiveTempDirectory();
+            Task integrityStopped = CloseIntegrityCheck();
             Task.Run(() =>
             {
-                try { StopProcess(process, 10000, stopTempDirectory); }
+                try
+                {
+                    try { integrityStopped.Wait(); } catch { }
+                    StopProcess(process, 10000, stopTempDirectory);
+                }
                 finally { completion.TrySetResult(true); }
             });
         }
@@ -1118,6 +1123,7 @@ namespace AWLauncherWpf
             {
                 e.Cancel = true;
                 if (closeAfterStop || closePromptOpen) return;
+                if (CloseAfterIntegrityAnswer()) return;
 
                 if (isRunning && !stopRequested)
                 {
@@ -1132,6 +1138,8 @@ namespace AWLauncherWpf
                     finally { closePromptOpen = false; }
 
                     if (answer != MessageBoxResult.Yes) return;
+                    // AW.exe may have started waiting while the question was open.
+                    if (CloseAfterIntegrityAnswer()) return;
                 }
 
                 closeAfterStop = true;
@@ -1189,6 +1197,19 @@ namespace AWLauncherWpf
             if (line.StartsWith(takRequiredPrefix, StringComparison.Ordinal))
             {
                 ShowTakcRequiredWarning(line.Substring(takRequiredPrefix.Length));
+                return;
+            }
+            if (line.StartsWith("@MD5_OFFER|", StringComparison.Ordinal))
+            {
+                CollectIntegrityOffer(line.Substring("@MD5_OFFER|".Length));
+                return;
+            }
+            if (line.StartsWith("@MD5_WAIT|", StringComparison.Ordinal))
+            {
+                Process analyzer = currentProcess;
+                integrityWaiting = true;
+                // BeginInvoke: the stdout reader must not be blocked while the window is open.
+                Dispatcher.BeginInvoke(new Action(() => ShowIntegrityDialog(analyzer)));
                 return;
             }
             var m = ProtocolRe.Match(line);
@@ -1282,6 +1303,13 @@ namespace AWLauncherWpf
                         {
                             AddTrackWarning(FindTrack(idx), warningText);
                         });
+                        break;
+                    }
+                case "VERIFIED":
+                    {
+                        if (parts.Length < 1 || !int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx))
+                            return;
+                        Dispatcher.Invoke(() => RemoveDecodeWarning(FindTrack(idx)));
                         break;
                     }
                 case "SPECTRO":
@@ -1804,6 +1832,7 @@ namespace AWLauncherWpf
 
         private void FinishProcess(int exitCode)
         {
+            CloseIntegrityCheck();
             if (exitCode != 0 && !stopRequested)
             {
                 string message = L("AW.exe exited with error code") + " " + exitCode;

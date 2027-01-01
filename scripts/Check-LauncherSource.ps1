@@ -11,6 +11,7 @@ $requiredFiles = @(
     'LauncherShared.cs',
     'MainWindow.Core.cs',
     'MainWindow.Dialogs.cs',
+    'MainWindow.IntegrityCheck.cs',
     'MainWindow.Localization.cs',
     'MainWindow.Navigation.cs',
     'MainWindow.ProcessManagement.cs',

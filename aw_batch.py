@@ -20,6 +20,8 @@ from pathlib import Path
 from aw_aucdtect import _forward_only
 from aw_config import (
     CFG,
+    _FLAC_EXTENDED_MD5_INFO,
+    _FLAC_MD5_STATUS_REASONS,
     NOTE_ANALYSIS_FAILED,
     NOTE_ANALYSIS_STEREO_FALLBACK,
     NOTE_CONVERSION_FAILED,
@@ -53,6 +55,7 @@ from aw_decode import (
     _TEMP_DISK_GATE,
 )
 from aw_decode_check import _DECODE_WARNINGS_LOCK
+from aw_md5_verify import VERIFY_MATCH, read_md5_decisions
 from aw_export import MAX_AUTO_JOBS
 from aw_media import derive_display_title
 from aw_tools import build_spectrogram_names, safe_mkdir, sanitize_filename
@@ -87,6 +90,11 @@ class BatchDeps:
     pop_hash_warning: Callable
     hash_warnings: set
     temp_dir: Callable         # tempfile.gettempdir
+    emit_track_verified: Callable | None = None
+    emit_md5_offer: Callable | None = None
+    emit_md5_wait: Callable | None = None
+    get_md5_candidate: Callable | None = None
+    can_verify_md5: Callable | None = None
 
 
 # ------------------------------------------------------------------
@@ -174,15 +182,62 @@ def process_inputs(paths: list, *, deps: BatchDeps) -> int:
 
     exit_code = 1 if input_failed else 0
     offset = 0
+    pending_reports = []
     for root, files in groups.items():
         try:
-            rc = deps.process_group(root, files, offset)
+            if CFG.md5_offer:
+                rc = deps.process_group(root, files, offset, pending_reports)
+            else:
+                rc = deps.process_group(root, files, offset)
         except Exception as e:
             logger.exception("Folder failed: %s", root)
             print(f"Error: analysis failed for folder {root}: {e}", file=sys.stderr)
             rc = 1
         offset += len(files)
         exit_code = max(exit_code, rc)
+    if pending_reports:
+        exit_code = max(exit_code, _finish_pending_reports(pending_reports, deps))
+    return exit_code
+
+
+def _source_stamp(path: Path):
+    try:
+        st = path.stat()
+        return st.st_size, st.st_mtime_ns
+    except OSError:
+        return None
+
+
+def _finish_pending_reports(pending: list, deps: BatchDeps) -> int:
+    """Ask once for every candidate, then finalize the affected folder reports."""
+    count = 0
+    for candidates, _finalize in pending:
+        for result, src, _stamp in candidates:
+            deps.emit_md5_offer(result["global_index"], str(src.resolve()))
+            count += 1
+    deps.emit_md5_wait(count)
+    decisions = read_md5_decisions(sys.stdin) if sys.stdin is not None else {}
+
+    exit_code = 0
+    for candidates, finalize in pending:
+        for result, src, stamp in candidates:
+            index = result["global_index"]
+            status = decisions.get(index, "skipped")
+            if status == VERIFY_MATCH and (stamp is None or _source_stamp(src) != stamp):
+                status = "changed"
+            if status == VERIFY_MATCH:
+                result["decode_warning"] = []
+                result["decode_info"] = _FLAC_EXTENDED_MD5_INFO
+                if deps.emit_track_verified is not None:
+                    deps.emit_track_verified(index)
+            else:
+                result["decode_warning"] = list(result["decode_warning"]) + [_FLAC_MD5_STATUS_REASONS[status]]
+        try:
+            exit_code = max(exit_code, finalize())
+        except Exception as exc:
+            logger.exception("Could not finish a report")
+            print(f"Error: could not finish a report: {exc}", file=sys.stderr)
+            exit_code = 1
     return exit_code
 
 
@@ -437,6 +492,19 @@ def process_single_track(batch: _Batch, idx: int, p: Path) -> dict:
 
     decode_warning, decode_info, source_info_warning = _log_decode_diagnostics(idx, p, deps)
 
+    md5_candidate = False
+    md5_stamp = None
+    if (CFG.md5_offer and decode_warning and deps.get_md5_candidate is not None
+            and deps.can_verify_md5 is not None):
+        try:
+            md5_candidate = bool(deps.get_md5_candidate(idx) and deps.can_verify_md5(p))
+            if md5_candidate:
+                md5_stamp = _source_stamp(p)
+                md5_candidate = md5_stamp is not None
+        except Exception as exc:
+            logger.debug("Could not prepare FLAC MD5 offer for %s: %s", p, exc)
+            md5_candidate = False
+
     hash_warning = deps.get_hash_warning(idx)
 
     dur_s = batch.duration_lookup.get(p, 0.0)
@@ -499,6 +567,8 @@ def process_single_track(batch: _Batch, idx: int, p: Path) -> dict:
         "disk_full": disk_full,
         "decode_warning": decode_warning,
         "decode_info": decode_info,
+        "md5_candidate": md5_candidate,
+        "md5_stamp": md5_stamp,
         "notes": notes,
     }
 
@@ -701,7 +771,8 @@ def _announce_report(root: Path, album: str, report_ok, deps: BatchDeps) -> None
             print()
 
 
-def _process_group(root: Path, files: list, index_offset: int = 0, *, deps: BatchDeps) -> int:
+def _process_group(root: Path, files: list, index_offset: int = 0,
+                   pending: list | None = None, *, deps: BatchDeps) -> int:
     # Every batch (folder) gets its own table header, not only the first one.
     reset_table_header()
 
@@ -728,6 +799,7 @@ def _process_group(root: Path, files: list, index_offset: int = 0, *, deps: Batc
     # Reports number tracks from 1 within each folder. The global index was
     # only needed to keep protocol / temp-file ids unique across a batch.
     for r in results:
+        r["global_index"] = r["index"]
         r["index"] -= index_offset
 
     new_spectrograms_count = sum(1 for r in results if r.get("spectro_created"))
@@ -740,11 +812,21 @@ def _process_group(root: Path, files: list, index_offset: int = 0, *, deps: Batc
             print(f"Spectrograms: {new_spectrograms_count} {label} saved to ./{SUSPECT_DIR_NAME}")
             print()
 
-    report_ok = deps.write_report(root, results, album, suspect_dir, new_spectrograms_count,
-                                conversion_str=conversion_str, files=files)
-    _announce_report(root, album, report_ok, deps)
+    def finalize_report() -> int:
+        report_ok = deps.write_report(root, results, album, suspect_dir, new_spectrograms_count,
+                                      conversion_str=conversion_str, files=files)
+        _announce_report(root, album, report_ok, deps)
+        print("Analysis Complete!")
+        print()
+        return 1 if report_ok is False else 0
 
-    print("Analysis Complete!")
-    print()
-
-    return 1 if report_ok is False else 0
+    candidates = []
+    if (pending is not None and CFG.md5_offer
+            and not CFG.no_files_mode and not CFG.spectro_only_mode):
+        candidates = [(r, files[r["index"] - 1], r["md5_stamp"])
+                      for r in results if r.get("md5_candidate")]
+    if candidates:
+        print("Report is waiting for the FLAC integrity check decision.")
+        pending.append((candidates, finalize_report))
+        return 0
+    return finalize_report()

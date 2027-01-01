@@ -105,7 +105,11 @@ from aw_config import (
 from aw_decode import (
     decode_progress_share,
 )
+from aw_md5_verify import (
+    extended_md5_streaminfo, ffmpeg_writes_s32le, run_verify_flac_md5,
+)
 from aw_decode_check import (
+    _MD5_CANDIDATES,
     _DECODE_WARNINGS_LOCK,
     _get_decode_info,
     _get_decode_warning,
@@ -297,6 +301,11 @@ def emit_track_progress(index: int, percent: int):
 def emit_track_warn(index: int, code: str):
     """Emit a non-fatal track warning before its DONE event; older launchers ignore it."""
     _aw_console.emit_track_warn(index, code, emit_protocol)
+
+
+def emit_track_verified(index: int):
+    """Tell the launcher that a confirmed STREAMINFO MD5 cleared the decode warning."""
+    emit_protocol(f"@TRACK_VERIFIED|{index}")
 
 
 def emit_track_done(index: int, label: str, confidence: float):
@@ -652,6 +661,12 @@ def _check_required_tools() -> bool:
     return True
 
 
+def _can_verify_md5(path: Path) -> bool:
+    """Check only format metadata and FFmpeg capabilities; never decode the source."""
+    info = extended_md5_streaminfo(path)
+    return info is not None and (info[2] <= 24 or ffmpeg_writes_s32le(str(FFMPEG_CMD)))
+
+
 def _batch_deps() -> _aw_batch.BatchDeps:
     """What aw_batch needs from AW, read at call time so that replacements apply."""
     return _aw_batch.BatchDeps(
@@ -672,6 +687,11 @@ def _batch_deps() -> _aw_batch.BatchDeps:
         emit_track_done=emit_track_done,
         emit_track_spectro=emit_track_spectro,
         emit_track_report=emit_track_report,
+        emit_track_verified=emit_track_verified,
+        emit_md5_offer=lambda index, path: emit_protocol(f"@MD5_OFFER|{index}|{path}"),
+        emit_md5_wait=lambda count: emit_protocol(f"@MD5_WAIT|{count}"),
+        get_md5_candidate=lambda task_id: task_id in _MD5_CANDIDATES,
+        can_verify_md5=_can_verify_md5,
         get_decode_warning=_get_decode_warning,
         get_decode_info=_get_decode_info,
         get_source_info_warning=_get_source_info_warning,
@@ -688,9 +708,9 @@ def process_inputs(paths: list) -> int:
     return _aw_batch.process_inputs(paths, deps=_batch_deps())
 
 
-def _process_group(root: Path, files: list, index_offset: int = 0) -> int:
+def _process_group(root: Path, files: list, index_offset: int = 0, pending=None) -> int:
     """Analyze the files of one folder and write its report."""
-    return _aw_batch._process_group(root, files, index_offset, deps=_batch_deps())
+    return _aw_batch._process_group(root, files, index_offset, pending=pending, deps=_batch_deps())
 
 
 def process_folder(folder_path: str) -> int:
@@ -750,6 +770,7 @@ def _build_arg_parser():
     parser.add_argument("-c", "--aucdtect-only", action="store_true")
     parser.add_argument("-p", "--protocol", action="store_true")
     parser.add_argument("-n", "--no-files", action="store_true")
+    parser.add_argument("--md5-offer", action="store_true", help="offer optional FLAC STREAMINFO MD5 verification after confirmed decode errors")
     parser.add_argument("-v", "--verbose", "--debug", action="store_true")
     parser.add_argument("--optimize-png", action="store_true")
     parser.add_argument("-j", "--jobs", type=count, default=1, help="0 = all tracks at once")
@@ -771,6 +792,8 @@ if __name__ == "__main__":
     # process_inputs(), the @TRACK_* protocol, or _SPECTRO_GATE.
     if raw_args and raw_args[0] in ("--warm", "--warm-light"):
         sys.exit(run_warm_worker(raw_args[0] == "--warm-light"))
+    if raw_args and raw_args[0] == "--verify-flac-md5":
+        sys.exit(run_verify_flac_md5(raw_args[1:], FFMPEG_CMD))
     if raw_args and raw_args[0] == "--frequency-analysis":
         sys.exit(run_frequency_analysis(raw_args[1:]))
     if raw_args and raw_args[0] == "--spectro-preview":
@@ -814,6 +837,7 @@ if __name__ == "__main__":
     CFG.aucdtect_only_mode = aucdtect_only
     CFG.protocol_enabled = protocol_on
     CFG.no_files_mode = no_files
+    CFG.md5_offer = args.md5_offer and protocol_on
     CFG.jobs = jobs
     _SPECTRO_GATE.configure(spectro_jobs)
     CFG.verbose = verbose

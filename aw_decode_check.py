@@ -1,7 +1,8 @@
 """Checks of FFmpeg decoding results."""
 from __future__ import annotations
 
-from aw_config import (TARGET_CHANNELS, TARGET_SR, _DECODE_FRAME_TOLERANCE, _FFMPEG_TRAILING_ID3V1_STDERR, _FLAC_PCM_MD5_INFO, _FLAC_PICTURE_MISSING_MIME_INFO, _FLAC_PICTURE_MISSING_MIME_RE, _FLAC_TRAILING_ID3V1_INFO, _SF_UNKNOWN_FRAMES)
+from aw_config import (TARGET_CHANNELS, TARGET_SR, _DECODE_FRAME_TOLERANCE, _FFMPEG_TRAILING_ID3V1_STDERR, _FLAC_AUDIO_ERROR_RE, _FLAC_PCM_MD5_INFO, _FLAC_PICTURE_MISSING_MIME_INFO, _FLAC_PICTURE_MISSING_MIME_RE, _FLAC_TRAILING_ID3V1_INFO, _SF_UNKNOWN_FRAMES)
+from aw_md5_verify import extended_md5_streaminfo
 from aw_flac import _has_flac_picture_without_mime, _id3v1_follows_last_flac_frame, _read_flac_streaminfo
 from pathlib import Path
 import hashlib
@@ -24,6 +25,8 @@ _DECODE_WARNINGS = {}
 # See _flac_decode_diagnosis(). task_id -> report text.
 _DECODE_INFO = {}
 _SOURCE_INFO_WARNINGS = set()
+# Tracks whose decode warning may be resolved by the optional full STREAMINFO MD5 check.
+_MD5_CANDIDATES = set()
 
 
 def _get_decode_warning(task_id) -> list:
@@ -45,6 +48,7 @@ def _pop_decode_warning(task_id) -> list:
     with _DECODE_WARNINGS_LOCK:
         _SOURCE_INFO_WARNINGS.discard(task_id)
         _DECODE_INFO.pop(task_id, None)
+        _MD5_CANDIDATES.discard(task_id)
         return _DECODE_WARNINGS.pop(task_id, [])
 
 
@@ -250,12 +254,46 @@ def _flac_decode_warning_reasons(src: Path, wav_path: Path, ffmpeg_stderr: str) 
     return reasons, source_info_problem
 
 
+
+def _is_extended_md5_candidate(src: Path, wav_path: Path, ffmpeg_stderr: str, reasons: list) -> bool:
+    """Whether to offer the on-demand check. This never decodes anything.
+
+    Only a single recognised FLAC audio-frame diagnostic qualifies. The
+    temporary WAV must have the expected number of frames and STREAMINFO must
+    carry a non-zero MD5. Metadata and attached-picture warnings do not qualify.
+    """
+    lines = _normalized_ffmpeg_lines(ffmpeg_stderr)
+    if len(reasons) != 1 or not any(_FLAC_AUDIO_ERROR_RE.fullmatch(line) for line in lines):
+        return False
+    streaminfo = extended_md5_streaminfo(src)
+    if streaminfo is None:
+        return False
+    sample_rate, channels, bits, total_samples, _md5 = streaminfo
+    expected = _expected_resampled_frames(total_samples, sample_rate)
+    try:
+        actual = int(sf.info(str(wav_path)).frames)
+    except Exception:
+        return False
+    if expected is None or abs(actual - expected) > _DECODE_FRAME_TOLERANCE:
+        return False
+    # The standard 16/44.1/stereo route already has its exact temporary-WAV
+    # MD5 check; offer the extended pass only when that fast path is unavailable.
+    if (tuple(lines) == _FFMPEG_TRAILING_ID3V1_STDERR
+            and (sample_rate, channels, bits) == (TARGET_SR, TARGET_CHANNELS, 16)):
+        try:
+            return int(sf.info(str(src)).frames) != total_samples
+        except Exception:
+            return True
+    return True
+
+
 def _record_decode_warning(task_id, src: Path, wav_path: Path, ffmpeg_stderr: str) -> None:
     """Record a FLAC-only warning after a usable temporary WAV has been installed."""
     if task_id is None or src.suffix.lower() != ".flac":
         return
     try:
         reasons, source_info_problem, info = _flac_decode_diagnosis(src, wav_path, ffmpeg_stderr)
+        md5_candidate = bool(reasons) and _is_extended_md5_candidate(src, wav_path, ffmpeg_stderr, reasons)
         with _DECODE_WARNINGS_LOCK:
             if reasons:
                 _DECODE_WARNINGS[task_id] = reasons
@@ -269,6 +307,10 @@ def _record_decode_warning(task_id, src: Path, wav_path: Path, ffmpeg_stderr: st
                 _SOURCE_INFO_WARNINGS.add(task_id)
             else:
                 _SOURCE_INFO_WARNINGS.discard(task_id)
+            if md5_candidate:
+                _MD5_CANDIDATES.add(task_id)
+            else:
+                _MD5_CANDIDATES.discard(task_id)
     except Exception as exc:
         # The diagnostic itself must never turn a successful conversion into a failure.
         logger.debug("FLAC decode check failed for %s: %s", src, exc)

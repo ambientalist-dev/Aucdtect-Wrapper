@@ -14,7 +14,7 @@ _MPL_CACHE_UNUSED_DIR_MAX_AGE_DAYS = 30.0   # cache folders of older builds are 
 # Every other mode imports Matplotlib.
 _LIGHT_MODES = frozenset((
     "--frequency-analysis", "--encode-png", "--png-encoder-info",
-    "--text-width-info", "--warm-light",
+    "--text-width-info", "--warm-light", "--verify-flac-md5",
 ))
 _DECODE_FRAME_TOLERANCE = 2  # output PCM frames at TARGET_SR
 # libsndfile uses SF_COUNT_MAX when a FLAC STREAMINFO total-samples field is zero.
@@ -55,6 +55,30 @@ _FLAC_PICTURE_MISSING_MIME_INFO = (
     "FLAC contains an attached picture with an empty MIME type. "
     "FFmpeg skipped the picture; audio decoding completed successfully."
 )
+
+# FFmpeg diagnostics that identify FLAC audio-frame decoding failures. Metadata
+# and attached-picture messages deliberately do not qualify for a PCM check.
+_FLAC_AUDIO_ERROR_RE = re.compile(
+    r"\[flac\] (?:invalid (?:sync code|frame header|header|residual|subframe padding|coding type"
+    r"|rice order|predictor order|coeff precision)|illegal (?:residual coding method|pred order)"
+    r"|decode_frame\(\) failed|overread:|CRC error|qlevel |blocksize \d+ >|switching bps).*"
+    r"|\[aist#\d+:\d+/flac\](?: \[dec:flac\])? (?:Decoding error|Decode error rate"
+    r"|Error submitting packet to decoder).*"
+)
+_FLAC_EXTENDED_MD5_INFO = (
+    "FFmpeg reported a decoding diagnostic, but the PCM from a separate full decode "
+    "of the source FLAC exactly matches the FLAC STREAMINFO MD5"
+)
+_FLAC_MD5_STATUS_REASONS = {
+    "skipped": "extended FLAC MD5 check was not performed",
+    "cancelled": "extended FLAC MD5 check was cancelled",
+    "mismatch": "extended FLAC MD5 check: decoded PCM does not match the STREAMINFO MD5",
+    "incomplete": "extended FLAC MD5 check: decoded data is incomplete or has a different sample count",
+    "decode_error": "extended FLAC MD5 check: FFmpeg could not decode the file",
+    "unsupported": "extended FLAC MD5 check: this file cannot be verified by this method",
+    "error": "extended FLAC MD5 check could not be run",
+    "changed": "extended FLAC MD5 check: the source file changed after analysis",
+}
 NOTE_SOURCE_INFO_FAILED = "FLAC source metadata could not be read"
 NOTE_DURATION_UNKNOWN = "Duration unavailable"
 NOTE_SPECTROGRAM_FAILED = "Spectrogram unavailable"
@@ -88,6 +112,8 @@ class Config:
     # Write nothing next to the audio files (no report, no PNGs);
     # console and --protocol output only.
     no_files_mode: bool = False
+    # In launcher protocol mode, offer an optional full FLAC STREAMINFO MD5 verification.
+    md5_offer: bool = False
 
     protocol_enabled: bool = False
     verbose: bool = False

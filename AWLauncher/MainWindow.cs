@@ -360,7 +360,7 @@ namespace AWLauncherWpf
         private const int MaxStderrDisplayChars = 6000;
 
         private static readonly Regex ProtocolRe = new Regex(
-            @"^@TRACK_(START|PROGRESS|DONE|SPECTRO|REPORT|WARN)\|(.+)$",
+            @"^@TRACK_(START|PROGRESS|DONE|SPECTRO|REPORT|WARN|VERIFIED)\|(.+)$",
             RegexOptions.Compiled);
 
         private static readonly Regex TxtReportHashRe = new Regex(
