@@ -556,9 +556,9 @@ namespace AWLauncherWpf
                 PreviewWindowToolbar.ApplyButtonTheme(button);
             if (_navigation != null) _navigation.ApplyTheme();
             // ApplyButtonTheme resets the fill: restore the pressed look of the active toggles.
-            ApplyToggleLook(_guideLinesButton, _guideLinesVisible);
-            ApplyToggleLook(_averageModeButton, _averageModeEnabled);
-            ApplyToggleLook(_rememberButton, _rememberOptions);
+            ApplyToggleLook(_guideLinesButton, ShowAsOn(_guideLinesVisible));
+            ApplyToggleLook(_averageModeButton, ShowAsOn(_averageModeEnabled));
+            ApplyToggleLook(_rememberButton, ShowAsOn(_rememberOptions));
             if (_dropTarget != null) _dropTarget.ApplyTheme();
             Theme.ApplyScrollBars(_imageScroll);
         }
@@ -785,6 +785,13 @@ namespace AWLauncherWpf
         // Toggle buttons (Frequency guides / Average / Remember) show "on" as a softly pressed look:
         // fill and border shift a little toward the theme's pressed colours. The button keeps its size
         // and the caption stays centred; off is the plain look of the neighbouring buttons.
+        // The empty (cleared) window has nothing to apply the toggles to and they are disabled there,
+        // so they must not look pressed. The option values and the remembered choices are kept.
+        private bool ShowAsOn(bool on)
+        {
+            return on && !string.IsNullOrWhiteSpace(_sourcePath);
+        }
+
         private static void SetToggleState(Button button, string label, bool on)
         {
             if (button == null) return;
@@ -940,7 +947,7 @@ namespace AWLauncherWpf
         {
             if (_rememberButton == null) return;
             string label = _localize != null ? _localize("Remember") : "Remember";
-            SetToggleState(_rememberButton, label, _rememberOptions);
+            SetToggleState(_rememberButton, label, ShowAsOn(_rememberOptions));
             UpdateRememberButtonEnabled();
         }
 
@@ -1022,14 +1029,14 @@ namespace AWLauncherWpf
 
         private void UpdateAverageModeControls()
         {
-            SetToggleState(_averageModeButton, _averageModeText + " (A)", _averageModeEnabled);
+            SetToggleState(_averageModeButton, _averageModeText + " (A)", ShowAsOn(_averageModeEnabled));
             UpdatePreviewToolbarStates();
         }
 
         private void SetFrequencyGuideLinesVisible(bool visible)
         {
             _guideLinesVisible = visible;
-            SetToggleState(_guideLinesButton, _frequencyGuidesButtonText + " (G)", visible);
+            SetToggleState(_guideLinesButton, _frequencyGuidesButtonText + " (G)", ShowAsOn(visible));
             UpdateRememberButtonEnabled();
             RefreshFrequencyGuideLines();
         }
@@ -2049,6 +2056,7 @@ namespace AWLauncherWpf
             if (_dropTarget != null) _dropTarget.SetEmptyStateVisible(false);
             SetFrequencyGuideLinesVisible(_wantGuides);
             UpdateAverageModeControls();
+            UpdateRememberButton();
             UpdatePreviewToolbarStates();
         }
 
