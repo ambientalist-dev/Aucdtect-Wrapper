@@ -137,29 +137,37 @@ EOF
 ARCHIVE_PATH="$ASSET_DIR/$ARCHIVE_NAME"
 ARCHIVE_TMP="$ARCHIVE_PATH.tmp"
 tar -I 'zstd -19 --threads=0' -cf "$ARCHIVE_TMP" -C "$STAGE" "$ROOT_NAME"
+ARCHIVE_LIST="$(tar -I zstd -tf "$ARCHIVE_TMP")"
+for required_entry in '/ffbuild/config.mak' '/provenance/AW_FFmpeg_BUILD_INFO.txt' '/provenance/DISTRIBUTED_BINARY_SHA256.txt' '/SHA256SUMS.txt'; do
+  printf '%s\n' "$ARCHIVE_LIST" | grep -Fq "$required_entry" || {
+    echo "ERROR: packaged archive is missing required entry: $required_entry"
+    rm -f "$ARCHIVE_TMP"
+    exit 1
+  }
+done
+printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '\.o$' || {
+  echo "ERROR: packaged archive has no object files."
+  rm -f "$ARCHIVE_TMP"
+  exit 1
+}
+printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '\.a$' || {
+  echo "ERROR: packaged archive has no static libraries."
+  rm -f "$ARCHIVE_TMP"
+  exit 1
+}
+if printf '%s\n' "$ARCHIVE_LIST" | grep -Eiq '\.(exe|dll)$'; then
+  echo "ERROR: executable or DLL found in LGPL source/relink archive."
+  rm -f "$ARCHIVE_TMP"
+  exit 1
+fi
+
+# Publish the archive and checksums only after every content check passes.
 mv -f "$ARCHIVE_TMP" "$ARCHIVE_PATH"
 (
   cd "$ASSET_DIR"
   sha256sum "$ARCHIVE_NAME" > "$ARCHIVE_NAME.sha256"
   cp "$ROOT/provenance/DISTRIBUTED_BINARY_SHA256.txt" "$ARCHIVE_NAME.binary-sha256"
 )
-ARCHIVE_LIST="$(tar -I zstd -tf "$ARCHIVE_PATH")"
-printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '/ffbuild/config\.mak$' || {
-  echo "ERROR: packaged archive is missing ffbuild/config.mak."
-  exit 1
-}
-printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '\.o$' || {
-  echo "ERROR: packaged archive has no object files."
-  exit 1
-}
-printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '\.a$' || {
-  echo "ERROR: packaged archive has no static libraries."
-  exit 1
-}
-if printf '%s\n' "$ARCHIVE_LIST" | grep -Eiq '\.(exe|dll)$'; then
-  echo "ERROR: executable or DLL found in LGPL source/relink archive."
-  exit 1
-fi
 
 echo
 echo "LGPL materials created for the exact FFmpeg pair in tools/."
