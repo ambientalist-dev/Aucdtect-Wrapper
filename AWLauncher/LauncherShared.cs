@@ -1712,6 +1712,7 @@ internal sealed class FrequencyCursorReadout
 internal sealed class FrequencySpectrumPlot : FrameworkElement
     {
         public bool HasSpectrum { get { return _leftDb != null && _rightDb != null; } }
+        private FrequencySpectrumData _data;
         private float[] _leftDb;
         private float[] _rightDb;
         private float[] _combinedDb;
@@ -1956,8 +1957,19 @@ internal sealed class FrequencySpectrumPlot : FrameworkElement
             UpdateCursorForView();
         }
 
+        // Writes every FFT bin of the loaded spectrum, whatever the current view is.
+        public Action<TextWriter> CreateCsvWriter()
+        {
+            if (_data == null || _combinedDb == null) return null;
+            FrequencySpectrumData data = _data;
+            float[] combined = _combinedDb;
+            return writer => SpectrumCsv.Write(writer, data.SampleRate, data.FftSize, data.WindowCount,
+                data.LeftDb, data.RightDb, combined);
+        }
+
         public void SetSpectrum(FrequencySpectrumData data)
         {
+            _data = data;
             _sampleRate = data == null ? 0 : data.SampleRate;
             _fftSize = data == null ? 0 : data.FftSize;
             _leftDb = data == null ? null : data.LeftDb;
@@ -1973,10 +1985,7 @@ internal sealed class FrequencySpectrumPlot : FrameworkElement
                 _combinedDb = new float[_leftDb.Length];
                 for (int i = 0; i < _combinedDb.Length; i++)
                 {
-                    double leftPower = Math.Pow(10.0, _leftDb[i] / 10.0);
-                    double rightPower = Math.Pow(10.0, _rightDb[i] / 10.0);
-                    double power = Math.Max(1e-20, (leftPower + rightPower) * 0.5);
-                    _combinedDb[i] = (float)Math.Max(LevelMinDb, Math.Min(LevelMaxDb, 10.0 * Math.Log10(power)));
+                    _combinedDb[i] = SpectrumCsv.CombineDb(_leftDb[i], _rightDb[i], LevelMinDb, LevelMaxDb);
                 }
             }
             _cursorVisible = false;
