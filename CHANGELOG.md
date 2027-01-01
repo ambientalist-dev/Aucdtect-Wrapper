@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Frequency Analysis: prominent narrow peaks keep their height when the window is narrow; the cursor readout is cleared when the chart is resized.
+- Frequency Analysis: the peak threshold is now 8 dB (was 10 dB), and a red vertical line marks the frequency shown in the `Peak` readout.
 - Real-Time Preview and Frequency Analysis now share one full-screen mechanism: the window content moves to a separate borderless window, and the normal window keeps its position, size and state.
 - Removed the native-client full-screen code (`WM_NCCALCSIZE` hook) that Frequency Analysis still used.
 - Frequency Analysis dialogs and messages opened from full screen are owned by the full-screen window.

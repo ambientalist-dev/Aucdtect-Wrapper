@@ -1744,6 +1744,7 @@ internal sealed class FrequencySpectrumPlot : FrameworkElement
         private double _cachedStaticPixelsPerDip = -1.0;
         private Rect _cachedStaticPlotRect;
         private int _lastCursorPixel = -1;
+        private double _cursorPeakFrequency = double.NaN; // the "Peak" readout, marked on the chart
         private string _axisFrequencyLabel = "Frequency";
         private string _axisLevelLabel = "Level";
         private string _fontFamily = "Segoe UI";
@@ -2717,6 +2718,14 @@ internal sealed class FrequencySpectrumPlot : FrameworkElement
                     if (cursorPen.CanFreeze) cursorPen.Freeze();
                     if (borderPen.CanFreeze) borderPen.Freeze();
                     dc.DrawLine(cursorPen, new Point(_cursorPoint.X, plot.Top), new Point(_cursorPoint.X, plot.Bottom));
+                    // As in Audacity: a red line shows which peak the "Peak" readout means.
+                    double peakX = FrequencyToXRaw(_cursorPeakFrequency, plot, nyquist);
+                    if (peakX >= plot.Left && peakX <= plot.Right) // false for NaN
+                    {
+                        double snappedPeakX = SnapPx(peakX, pixelsPerDip);
+                        dc.DrawLine(new Pen(new SolidColorBrush(Color.FromRgb(255, 32, 32)), 1.0 / pixelsPerDip),
+                            new Point(snappedPeakX, plot.Top), new Point(snappedPeakX, plot.Bottom));
+                    }
                     if (cursorY >= plot.Top && cursorY <= plot.Bottom)
                     {
                         dc.DrawLine(cursorPen, new Point(plot.Left, cursorY), new Point(plot.Right, cursorY));
@@ -2862,6 +2871,7 @@ internal sealed class FrequencySpectrumPlot : FrameworkElement
                 _lastCursorPixel = pixelColumn;
                 double peakFrequency, peakLevel;
                 bool hasPeak = TryFindNearestPeak(values, bin, out peakFrequency, out peakLevel);
+                _cursorPeakFrequency = hasPeak ? peakFrequency : double.NaN;
                 CursorChanged?.Invoke(new FrequencyCursorReadout
                 {
                     CursorFrequency = frequency,

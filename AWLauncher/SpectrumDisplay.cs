@@ -11,7 +11,7 @@ namespace AWLauncherWpf
     {
         // A peak must stand this far above the median of BOTH of its flanks.
         // Lower values start to pick up ordinary noise ripple in very short tracks.
-        internal const double PeakProminenceDb = 10.0;
+        internal const double PeakProminenceDb = 8.0;
         // Flank length: 100 Hz, but at least 16 bins for the small FFT sizes.
         private const double FlankHz = 100.0;
         private const int MinFlankBins = 16;

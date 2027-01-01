@@ -114,10 +114,10 @@ static class Program
             cliff[i] = (float)((i < 5944 ? -60.0 : -120.0) + random.NextDouble());
         Check(SpectrumDisplay.FindProminentPeaks(cliff, binHz).Length == 0, "a low-pass edge is not a peak");
 
-        // A peak 9 dB above the background stays averaged, 11 dB is kept.
+        // A peak 7 dB above the background stays averaged, 9 dB is kept.
         var flat = Enumerable.Repeat(-90f, 8193).ToArray();
-        flat[3000] = -81f; flat[5000] = -79f;
-        Check(SpectrumDisplay.FindProminentPeaks(flat, binHz).SequenceEqual(new[] { 5000 }), "10 dB threshold");
+        flat[3000] = -83f; flat[5000] = -81f;
+        Check(SpectrumDisplay.FindProminentPeaks(flat, binHz).SequenceEqual(new[] { 5000 }), "8 dB threshold");
 
         Check(tone.SequenceEqual(original), "source spectrum is not modified");
         return failures == 0 ? 0 : 1;
