@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Label 32-bit float WavPack as float in the analyzer and in Track information.
+- CI: build the minimal FFmpeg from `tools/ffmpeg-build/` and run a 32-bit smoke test against it.
 - Add an on-demand FLAC integrity check. When a FLAC audio decoding error cannot be resolved from the temporary WAV, the launcher holds back that folder's report and offers to decode the source again (any sample rate, 1–8 channels; above 24 bits only with an FFmpeg build that has `pcm_s32le` output) and compare it with the STREAMINFO MD5. Only a match turns the warning into INFO; skip, cancel, mismatch or any failure keep it, with the reason. Normal analysis and command-line runs never decode twice. A normal launcher close while the question is open counts as Skip, and the time spent choosing is not counted as analysis time.
 - FFmpeg build script: add the `pcm_s32le` encoder and muxer (takes effect after FFmpeg is rebuilt).
 - Frequency Analysis: prominent narrow peaks keep their height when the window is narrow; the cursor readout is cleared when the chart is resized.

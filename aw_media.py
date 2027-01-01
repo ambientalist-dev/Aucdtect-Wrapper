@@ -31,7 +31,8 @@ def _source_bit_depth(raw_codec_name, profile, stream):
         "dsd"   - DSD (no linear depth)
         "none"  - nothing trustworthy (lossy, companded PCM, unknown codec)
 
-    Never infers source depth from the decoded sample_fmt.
+    Never infers source depth from the decoded sample_fmt. The one use of
+    sample_fmt is to distinguish 32-bit float WavPack from integer WavPack.
     """
     codec = str(raw_codec_name or "").strip().upper()
     if codec.startswith("DSD_") or codec == "DST":
@@ -65,7 +66,12 @@ def _source_bit_depth(raw_codec_name, profile, stream):
     if codec in _LOSSLESS_DEPTH_CODECS:
         for bits in (raw, sample, coded):
             if bits > 0:
-                return bits, False, "depth"
+                is_float = (
+                    codec == "WAVPACK"
+                    and bits == 32
+                    and str(stream.get("sample_fmt") or "").lower() in ("flt", "fltp")
+                )
+                return bits, is_float, "depth"
         return 0, False, "none"
 
     if codec in {"DCA", "DTS"} and _is_dts_hd_ma_profile(profile):

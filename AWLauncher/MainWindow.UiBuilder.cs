@@ -3359,7 +3359,7 @@ namespace AWLauncherWpf
             AddField(audio, "channels", L("Channels"), channelsText);
             AddField(audio, "channel_layout", L("Channel layout"), separateLayout);
             AddField(audio, "bit_depth", L("Bit depth"), FormatBitDepth(codecName, GetUseful("stream.profile"), GetUseful("stream.bits_per_raw_sample"),
-                GetUseful("stream.bits_per_sample"), GetUseful("stream.bits_per_coded_sample")));
+                GetUseful("stream.bits_per_sample"), GetUseful("stream.bits_per_coded_sample"), GetUseful("stream.sample_fmt")));
             // The audio stream's own length is listed only when it really differs from the container duration.
             string streamDurationText = FormatDuration(streamDuration);
             if (!string.Equals(streamDurationText, FormatDuration(formatDuration), StringComparison.Ordinal))
@@ -3797,7 +3797,7 @@ namespace AWLauncherWpf
 
         // Shows only a trustworthy source bit depth. bits_per_coded_sample is a fallback for known
         // lossless/PCM codecs only; lossy and unknown codecs show nothing rather than an invented value.
-        private static string FormatBitDepth(string codecName, string profile, string rawBits, string sampleBits, string codedBits)
+        private static string FormatBitDepth(string codecName, string profile, string rawBits, string sampleBits, string codedBits, string sampleFmt)
         {
             string codec = (codecName ?? "").Trim().ToLowerInvariant();
             int raw = ParseBitCount(rawBits);
@@ -3839,7 +3839,10 @@ namespace AWLauncherWpf
                 case "wmalossless":
                 {
                     int bits = raw > 0 ? raw : sample > 0 ? sample : coded;
-                    return bits > 0 ? bits.ToString(CultureInfo.InvariantCulture) + " bits" : "";
+                    bool floatWavPack = codec == "wavpack" && bits == 32 &&
+                        (string.Equals(sampleFmt, "flt", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(sampleFmt, "fltp", StringComparison.OrdinalIgnoreCase));
+                    return bits > 0 ? bits.ToString(CultureInfo.InvariantCulture) + (floatWavPack ? " bits (float)" : " bits") : "";
                 }
                 case "dts":
                 {

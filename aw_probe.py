@@ -101,7 +101,7 @@ def probe_audio_stream(path: Path, *, deps: ProbeDeps):
                 deps.ffprobe_cmd,
                 "-v", "error",
                 "-select_streams", "a:0",
-                "-show_entries", "stream=codec_name,profile,sample_rate,channels,bits_per_raw_sample,bits_per_sample,bits_per_coded_sample",
+                "-show_entries", "stream=codec_name,profile,sample_rate,channels,sample_fmt,bits_per_raw_sample,bits_per_sample,bits_per_coded_sample",
                 "-of", "json",
                 str(path)
             ],
@@ -682,7 +682,7 @@ def _ffprobe_source(src: Path, *, deps: ProbeDeps) -> tuple[dict, dict]:
         deps.ffprobe_cmd,
         "-v", "error",
         "-select_streams", "a:0",
-        "-show_entries", "stream=sample_rate,channels,duration,duration_ts,time_base,codec_name,profile,bits_per_raw_sample,bits_per_sample,bits_per_coded_sample,bit_rate:format=duration,size,bit_rate",
+        "-show_entries", "stream=sample_rate,channels,duration,duration_ts,time_base,codec_name,profile,bits_per_raw_sample,bits_per_sample,bits_per_coded_sample,sample_fmt,bit_rate:format=duration,size,bit_rate",
         "-of", "json",
         str(src),
     ]

@@ -29,6 +29,8 @@ This repository contains the Wrapper source code, the WPF launcher, tests, build
 - Choose what a track double-click does; Enter performs the same action, while right-click keeps the context menu.
 - Reuse completed spectrograms and frequency-analysis results from bounded caches; removing tracks or clearing the list invalidates their cached results.
 
+Known limitation: the bundled FFmpeg n9.1 cannot decode 32-bit Monkey's Audio (APE) or TTA files, so they are not analyzed.
+
 auCDtect is a heuristic detector. Its result is an indicator, not proof. Suspect tracks should also be checked using their spectrograms and other suitable tools.
 
 ## License
