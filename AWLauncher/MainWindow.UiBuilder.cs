@@ -2084,6 +2084,7 @@ namespace AWLauncherWpf
                 L("Saving PNG: {0}…"), L("Saved PNG: {0}"),
                 L("Full screen"), L("Exit full screen"),
                 L("Fit"), L("Zoom out (Ctrl + mouse wheel also works)."), L("Zoom in (Ctrl + mouse wheel also works)."),
+                L("Export CSV…"), L("CSV file"), L("Unable to save CSV:"), L("Saved CSV: {0}"),
                 uiFontFamily, uiFontSize, uiFontBold);
             activeFrequencyAnalysisWindow = window;
             window.AddRequested += () =>
