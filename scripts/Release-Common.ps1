@@ -65,9 +65,16 @@ print(json.dumps({
     "PYINSTALLER_VERSION": m.version("PyInstaller")
 }))
 '@
-    $metadataOutput = & $PythonExe -c $metadataCode 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "Cannot read package versions: $($metadataOutput -join ' ')" }
-    $versions = ($metadataOutput -join [Environment]::NewLine) | ConvertFrom-Json
+    $metadataScriptPath = Join-Path $env:TEMP ('aw-release-metadata-' + [Guid]::NewGuid().ToString('N') + '.py')
+    try {
+        Set-Content -LiteralPath $metadataScriptPath -Value $metadataCode -Encoding ASCII
+        $metadataOutput = & $PythonExe $metadataScriptPath 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "Cannot read package versions: $($metadataOutput -join ' ')" }
+        $versions = ($metadataOutput -join [Environment]::NewLine) | ConvertFrom-Json
+    }
+    finally {
+        if (Test-Path -LiteralPath $metadataScriptPath -PathType Leaf) { Remove-Item -LiteralPath $metadataScriptPath -Force -ErrorAction SilentlyContinue }
+    }
     $notices = Get-Content -LiteralPath $TemplatePath -Raw -Encoding UTF8
     $notices = $notices.Replace('{VERSION}', $Version)
     $notices = $notices.Replace('{FFMPEG_LGPL_ARCHIVE_SHA256}', $ArchiveHash)

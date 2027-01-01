@@ -19,7 +19,7 @@ jobs:
       - name: Parse release build scripts with Windows PowerShell
         shell: powershell
         run: |
-          $paths = @('scripts\\Release-Common.ps1', 'scripts\\Build-Release.ps1', 'scripts\\Build-Quick-Release.ps1')
+          $paths = @('scripts\Release-Common.ps1', 'scripts\Build-Release.ps1', 'scripts\Build-Quick-Release.ps1')
           foreach ($path in $paths) {
             $tokens = $null
             $errors = $null
