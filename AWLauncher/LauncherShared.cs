@@ -1712,9 +1712,11 @@ internal sealed class FrequencyCursorReadout
 internal sealed class FrequencySpectrumPlot : FrameworkElement
     {
         public bool HasSpectrum { get { return _leftDb != null && _rightDb != null; } }
+        private FrequencySpectrumData _data;
         private float[] _leftDb;
         private float[] _rightDb;
         private float[] _combinedDb;
+        private readonly Dictionary<float[], int[]> _prominentPeaks = new Dictionary<float[], int[]>();
         private int _sampleRate;
         private int _fftSize;
         private int _channelMode; // 0 = power-combined, 1 = left, 2 = right
@@ -1955,13 +1957,25 @@ internal sealed class FrequencySpectrumPlot : FrameworkElement
             UpdateCursorForView();
         }
 
+        // Writes every FFT bin of the loaded spectrum, whatever the current view is.
+        public Action<TextWriter> CreateCsvWriter()
+        {
+            if (_data == null || _combinedDb == null) return null;
+            FrequencySpectrumData data = _data;
+            float[] combined = _combinedDb;
+            return writer => SpectrumCsv.Write(writer, data.SampleRate, data.FftSize, data.WindowCount,
+                data.LeftDb, data.RightDb, combined);
+        }
+
         public void SetSpectrum(FrequencySpectrumData data)
         {
+            _data = data;
             _sampleRate = data == null ? 0 : data.SampleRate;
             _fftSize = data == null ? 0 : data.FftSize;
             _leftDb = data == null ? null : data.LeftDb;
             _rightDb = data == null ? null : data.RightDb;
             _combinedDb = null;
+            _prominentPeaks.Clear();
             _cachedStaticDrawing = null; // sample rate changes also change the frequency-axis ticks
             _cachedCurveBitmap = null;
             _cachedBitmapValues = null;
@@ -1971,10 +1985,7 @@ internal sealed class FrequencySpectrumPlot : FrameworkElement
                 _combinedDb = new float[_leftDb.Length];
                 for (int i = 0; i < _combinedDb.Length; i++)
                 {
-                    double leftPower = Math.Pow(10.0, _leftDb[i] / 10.0);
-                    double rightPower = Math.Pow(10.0, _rightDb[i] / 10.0);
-                    double power = Math.Max(1e-20, (leftPower + rightPower) * 0.5);
-                    _combinedDb[i] = (float)Math.Max(LevelMinDb, Math.Min(LevelMaxDb, 10.0 * Math.Log10(power)));
+                    _combinedDb[i] = SpectrumCsv.CombineDb(_leftDb[i], _rightDb[i], LevelMinDb, LevelMaxDb);
                 }
             }
             _cursorVisible = false;
@@ -2165,9 +2176,8 @@ internal sealed class FrequencySpectrumPlot : FrameworkElement
 
         protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
         {
-            _cachedCurveBitmap = null;
-            _cachedBitmapValues = null;
-            _cachedStaticDrawing = null;
+            // The cursor stays at a pixel position, which now means another frequency.
+            InvalidateViewCaches();
             base.OnRenderSizeChanged(sizeInfo);
         }
 
@@ -2188,7 +2198,8 @@ internal sealed class FrequencySpectrumPlot : FrameworkElement
 
             // One output column per physical screen pixel, following Audacity's Plot
             // Spectrum approach. The source FFT array remains untouched; only the
-            // displayed value is averaged/interpolated over each pixel's frequency band.
+            // displayed value is averaged/interpolated over each pixel's frequency band, except
+            // that a column holding a prominent narrow peak shows that peak (SpectrumDisplay).
             byte[] pixels = new byte[checked(pixelWidth * pixelHeight * 4)];
             Color accent = Theme.Brush("Accent").Color;
             double fillOpacity = 0.18;
@@ -2286,66 +2297,26 @@ internal sealed class FrequencySpectrumPlot : FrameworkElement
             return GetSpectrumValueForColumn(values, column, pixelWidth, plot, nyquist);
         }
 
-        // Direct C# equivalent of Audacity's SpectrumAnalyst::GetProcessedValue().
-        // A band narrower than one FFT bin uses cubic interpolation at its midpoint.
-        // Wider bands average the covered bins, including fractional edge-bin weights.
+        // Band value with prominent narrow peaks kept at their true height.
         private double GetSpectrumValueForBand(float[] values, double frequency0, double frequency1)
         {
             if (values == null || values.Length < 4 || _sampleRate <= 0 || _fftSize <= 0)
                 return double.NaN;
 
-            double bin0 = frequency0 * _fftSize / _sampleRate;
-            double bin1 = frequency1 * _fftSize / _sampleRate;
-            double binWidth = bin1 - bin0;
-            double value = 0.0;
-
-            if (binWidth < 1.0)
-            {
-                double binMid = (bin0 + bin1) / 2.0;
-                int index = (int)binMid - 1;
-                if (index < 1)
-                    index = 1;
-                if (index >= values.Length - 3)
-                    index = Math.Max(0, values.Length - 4);
-
-                value = CubicInterpolate(values[index], values[index + 1],
-                    values[index + 2], values[index + 3], binMid - index);
-            }
-            else
-            {
-                if (bin0 < 0.0)
-                    bin0 = 0.0;
-                if (bin1 >= values.Length)
-                    bin1 = values.Length - 1.0;
-
-                int first = (int)bin0;
-                int last = (int)bin1;
-                if (last > first)
-                    value += values[first] * (first + 1.0 - bin0);
-
-                bin0 = 1.0 + (int)bin0;
-                while (bin0 < (int)bin1)
-                {
-                    value += values[(int)bin0];
-                    bin0 += 1.0;
-                }
-
-                value += values[last] * (bin1 - last);
-                value /= binWidth;
-            }
-
-            return value;
+            return SpectrumDisplay.ValueForBand(values, GetProminentPeaks(values),
+                frequency0 * _fftSize / _sampleRate, frequency1 * _fftSize / _sampleRate);
         }
 
-        private static double CubicInterpolate(double y0, double y1, double y2, double y3, double x)
+        // Found in bin space once per spectrum, so resizing or zooming cannot change the set.
+        private int[] GetProminentPeaks(float[] values)
         {
-            double a = y0 / -6.0 + y1 / 2.0 - y2 / 2.0 + y3 / 6.0;
-            double b = y0 - 5.0 * y1 / 2.0 + 2.0 * y2 - y3 / 2.0;
-            double c = -11.0 * y0 / 6.0 + 3.0 * y1 - 1.5 * y2 + y3 / 3.0;
-            double d = y0;
-            double xx = x * x;
-            double xxx = xx * x;
-            return a * xxx + b * xx + c * x + d;
+            int[] peaks;
+            if (!_prominentPeaks.TryGetValue(values, out peaks))
+            {
+                peaks = SpectrumDisplay.FindProminentPeaks(values, _sampleRate / (double)_fftSize);
+                _prominentPeaks[values] = peaks;
+            }
+            return peaks;
         }
 
         // The spectrum pen is always rasterized by distance to each adjacent-column segment.

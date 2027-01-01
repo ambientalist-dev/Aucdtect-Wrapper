@@ -307,6 +307,10 @@ namespace AWLauncherWpf
             "Double-click on a track",
             "Previous track (←)",
             "Next track (→)",
+            "Export CSV…",
+            "CSV file",
+            "Unable to save CSV:",
+            "Saved CSV: {0}",
         };
         private static readonly Dictionary<string, string[]> TranslationTable = new Dictionary<string, string[]>
         {
@@ -588,6 +592,10 @@ namespace AWLauncherWpf
                 "Двойной щелчок по треку",
                 "Предыдущий трек (←)",
                 "Следующий трек (→)",
+            "Экспорт CSV…",
+            "Файл CSV",
+            "Не удалось сохранить CSV:",
+            "CSV сохранён: {0}",
             }},
             { "uk", new string[] {
                 "Режим:",
@@ -867,6 +875,10 @@ namespace AWLauncherWpf
                 "Подвійне клацання по треку",
                 "Попередній трек (←)",
                 "Наступний трек (→)",
+            "Експорт CSV…",
+            "Файл CSV",
+            "Не вдалося зберегти CSV:",
+            "CSV збережено: {0}",
             }},
             { "it", new string[] {
                 "Modalità:",
@@ -1146,6 +1158,10 @@ namespace AWLauncherWpf
                 "Doppio clic su un brano",
                 "Brano precedente (←)",
                 "Brano successivo (→)",
+            "Esporta CSV…",
+            "File CSV",
+            "Impossibile salvare il CSV:",
+            "CSV salvato: {0}",
             }},
             { "pt", new string[] {
                 "Modo:",
@@ -1425,6 +1441,10 @@ namespace AWLauncherWpf
                 "Clique duplo na faixa",
                 "Faixa anterior (←)",
                 "Próxima faixa (→)",
+            "Exportar CSV…",
+            "Arquivo CSV",
+            "Não foi possível salvar o CSV:",
+            "CSV salvo: {0}",
             }},
             { "ja", new string[] {
                 "モード:",
@@ -1704,6 +1724,10 @@ namespace AWLauncherWpf
                 "トラックのダブルクリック",
                 "前のトラック (←)",
                 "次のトラック (→)",
+            "CSV をエクスポート…",
+            "CSV ファイル",
+            "CSV を保存できませんでした:",
+            "CSVを保存しました: {0}",
             }},
             { "zh", new string[] {
                 "模式：",
@@ -1983,6 +2007,10 @@ namespace AWLauncherWpf
                 "双击曲目",
                 "上一曲目 (←)",
                 "下一曲目 (→)",
+            "导出 CSV…",
+            "CSV 文件",
+            "无法保存 CSV：",
+            "已保存 CSV：{0}",
             }},
             { "de", new string[] {
                 "Modus:",
@@ -2262,6 +2290,10 @@ namespace AWLauncherWpf
                 "Doppelklick auf Titel",
                 "Vorheriger Titel (←)",
                 "Nächster Titel (→)",
+            "CSV exportieren…",
+            "CSV-Datei",
+            "CSV konnte nicht gespeichert werden:",
+            "CSV gespeichert: {0}",
             }},
             { "fr", new string[] {
                 "Mode :",
@@ -2541,6 +2573,10 @@ namespace AWLauncherWpf
                 "Double-clic sur une piste",
                 "Piste précédente (←)",
                 "Piste suivante (→)",
+            "Exporter en CSV…",
+            "Fichier CSV",
+            "Impossible d’enregistrer le CSV :",
+            "CSV enregistré : {0}",
             }},
             { "es", new string[] {
                 "Modo:",
@@ -2820,6 +2856,10 @@ namespace AWLauncherWpf
                 "Doble clic en pista",
                 "Pista anterior (←)",
                 "Pista siguiente (→)",
+            "Exportar CSV…",
+            "Archivo CSV",
+            "No se pudo guardar el CSV:",
+            "CSV guardado: {0}",
             }},
             { "pl", new string[] {
                 "Tryb:",
@@ -3099,6 +3139,10 @@ namespace AWLauncherWpf
                 "Dwuklik na utworze",
                 "Poprzedni utwór (←)",
                 "Następny utwór (→)",
+            "Eksportuj CSV…",
+            "Plik CSV",
+            "Nie można zapisać CSV:",
+            "Zapisano CSV: {0}",
             }},
         };
 
