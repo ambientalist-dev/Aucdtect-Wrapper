@@ -25,7 +25,7 @@
 #   MSYS2 UCRT64 shell.
 #
 # Recommended packages:
-#   pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib make nasm yasm pkgconf
+#   pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib make nasm pkgconf
 #
 # Clean rebuild:
 #   chmod +x aw_ffmpeg_9_1.sh
@@ -418,7 +418,7 @@ BUILD_INFO_TMP="${BUILD_INFO}.tmp"
   echo "MSYS2 PACKAGES"
   echo "--------------"
   if command -v pacman >/dev/null 2>&1; then
-    pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib make nasm yasm pkgconf 2>&1 || true
+    pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib make nasm pkgconf 2>&1 || true
   else
     echo "pacman unavailable"
   fi
