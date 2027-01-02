@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix dependency installation on Python 3.10 and 3.11: older Python versions now get compatible NumPy, Matplotlib and Pillow pins.
+
 ## 0.7.7
 
 - Fix the false `FLAC source metadata could not be read` note for 12/20/32-bit FLAC when libsndfile cannot read its metadata; use validated STREAMINFO fields so frame-count checks remain available.

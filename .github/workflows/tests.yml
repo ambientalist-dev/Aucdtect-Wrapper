@@ -4,14 +4,22 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   python-tests:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Minimum version promised in README, and the release build version.
+        python-version: ['3.10', '3.13']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version: ${{ matrix.python-version }}
           architecture: 'x64'
       - name: Install FFmpeg tools for integration tests
         shell: pwsh
