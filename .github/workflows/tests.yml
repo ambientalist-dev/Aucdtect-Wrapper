@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Minimum version promised in README, and the release build version.
+        # Each set of pins in requirements.txt: 3.10, 3.11, and 3.13 (release build).
         python-version: ['3.10', '3.11', '3.13']
     steps:
       - uses: actions/checkout@v7
